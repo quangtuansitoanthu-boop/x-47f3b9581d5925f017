@@ -13,8 +13,10 @@ concurrency:
 jobs:
   ipa:
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 60
     env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      TUTAM_QA_SIMULATOR_SDK_VERSION: '27.2'
       VITE_GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
       TUTAM_BUNDLE_SYNCED: '1'
     steps:
@@ -24,14 +26,16 @@ jobs:
           node-version: 24
           cache: npm
       - name: Set independent build number
-        run: echo "BUILD_NUMBER=$((1200 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+        run: echo "BUILD_NUMBER=1400" >> "$GITHUB_ENV"
       - name: Verify Apple toolchain
         run: |
           set -euo pipefail
           xcodebuild -version
+          test "$(xcodebuild -version | sed -n '1p')" = "Xcode 27.2"
+          test "$(xcodebuild -version | sed -n '2p')" = "Build version 27B52"
           sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
           echo "iOS SDK: $sdk"
-          test "${sdk%%.*}" -ge 27
+          test "$sdk" = "27.2"
           pod --version
       - name: Install and verify existing signing credentials
         env:
@@ -96,8 +100,10 @@ jobs:
           import fs from 'node:fs';
           import path from 'node:path';
           const root = 'ios/App/App/public';
-          const {version,files} = JSON.parse(fs.readFileSync(path.join(root,'mobile-assets-manifest.json')));
-          if (version !== 1 || files.length !== 1047) throw Error('Unexpected iOS manifest');
+          const raw = fs.readFileSync(path.join(root,'mobile-assets-manifest.json'));
+          if (createHash('sha256').update(raw).digest('hex') !== 'd29bb5800243a494a54010a5a2ca58fe719496304171632523b158bf91d750fe') throw Error('Frozen manifest mismatch');
+          const {version,files} = JSON.parse(raw);
+          if (version !== 1 || files.length !== 1105) throw Error('Unexpected iOS manifest');
           for (const file of files) {
             const data = fs.readFileSync(path.join(root,file.path));
             if (data.length !== file.bytes || createHash('sha256').update(data).digest('hex') !== file.sha256) throw Error(file.path);
@@ -107,9 +113,48 @@ jobs:
           mkdir -p build
           cp -a ios/App/App/public/. build/
           npx cap sync ios
+      - name: Verify reused native QA and exact archive inputs
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          const sha=b=>createHash('sha256').update(b).digest('hex');
+          const proofBytes=fs.readFileSync('release/prior-qa-proof.json');
+          const inputBytes=fs.readFileSync('release/prior-qa-native-inputs.json');
+          assert.equal(sha(proofBytes),'0a6a43f3ef0c27ff004f7737ecc1a7c43c90727d058f8d67f9394b5012410245');
+          assert.equal(sha(inputBytes),'8d788783d21c019c20388f19213f80329b5410fafbe2a51c299516f99acd2745');
+          const proof=JSON.parse(proofBytes),inputs=JSON.parse(inputBytes);
+          assert.equal(sha(inputBytes),proof.nativeInputsSHA256);
+          assert.equal(proof.strategy,'reused-qa');
+          assert.equal(proof.currentCoreRerun,false);
+          assert.equal(Object.keys(inputs).length,proof.nativeInputCount);
+          for(const [file,digest] of Object.entries(inputs)){
+            assert.ok(!path.posix.isAbsolute(file) && !file.split('/').includes('..'));
+            assert.equal(sha(fs.readFileSync(file)),digest,'Audited native input changed: '+file);
+          }
+          const root='ios/App/App/public',raw=fs.readFileSync(root+'/mobile-assets-manifest.json');
+          assert.equal(sha(raw),proof.manifestSHA256);
+          const manifest=JSON.parse(raw);assert.equal(manifest.files.length,proof.assetCount);
+          for(const row of manifest.files){const bytes=fs.readFileSync(path.join(root,row.path));assert.equal(bytes.length,row.bytes);assert.equal(sha(bytes),row.sha256);}
+          const qa=proof.nativeQA;
+          assert.equal(qa.repo,'quangtuansitoanthu-boop/tutam-ios-test');
+          assert.equal(qa.passedTests,6);assert.equal(qa.failedTests,0);assert.equal(qa.skippedTests,0);
+          const response=await fetch('https://api.github.com/repos/'+qa.repo+'/actions/runs/'+qa.runId,{headers:{Accept:'application/vnd.github+json'},redirect:'error',signal:AbortSignal.timeout(30000)});
+          assert.ok(response.ok,'Cannot verify public QA run: HTTP '+response.status);
+          const run=await response.json();
+          assert.equal(run.head_sha,qa.headSHA);assert.equal(run.status,'completed');assert.equal(run.conclusion,'success');
+          assert.equal(run.workflow_id,429237236);assert.equal(String(run.path).split('@')[0],'.github/workflows/ios-verify.yml');
+          fs.mkdirSync('build/release-evidence',{recursive:true});
+          fs.writeFileSync('build/release-evidence/reused-native-qa-gate.json',JSON.stringify({pass:true,passedTests:6,failedTests:0,skippedTests:0,qaRunId:qa.runId,qaCommit:qa.headSHA,archiveCommit:process.env.GITHUB_SHA,proofSHA256:sha(proofBytes),manifestSHA256:sha(raw),nativeInputCount:Object.keys(inputs).length,currentCoreRerun:false},null,2));
+          console.log('Verified prior native QA: 6 passed; exact '+Object.keys(inputs).length+' native inputs and '+manifest.files.length+' assets; no native tests repeated');
+          JS
       - name: Archive signed iOS release once
         run: |
           set -euo pipefail
+          node -e "const g=require('./build/release-evidence/reused-native-qa-gate.json'); if(!g.pass || g.passedTests!==6 || g.failedTests!==0 || g.skippedTests!==0 || g.archiveCommit!==process.env.GITHUB_SHA) throw Error('Reused native QA gate missing or failed')"
           python3 - <<'PY'
           import os, pathlib, json, re
           p=pathlib.Path('ios/App/App.xcodeproj/project.pbxproj')
@@ -134,9 +179,11 @@ jobs:
           xcodebuild -quiet -workspace ios/App/App.xcworkspace -scheme App \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/TuTap.xcarchive" \
-            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" archive
+            MARKETING_VERSION="1.0.4" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" archive
           app="$RUNNER_TEMP/TuTap.xcarchive/Products/Applications/App.app"
           for bundle in "$app" "$app/PlugIns/CalendarWidget.appex"; do
+            test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$bundle/Info.plist")" = "1.0.4"
+            test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$bundle/Info.plist")" = "$BUILD_NUMBER"
             sdk_name="$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" "$bundle/Info.plist")"
             sdk_version="${sdk_name#iphoneos}"
             test "$sdk_name" != "$sdk_version"

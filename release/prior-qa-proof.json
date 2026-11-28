@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "strategy": "reused-qa",
+  "version": "1.0.4",
+  "build": "1400",
+  "currentCoreRerun": false,
+  "previousCore": {
+    "receiptSHA256": "81863bcccbe6823e51e6863e0e9512f0d289d729b99c23ecdffe514b9549d1ef",
+    "sourceInputsSHA256": "13410a9f0538a4cfcdb1a2b9483e0c2e0826941808137bfa413fde11cfe37d81",
+    "finishedAt": "2026-11-28T13:04:19.362Z"
+  },
+  "focused": {
+    "receiptSHA256": "8197a2ece3f4c783626f9de177c0a1b5ba0efec7822791f50ab6e923dfb703c1",
+    "sourceInputsSHA256": "a7a95a1b7bcba72bb871044325713c0142cd7192c1f420a5aa55223c2b49ce31",
+    "sourceInputCount": 2732
+  },
+  "nativeQA": {
+    "repo": "quangtuansitoanthu-boop/tutam-ios-test",
+    "runId": 46190592947,
+    "headSHA": "e08d213e58c970624e0e914f0e591c72921ec6b3",
+    "passedTests": 6,
+    "failedTests": 0,
+    "skippedTests": 0,
+    "gateSHA256": "73d1ecd733740123654bc8a12bdc2b4a22a4667662583579cdefa8ce7f4c9d77",
+    "persistenceSHA256": "30b8a805581b1623808b900a9f2e70aeff6e999bed5748f00520bf88ddf1f028"
+  },
+  "manifestSHA256": "d29bb5800243a494a54010a5a2ca58fe719496304171632523b158bf91d750fe",
+  "assetCount": 1105,
+  "nativeInputsSHA256": "8d788783d21c019c20388f19213f80329b5410fafbe2a51c299516f99acd2745",
+  "nativeInputCount": 71,
+  "reusedAreas": [
+    {
+      "area": "personal-events",
+      "reason": "Reuse unchanged successful native area as requested by user",
+      "evidenceSHA256": "ec5aa53fbf1a4f47a74c960a07bc265a174d613b632f4edbb29f4fc74a660565",
+      "ownerHashes": {
+        "src/lib/components/practice/reminder/DeletePersonalEventDialog.svelte": "da5d064547c1e1b97ad5de85aad1a4f95c6780476ef8689626bfb918b72970d7",
+        "src/lib/components/practice/reminder/PersonalEventsModal.svelte": "5b3cb6bad060d3bb8b041669925f0af07c7471c019a203abbc7bae3779b4ab4c",
+        "src/lib/components/practice/reminder/PersonalEventsSyncStatus.svelte": "01cbb41d88decd99d8a4ae6bf37765eae1f10a8d0431be7c5b59341ae8cf1fdf",
+        "src/lib/components/practice/reminder/PersonalReminderTiming.svelte": "d963cd9b1482e27161531ebbdb74e0d12e5f0675f368853dd42954fe250493d7",
+        "src/lib/components/practice/reminder/PracticeReminderCard.svelte": "2878ddf63c5bcf31fec017d3ac522d4d565845e19f0501e6ee4d6345a2dfa5d2",
+        "src/lib/browser/personal-lunar-events.ts": "15bd3338b51faa314a4d286a29dbb6ef38c7b4d5d8bae5ee8b378518e2818220",
+        "src/lib/browser/personal-events-sync.ts": "fde57393a28f93d1c150881e9c4ade434515383895f77ea601fe98ca215ce517",
+        "src/lib/domain/personal-event-form.ts": "c72eaea4a092af74934d8047288656f2ff033575ba59f85032d2649bf1e576d9",
+        "src/lib/i18n/personal-events-ui.ts": "6a83679fe97c9ac708a2908acce6e27fb904c1733afaa4b0112f63407f5e90e7",
+        "src/lib/browser/practice-reminder-service.ts": "9fe76aa379359e21c260fbfc3ba3fd621fffa5977306365ee503bbdbf2b75b37",
+        "src/lib/browser/durable-reminders.ts": "2d02193eb3b66358f503948df92074d01df1251f60244afa788ddf10acb633b3",
+        "src/lib/browser/native-notifications.ts": "ec66be2f2e05a69eb7b7d01477efd0a0b5a6f392caa9272ba77e0aa6f67e4825",
+        "src/lib/components/lunar/lunar-calendar.ts": "5c2abf84c6b89147c0b7181e6075a2d212cc35cf53524998a68ed008bbf28da5",
+        "ios/App/App/AppDelegate.swift": "11aab432451f4b0b473094c636d75bed8db18da2c4f53b4878110ef5fbc42dac"
+      }
+    },
+    {
+      "area": "talk-audio",
+      "reason": "Reuse unchanged successful native area as requested by user",
+      "evidenceSHA256": "ec5aa53fbf1a4f47a74c960a07bc265a174d613b632f4edbb29f4fc74a660565",
+      "ownerHashes": {
+        "src/lib/stores/audio-player.svelte.ts": "7e2e47156d83c44ed02a2558f2ddd30de6efcb7e7a32e81111c0e8a2b30352e9",
+        "src/lib/browser/audio-player-controller.ts": "0d1f5f8bfd5ee934c1bf9f44f28bf5a3dd5a4ad26045d2d4783f8cbaf31f61f3",
+        "src/lib/browser/native-talk-audio.ts": "9a76c22a2d41e54a2d7ecfdc5f7f4e722a9c8c4e775f273bd9c15ac3d81d35fa",
+        "src/lib/browser/native-audio-principal.ts": "fa098038958cd2f554a3ff1ca9af1feab0ce8d7ca18ae471b6a8bcee11f29388",
+        "src/lib/browser/offline-audio-database.ts": "593e51e8ed5e87f153003cdc60f84ff348b1851a48e44cc60d691703aa5fb5e4",
+        "src/lib/components/audio/AudioMiniPlayer.svelte": "91740b99d625f3abcce11f5888f57cb5f64ecf4cbe11ee8fbc9f84a3f55408fc",
+        "src/lib/components/audio/AudioCatalog.svelte": "4a855695970c27c3f996654865889ea699f42267bd774e152742122d1871cc18",
+        "ios/App/App/DharmaAudioPlugin.swift": "9438e30f9e8068f976578aea2138c0f437a36e330c44545f7ef37e520d212224",
+        "ios/App/App/NativeAudioSession.swift": "0cede43a0548a208fbfd44b0e9f892e9ebda1126cec669ffa56e3eae5717811d"
+      }
+    },
+    {
+      "area": "quote-sharing",
+      "reason": "Reuse unchanged successful native area as requested by user",
+      "evidenceSHA256": "7b01a765407db4d8b96c5616dd7a9b453c06f60e723ad1ac3ea64be8828cf90f",
+      "ownerHashes": {
+        "src/lib/components/reader/QuoteCardModal.svelte": "51dc64e19b1276950e8996d2dbffa7c99baaa83bec78cd39b5b0292dc62cb874",
+        "src/lib/components/reader/quote-card-layout.ts": "9aa7126c4ff77ae63fb34d07908349f8816563416c91f7e89d532fc7ef83f412",
+        "src/lib/browser/image-export.ts": "ec39538125db0e25ed233f17e89e844851255b74c1a7b30c2af6572e9e551e58",
+        "src/lib/domain/quote-card-themes.ts": "27b1b25341579a1542147564d84bd01e72b702a23100ff6f7242ee620a8e1b79",
+        "src/lib/i18n/quote-card.ts": "5669e2889d6f850a9428deca89797575149226ea9ff429e6ed25aae2e37c5c7a",
+        "src/lib/browser/modal-dialog.ts": "8650c3283bbdb9dcc4c6700081aad5a3cec7721e277b5e7a32dfb1b418a74df4",
+        "ios/App/App/TuTapBridgeViewController.swift": "1dbc784097b454e672b3cf6ba72be0ec5e28a9fac2fa8d26972b6519cb84d3f6"
+      },
+      "releaseBridge": {
+        "path": "ios/App/App/TuTapBridgeViewController.swift",
+        "sha256": "81d85713b0e350f1ecd33f0f5c6ed6c03180a716e7b671c8765d6cabba2c4b52",
+        "bytes": 21180,
+        "unchanged": true,
+        "debugDiagnosticsDiffer": true
+      }
+    }
+  ]
+}

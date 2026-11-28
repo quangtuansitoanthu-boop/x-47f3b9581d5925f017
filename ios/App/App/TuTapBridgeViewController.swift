@@ -34,6 +34,20 @@ private struct TuTapQANativeStartupEvent: Encodable, Sendable {
     let hasURL: Bool
 }
 
+private enum TuTapQANativeLifecyclePhase: String, Encodable, Sendable {
+    case didBecomeActive, willResignActive
+}
+
+private struct TuTapQANativeLifecycleEvent: Encodable, Sendable {
+    let type = "native-lifecycle"
+    let phase: TuTapQANativeLifecyclePhase
+    let pid: Int
+    let uptime: TimeInterval
+    let epochMilliseconds: TimeInterval
+    let mainThread: Bool
+    let appState: Int
+}
+
 private struct TuTapQANotificationSDKEvent: Encodable, Sendable {
     let type = "native-notification-sdk"
     let phase: String
@@ -51,6 +65,33 @@ private struct TuTapQANavigationEvent: Encodable, Sendable {
     let uptime: TimeInterval
     let schemeClass: String
     let pathClass: String
+    let domain: String
+    let errorCode: Int
+}
+
+fileprivate enum TuTapQAImageExportPhase: String, Encodable, Sendable {
+    case begin, presenterUnavailable, fileWritten, writeFailed, presentBefore, presentCompletion
+    case delegatePick, delegateCancel, delegateDismiss, finishSaved, finishCancelled, finishFailed
+}
+
+fileprivate struct TuTapQAImageExportEvent: Encodable, Sendable {
+    let type = "native-image-export"
+    let phase: TuTapQAImageExportPhase
+    let operationId: String
+    let pid: Int
+    let uptime: TimeInterval
+    let mainThread: Bool
+    let fileExists: Bool
+    let fileBytes: Int
+    let inputHasPNGSignature: Bool
+    let presenterClass: String
+    let presenterBeingPresented: Bool
+    let presenterBeingDismissed: Bool
+    let presenterHasPresentedController: Bool
+    let presenterHasWindow: Bool
+    let appState: Int
+    let sceneActivation: Int
+    let pickerHasPresenter: Bool
     let domain: String
     let errorCode: Int
 }
@@ -129,45 +170,85 @@ private final class TuTapQAEventsHandler: NSObject, WKScriptMessageHandler {
         }
     }
 
+    func recordImageExport(_ event: TuTapQAImageExportEvent) {
+        guard ProcessInfo.processInfo.arguments.contains("-tutam-qa-events") else { return }
+        eventsQueue.async {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            guard let data = try? encoder.encode(event),
+                  let serialized = String(data: data, encoding: .utf8) else { return }
+            NSLog("[TutamQA] %@", serialized)
+            self.appendEvent(serialized)
+        }
+    }
+
+    func recordNativeLifecycle(_ event: TuTapQANativeLifecycleEvent) {
+        guard ProcessInfo.processInfo.arguments.contains("-tutam-qa-events") else { return }
+        eventsQueue.async {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            guard let data = try? encoder.encode(event),
+                  let serialized = String(data: data, encoding: .utf8) else { return }
+            NSLog("[TutamQA] %@", serialized)
+            self.appendEvent(serialized)
+        }
+    }
+
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "tutamQAEvents", message.frameInfo.isMainFrame,
               let body = message.body as? String, body.utf8.count <= 4096 else { return }
         // UIKit reads stay on the main callback; only primitive values cross to the I/O queue.
         var footerState: [String: Double]? = nil
         var footerEvent: String? = nil
+        var libraryInputScope = false
         if Thread.isMainThread, let data = body.data(using: .utf8),
            let event = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           event["phase"] as? String == "capture", event["footer"] as? Bool == true,
+           event["phase"] as? String == "capture",
            let eventType = event["type"] as? String,
            ["pointerdown", "pointerup", "pointercancel"].contains(eventType),
-           let anchorPath = event["anchorPath"] as? String,
-           ["/", "/kinh-sach", "/tu-tap", "/phap-thoai", "/ca-nhan"].contains(anchorPath),
            let webView = message.webView {
-            let scroll = webView.scrollView
-            let pan = scroll.panGestureRecognizer
-            let translation = pan.translation(in: webView)
-            let velocity = pan.velocity(in: webView)
-            footerEvent = eventType
-            footerState = [
-                "sourceTime": (event["time"] as? NSNumber)?.doubleValue ?? -1,
-                "panState": Double(pan.state.rawValue),
-                "translationX": Double(translation.x), "translationY": Double(translation.y),
-                "velocityX": Double(velocity.x), "velocityY": Double(velocity.y),
-                "offsetX": Double(scroll.contentOffset.x), "offsetY": Double(scroll.contentOffset.y),
-                "isDragging": scroll.isDragging ? 1 : 0,
-                "isDecelerating": scroll.isDecelerating ? 1 : 0
-            ]
+            let footerScope = event["footer"] as? Bool == true
+                && ["/", "/kinh-sach", "/tu-tap", "/phap-thoai", "/ca-nhan"].contains(event["anchorPath"] as? String ?? "")
+            let libraryScope = event["scope"] as? String == "library-search"
+                && event["path"] as? String == "/kinh-sach"
+                && event["tag"] as? String == "INPUT" && event["inputType"] as? String == "search"
+            if footerScope || libraryScope {
+                libraryInputScope = libraryScope && !footerScope
+                let scroll = webView.scrollView
+                let pan = scroll.panGestureRecognizer
+                let translation = pan.translation(in: webView)
+                let velocity = pan.velocity(in: webView)
+                let inset = scroll.contentInset
+                let adjustedInset = scroll.adjustedContentInset
+                footerEvent = eventType
+                footerState = [
+                    "sourceTime": (event["time"] as? NSNumber)?.doubleValue ?? -1,
+                    "panState": Double(pan.state.rawValue),
+                    "translationX": Double(translation.x), "translationY": Double(translation.y),
+                    "velocityX": Double(velocity.x), "velocityY": Double(velocity.y),
+                    "offsetX": Double(scroll.contentOffset.x), "offsetY": Double(scroll.contentOffset.y),
+                    "isTracking": scroll.isTracking ? 1 : 0,
+                    "insetTop": Double(inset.top), "insetBottom": Double(inset.bottom),
+                    "insetLeft": Double(inset.left), "insetRight": Double(inset.right),
+                    "adjustedInsetTop": Double(adjustedInset.top), "adjustedInsetBottom": Double(adjustedInset.bottom),
+                    "adjustedInsetLeft": Double(adjustedInset.left), "adjustedInsetRight": Double(adjustedInset.right),
+                    "isDragging": scroll.isDragging ? 1 : 0,
+                    "isDecelerating": scroll.isDecelerating ? 1 : 0
+                ]
+            }
         }
         let capturedFooterState = footerState
         let capturedFooterEvent = footerEvent
+        let capturedLibraryInputScope = libraryInputScope
         // Diagnostic disk/console I/O must not stall UIKit touch delivery.
         eventsQueue.async {
             NSLog("[TutamQA] %@", body)
             self.appendEvent(body)
             if let state = capturedFooterState, let sourceType = capturedFooterEvent {
-                let record: [String: Any] = ["type": "native-footer-state", "sourceType": sourceType, "state": state]
+                let record: [String: Any] = ["type": capturedLibraryInputScope ? "native-library-search-state" : "native-footer-state", "sourceType": sourceType, "state": state]
                 if let data = try? JSONSerialization.data(withJSONObject: record, options: [.sortedKeys]),
                    let serialized = String(data: data, encoding: .utf8) {
+                    NSLog("[TutamQA] %@", serialized)
                     self.appendEvent(serialized)
                 }
             }
@@ -208,6 +289,7 @@ class TuTapBridgeViewController: CAPBridgeViewController {
     private var qaEventsInstalled = false
     private var qaEventsHandler: TuTapQAEventsHandler?
     private var qaNativeDiagnosticObserver: NSObjectProtocol?
+    private var qaLifecycleObservers: [NSObjectProtocol] = []
 #endif
 
     override func capacitorDidLoad() {
@@ -245,9 +327,15 @@ class TuTapBridgeViewController: CAPBridgeViewController {
         recordNativeStartup(.externalLinksReturned)
 #endif
         bridge?.registerPluginInstance(ImageExportPlugin())
-        bridge?.registerPluginInstance(ScreenWakeLockPlugin())
 #if DEBUG
         recordNativeStartup(.imageExportReturned)
+#endif
+        bridge?.registerPluginInstance(ScreenWakeLockPlugin())
+        bridge?.registerPluginInstance(DivinationHistoryPlugin())
+#if DEBUG
+#if targetEnvironment(simulator)
+        TuTapQADivinationRemovalProbe.schedule(bridge)
+#endif
         recordNativeStartup(.qaInstallBefore)
         installQAEventsIfRequested()
         recordNativeStartup(.qaInstallAfter)
@@ -284,11 +372,22 @@ class TuTapBridgeViewController: CAPBridgeViewController {
         ) { [weak self] notification in
             self?.qaEventsHandler?.recordNativeDiagnostic(notification.userInfo)
         }
+        qaLifecycleObservers.append(NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.recordNativeLifecycle(.didBecomeActive)
+        })
+        qaLifecycleObservers.append(NotificationCenter.default.addObserver(
+            forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.recordNativeLifecycle(.willResignActive)
+        })
         return handler
     }
 
     deinit {
         if let observer = qaNativeDiagnosticObserver { NotificationCenter.default.removeObserver(observer) }
+        for observer in qaLifecycleObservers { NotificationCenter.default.removeObserver(observer) }
     }
 
     private func recordNativeStartup(_ phase: TuTapQANativeStartupPhase) {
@@ -299,6 +398,21 @@ class TuTapBridgeViewController: CAPBridgeViewController {
                                             hasWebView: webView != nil, isLoading: webView?.isLoading ?? false,
                                             hasURL: webView?.url != nil)
         handler.recordNativeStartup(event)
+    }
+
+    fileprivate func recordImageExportDiagnostic(_ event: TuTapQAImageExportEvent) {
+        qaEventsHandlerIfRequested()?.recordImageExport(event)
+    }
+
+    private func recordNativeLifecycle(_ phase: TuTapQANativeLifecyclePhase) {
+        guard let handler = qaEventsHandler else { return }
+        let process = ProcessInfo.processInfo
+        let event = TuTapQANativeLifecycleEvent(
+            phase: phase, pid: Int(process.processIdentifier), uptime: process.systemUptime,
+            epochMilliseconds: Date().timeIntervalSince1970 * 1000,
+            mainThread: Thread.isMainThread, appState: UIApplication.shared.applicationState.rawValue
+        )
+        handler.recordNativeLifecycle(event)
     }
 
     private func installQAEventsIfRequested() {
@@ -314,6 +428,10 @@ class TuTapBridgeViewController: CAPBridgeViewController {
             if (handler) handler.postMessage(body);
             else console.info('[TutamQA]', body);
           };
+          const logLifecycle = (phase) => log({ type: 'web-lifecycle', phase, time: performance.now(), epochMilliseconds: Date.now(), hidden: document.hidden, focused: document.hasFocus() });
+          document.addEventListener('visibilitychange', () => logLifecycle('visibilitychange'), { passive: true });
+          window.addEventListener('focus', (event) => { if (event.target === window) logLifecycle('focus'); }, { passive: true });
+          window.addEventListener('blur', (event) => { if (event.target === window) logLifecycle('blur'); }, { passive: true });
           const context = () => ({ path: location.pathname, readyState: document.readyState, time: performance.now(), activeTag: document.activeElement?.tagName || null, activeSelect: document.activeElement instanceof HTMLSelectElement });
           const describe = (event) => {
             const origin = event.target instanceof Element ? event.target : event.target?.parentElement;
@@ -339,6 +457,98 @@ class TuTapBridgeViewController: CAPBridgeViewController {
           let footerContact = false;
           let footerMoveCount = 0;
           const numericRect = (rect) => ({ x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+          let copyingInteractions = 0;
+          const copyingIdentity = (element) => element instanceof Element ? {
+            tag: element.tagName, id: element.id.slice(0, 80), role: element.getAttribute('role')?.slice(0, 40) || null,
+          } : null;
+          const copyingGeometry = (element) => {
+            if (!(element instanceof Element)) return null;
+            const rect = element.getBoundingClientRect();
+            const style = getComputedStyle(element);
+            return { rect: numericRect(rect), display: style.display, visibility: style.visibility, opacity: style.opacity,
+              pointerEvents: style.pointerEvents, hidden: element.hasAttribute('hidden'),
+              ariaHidden: Boolean(element.closest('[aria-hidden="true"]')), inert: Boolean(element.closest('[inert]')),
+              visible: rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.bottom > 0
+                && rect.left < window.innerWidth && rect.top < window.innerHeight
+                && style.display !== 'none' && style.visibility === 'visible' && Number(style.opacity) > 0 };
+          };
+          const logCopyingState = (interaction, control, phase, originalDialog) => {
+            if (location.pathname !== '/tu-tap/chep-kinh') return;
+            const dialog = document.getElementById('copy-reference-toc') || originalDialog;
+            const counter = document.querySelector('.source-panel .reference-counter');
+            const editor = document.getElementById('copy-text');
+            const source = document.getElementById('copy-source-text');
+            const active = document.activeElement;
+            const counterText = (counter?.textContent || '').trim();
+            const detail = { type: 'copying-dom-state', path: '/tu-tap/chep-kinh', interaction, control, phase,
+              time: performance.now(), epochMilliseconds: Date.now(), focused: document.hasFocus(),
+              dialog: dialog instanceof HTMLDialogElement ? { connected: dialog.isConnected, open: dialog.open,
+                modal: dialog.matches(':modal'), ...copyingGeometry(dialog) } : null,
+              modalCount: document.querySelectorAll('dialog:modal').length,
+              ariaModalCount: document.querySelectorAll('[aria-modal="true"]').length,
+              inertCount: document.querySelectorAll('[inert]').length,
+              active: copyingIdentity(active), activeModalOwner: copyingIdentity(active?.closest('[aria-modal="true"]')),
+              counter: counter ? { text: new RegExp('^(Phẩm|Quyển|Chapter|Volume) [0-9]+/[0-9]+$', 'u').test(counterText)
+                  ? counterText.slice(0, 48) : null, ...copyingGeometry(counter) } : null,
+              editor: editor ? { connected: editor.isConnected, contenteditable: editor.getAttribute('contenteditable'),
+                ...copyingGeometry(editor) } : null,
+              source: source ? { connected: source.isConnected, textLength: source.textContent?.length || 0,
+                children: source.childElementCount, descendants: source.querySelectorAll('*').length,
+                paragraphs: source.querySelectorAll('.source-paragraph').length,
+                wordSpans: source.querySelectorAll('[data-copy-word]').length, ...copyingGeometry(source) } : null,
+              page: copyingGeometry(document.querySelector('.copy-page')), body: copyingGeometry(document.body),
+              viewport: { width: window.innerWidth, height: window.innerHeight } };
+            // Only counts, fixed counter text, attributes and geometry; never scripture or editor contents.
+            if (new TextEncoder().encode(JSON.stringify(detail)).byteLength <= 4096) log(detail);
+          };
+          window.addEventListener('click', (event) => {
+            if (copyingInteractions >= 6 || location.pathname !== '/tu-tap/chep-kinh') return;
+            const origin = event.target instanceof Element ? event.target : event.target?.parentElement;
+            const target = origin?.closest('#copy-reference-toc button, .source-toc-trigger, .editor-tools-trigger');
+            if (!target) return;
+            const interaction = ++copyingInteractions;
+            const control = target.matches('.source-toc-trigger') ? 'toc-trigger'
+              : target.matches('.editor-tools-trigger') ? 'editor-tools'
+              : target.closest('#copy-reference-toc nav') ? 'toc-select' : 'toc-close';
+            const dialog = document.getElementById('copy-reference-toc');
+            logCopyingState(interaction, control, 'capture', dialog);
+            queueMicrotask(() => {
+              logCopyingState(interaction, control, 'microtask', dialog);
+              requestAnimationFrame(() => requestAnimationFrame(() => {
+                logCopyingState(interaction, control, 'after-two-frames', dialog);
+              }));
+            });
+          }, { capture: true, passive: true });
+          const libraryInputTokens = new WeakMap();
+          let nextLibraryInputToken = 0;
+          let libraryInputSamples = 0;
+          const logLibraryInput = (event) => {
+            if (libraryInputSamples >= 32 || location.pathname !== '/kinh-sach'
+              || !['pointerdown', 'pointerup', 'pointercancel', 'focusin', 'focusout'].includes(event.type)) return;
+            const input = event.target;
+            if (!(input instanceof HTMLInputElement) || input.type !== 'search') return;
+            let token = libraryInputTokens.get(input);
+            if (!token && !input.matches('.kinh-sach-container .search-input')) return;
+            if (!token) { token = ++nextLibraryInputToken; libraryInputTokens.set(input, token); }
+            const panel = input.closest('.library-top-bar');
+            const shell = input.closest('.qts-shell');
+            const root = document.scrollingElement;
+            const viewport = window.visualViewport;
+            const number = value => Number.isFinite(value) ? value : 0;
+            libraryInputSamples += 1;
+            log({ type: event.type, phase: 'capture', scope: 'library-search', path: '/kinh-sach', tag: 'INPUT', inputType: 'search',
+              time: performance.now(), targetToken: token, connected: input.isConnected, active: document.activeElement === input,
+              inputRect: numericRect(input.getBoundingClientRect()), panelRect: panel ? numericRect(panel.getBoundingClientRect()) : null,
+              chromeHidden: shell?.classList.contains('qts-shell--chrome-hidden') === true,
+              panelScrollTop: number(panel?.scrollTop), panelScrollHeight: number(panel?.scrollHeight), panelClientHeight: number(panel?.clientHeight),
+              scrollX: number(window.scrollX), scrollY: number(window.scrollY),
+              documentScrollTop: number(root?.scrollTop), documentScrollHeight: number(root?.scrollHeight), documentClientHeight: number(root?.clientHeight),
+              innerWidth: number(window.innerWidth), innerHeight: number(window.innerHeight),
+              visualViewport: viewport ? { offsetLeft: number(viewport.offsetLeft), offsetTop: number(viewport.offsetTop),
+                pageLeft: number(viewport.pageLeft), pageTop: number(viewport.pageTop), width: number(viewport.width),
+                height: number(viewport.height), scale: number(viewport.scale) } : null });
+          };
+          for (const type of ['focusin', 'focusout']) window.addEventListener(type, logLibraryInput, { capture: true, passive: true });
           for (const type of ['pointermove', 'touchmove']) {
             window.addEventListener(type, (event) => {
               const origin = event.target instanceof Element ? event.target : event.target?.parentElement;
@@ -357,6 +567,7 @@ class TuTapBridgeViewController: CAPBridgeViewController {
               window.addEventListener(type, (event) => {
                 const detail = describe(event);
                 if (!detail) return;
+                if (capture && ['pointerdown', 'pointerup', 'pointercancel'].includes(type)) logLibraryInput(event);
                 if (capture && detail.footer) {
                   if (type === 'pointerdown' || (type === 'touchstart' && !footerContact)) {
                     footerContact = true; footerMoveCount = 0;
@@ -418,6 +629,46 @@ public class ImageExportPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
     private var pendingCall: CAPPluginCall?
     private var picker: UIDocumentPickerViewController?
     private var exportDirectory: URL?
+    private var shareCall: CAPPluginCall?
+    private var shareController: UIActivityViewController?
+    private var shareDirectory: URL?
+#if DEBUG
+    private var qaExportOperationId = "none"
+    private var qaExportFile: URL?
+
+    private func recordQAExport(_ phase: TuTapQAImageExportPhase, presenter: UIViewController? = nil,
+                                file: URL? = nil, error: Error? = nil) {
+        guard ProcessInfo.processInfo.arguments.contains("-tutam-qa-events") else { return }
+        if phase == .begin {
+            qaExportOperationId = UUID().uuidString
+            qaExportFile = nil
+        }
+        if let file = file { qaExportFile = file }
+        let onMain = Thread.isMainThread
+        let attributes = qaExportFile.flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path) }
+        let nativeError = error as NSError?
+        let allowedDomains = ["NSCocoaErrorDomain", "NSPOSIXErrorDomain", "NSURLErrorDomain"]
+        let domain = nativeError.map { allowedDomains.contains($0.domain) ? $0.domain : "other" } ?? "none"
+        let code = nativeError?.code ?? 0
+        let window = onMain ? (presenter?.viewIfLoaded?.window ?? bridge?.viewController?.viewIfLoaded?.window) : nil
+        let event = TuTapQAImageExportEvent(
+            phase: phase, operationId: qaExportOperationId, pid: Int(ProcessInfo.processInfo.processIdentifier),
+            uptime: ProcessInfo.processInfo.systemUptime, mainThread: onMain,
+            fileExists: qaExportFile.map { FileManager.default.fileExists(atPath: $0.path) } ?? false,
+            fileBytes: (attributes?[.size] as? NSNumber)?.intValue ?? -1,
+            inputHasPNGSignature: true,
+            presenterClass: presenter.map { NSStringFromClass(type(of: $0)) } ?? "none",
+            presenterBeingPresented: onMain ? (presenter?.isBeingPresented ?? false) : false,
+            presenterBeingDismissed: onMain ? (presenter?.isBeingDismissed ?? false) : false,
+            presenterHasPresentedController: onMain ? (presenter?.presentedViewController != nil) : false,
+            presenterHasWindow: onMain ? (presenter?.viewIfLoaded?.window != nil) : false,
+            appState: onMain ? UIApplication.shared.applicationState.rawValue : -2,
+            sceneActivation: window?.windowScene?.activationState.rawValue ?? -2,
+            pickerHasPresenter: onMain ? (picker?.presentingViewController != nil) : false,
+            domain: domain, errorCode: (-999999...999999).contains(code) ? code : 0)
+        (bridge?.viewController as? TuTapBridgeViewController)?.recordImageExportDiagnostic(event)
+    }
+#endif
 
     private func findTopViewController(from root: UIViewController?) -> UIViewController? {
         guard let root = root else { return nil }
@@ -440,7 +691,7 @@ public class ImageExportPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
         }
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { call.reject("Image export closed", "SAVE_FAILED"); return }
-            guard self.pendingCall == nil else { call.reject("Image export is already open", "EXPORT_BUSY"); return }
+            guard self.pendingCall == nil, self.shareCall == nil else { call.reject("Image export is already open", "EXPORT_BUSY"); return }
             guard let presenter = self.findTopViewController(from: self.bridge?.viewController),
                   presenter.viewIfLoaded?.window != nil,
                   !presenter.isBeingDismissed,
@@ -449,6 +700,9 @@ public class ImageExportPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
                 return
             }
             self.pendingCall = call
+#if DEBUG
+            self.recordQAExport(.begin, presenter: presenter)
+#endif
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tu-tap-export-" + UUID().uuidString, isDirectory: true)
             self.exportDirectory = directory
             let file = directory.appendingPathComponent(name)
@@ -461,6 +715,9 @@ public class ImageExportPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
                     try? FileManager.default.removeItem(at: directory)
                     DispatchQueue.main.async { [weak self] in
                         guard let self = self, self.pendingCall === call else { return }
+#if DEBUG
+                        self.recordQAExport(.writeFailed, file: file, error: error)
+#endif
                         self.finishExport(saved: nil, error: error)
                     }
                     return
@@ -470,10 +727,16 @@ public class ImageExportPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
                         try? FileManager.default.removeItem(at: directory)
                         return
                     }
+#if DEBUG
+                    self.recordQAExport(.fileWritten, file: file)
+#endif
                     guard let presenter = self.findTopViewController(from: self.bridge?.viewController),
                           presenter.viewIfLoaded?.window != nil,
                           !presenter.isBeingDismissed,
                           UIApplication.shared.applicationState != .background else {
+#if DEBUG
+                        self.recordQAExport(.presenterUnavailable, file: file)
+#endif
                         self.finishExport(saved: nil)
                         return
                     }
@@ -481,8 +744,14 @@ public class ImageExportPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
                     picker.delegate = self
                     picker.presentationController?.delegate = self
                     self.picker = picker
+#if DEBUG
+                    self.recordQAExport(.presentBefore, presenter: presenter, file: file)
+#endif
                     presenter.present(picker, animated: true) { [weak self, weak picker] in
                         guard let self = self, let picker = picker, self.picker === picker else { return }
+#if DEBUG
+                        self.recordQAExport(.presentCompletion, presenter: picker.presentingViewController, file: file)
+#endif
                         // UIKit chỉ hoàn tất quan hệ trình bày tại completion; không dọn file trong lúc mở picker.
                         guard picker.presentingViewController != nil else {
                             self.finishExport(saved: nil)
@@ -497,20 +766,34 @@ public class ImageExportPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
 
     public func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard controller === picker else { return }
+#if DEBUG
+        recordQAExport(.delegatePick, presenter: controller.presentingViewController)
+#endif
         finishExport(saved: urls.isEmpty ? nil : true)
     }
 
     public func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
         guard controller === picker else { return }
+#if DEBUG
+        recordQAExport(.delegateCancel, presenter: controller.presentingViewController)
+#endif
         finishExport(saved: false)
     }
 
     public func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
         guard presentationController.presentedViewController === picker else { return }
+#if DEBUG
+        recordQAExport(.delegateDismiss, presenter: presentationController.presentingViewController)
+#endif
         finishExport(saved: false)
     }
 
     private func finishExport(saved: Bool?, error: Error? = nil) {
+#if DEBUG
+        recordQAExport(saved == true ? .finishSaved : saved == false ? .finishCancelled : .finishFailed,
+                       presenter: picker?.presentingViewController, error: error)
+        qaExportFile = nil
+#endif
         let call = pendingCall
         pendingCall = nil
         picker?.delegate = nil
@@ -537,6 +820,7 @@ public class ImageExportPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
         let text = call.getString("text")
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { call.reject("Image export closed", "SHARE_FAILED"); return }
+            guard self.pendingCall == nil, self.shareCall == nil else { call.reject("Image export is already open", "EXPORT_BUSY"); return }
             guard let presenter = self.findTopViewController(from: self.bridge?.viewController),
                   presenter.viewIfLoaded?.window != nil,
                   !presenter.isBeingDismissed,
@@ -544,7 +828,9 @@ public class ImageExportPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
                 call.reject("Cannot open share sheet", "SHARE_FAILED")
                 return
             }
+            self.shareCall = call
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tu-tap-share-" + UUID().uuidString, isDirectory: true)
+            self.shareDirectory = directory
             let file = directory.appendingPathComponent(name)
             self.exportQueue.async { [weak self] in
                 do {
@@ -552,21 +838,22 @@ public class ImageExportPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
                     try data.write(to: file, options: .atomic)
                 } catch {
                     try? FileManager.default.removeItem(at: directory)
-                    DispatchQueue.main.async { call.reject("Cannot prepare PNG image", "SHARE_FAILED", error) }
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self = self, self.shareCall === call else { return }
+                        self.finishShare(shared: nil, error: error)
+                    }
                     return
                 }
                 DispatchQueue.main.async { [weak self] in
-                    guard let self = self else {
+                    guard let self = self, self.shareCall === call else {
                         try? FileManager.default.removeItem(at: directory)
-                        call.reject("Image export closed", "SHARE_FAILED")
                         return
                     }
                     guard let presenter = self.findTopViewController(from: self.bridge?.viewController),
                           presenter.viewIfLoaded?.window != nil,
                           !presenter.isBeingDismissed,
                           UIApplication.shared.applicationState != .background else {
-                        try? FileManager.default.removeItem(at: directory)
-                        call.reject("Cannot open share sheet", "SHARE_FAILED")
+                        self.finishShare(shared: nil)
                         return
                     }
                     var items: [Any] = [file]
@@ -577,19 +864,115 @@ public class ImageExportPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
                         popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
                         popover.permittedArrowDirections = []
                     }
-                    controller.completionWithItemsHandler = { _, completed, _, _ in
-                        try? FileManager.default.removeItem(at: directory)
-                        call.resolve(["shared": completed])
+                    self.shareController = controller
+                    controller.completionWithItemsHandler = { [weak self] _, completed, _, error in
+                        DispatchQueue.main.async { [weak self] in
+                            guard let self = self, self.shareCall === call else { return }
+                            self.finishShare(shared: completed, error: error)
+                        }
                     }
-                    presenter.present(controller, animated: true)
+                    presenter.present(controller, animated: true) { [weak self, weak controller] in
+                        guard let self = self, let controller = controller, self.shareController === controller else { return }
+                        guard controller.presentingViewController != nil else {
+                            self.finishShare(shared: nil)
+                            return
+                        }
+                    }
                 }
             }
         }
     }
 
+    private func finishShare(shared: Bool?, error: Error? = nil) {
+        let call = shareCall
+        shareCall = nil
+        shareController?.completionWithItemsHandler = nil
+        shareController?.presentationController?.delegate = nil
+        shareController = nil
+        if let directory = shareDirectory { try? FileManager.default.removeItem(at: directory) }
+        shareDirectory = nil
+        if let error = error { call?.reject("Cannot share PNG image", "SHARE_FAILED", error) }
+        else if let shared = shared { call?.resolve(["shared": shared]) }
+        else { call?.reject("Cannot open share sheet", "SHARE_FAILED") }
+    }
+
     deinit {
         if let directory = exportDirectory { try? FileManager.default.removeItem(at: directory) }
+        shareController?.completionWithItemsHandler = nil
+        if let directory = shareDirectory { try? FileManager.default.removeItem(at: directory) }
+        shareCall?.reject("Image export closed", "SHARE_FAILED")
         pendingCall?.reject("Image export closed", "SAVE_FAILED")
+    }
+}
+
+@objc(DivinationHistoryPlugin)
+public class DivinationHistoryPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "DivinationHistoryPlugin"
+    public let jsName = "DivinationHistory"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "read", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "write", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise)
+    ]
+
+    private func historyFile(_ call: CAPPluginCall, createDirectory: Bool = true) throws -> URL {
+        guard let key = call.getString("key"), !key.isEmpty, key.count <= 160 else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
+        let manager = FileManager.default
+        let support = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                      appropriateFor: nil, create: createDirectory)
+        var directory = support.appendingPathComponent("DivinationHistory", isDirectory: true)
+        if createDirectory {
+            try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try directory.setResourceValues(values)
+        }
+        let name = Data(key.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")
+        return directory.appendingPathComponent(name + ".json")
+    }
+
+    @objc public func read(_ call: CAPPluginCall) {
+        do {
+            let file = try historyFile(call)
+            let value = try String(contentsOf: file, encoding: .utf8)
+            call.resolve(["value": value])
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            call.resolve(["value": "[]"])
+        } catch {
+            call.reject("Unable to read local divination history")
+        }
+    }
+
+    @objc public func write(_ call: CAPPluginCall) {
+        guard let value = call.getString("value") else {
+            call.reject("Missing divination history")
+            return
+        }
+        do {
+            try Data(value.utf8).write(to: historyFile(call), options: .atomic)
+            call.resolve()
+        } catch {
+            call.reject("Unable to write local divination history")
+        }
+    }
+
+    @objc public func remove(_ call: CAPPluginCall) {
+        do {
+            let file = try historyFile(call, createDirectory: false)
+            let manager = FileManager.default
+            let attributes = try manager.attributesOfItem(atPath: file.path)
+            guard (attributes[.type] as? FileAttributeType) == .typeRegular else {
+                throw CocoaError(.fileWriteInvalidFileName)
+            }
+            try manager.removeItem(at: file)
+            call.resolve()
+        } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
+            call.resolve()
+        } catch {
+            call.reject("Unable to remove local divination history")
+        }
     }
 }
 
@@ -636,14 +1019,20 @@ public class ExternalLinksPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc public func openStore(_ call: CAPPluginCall) {
         guard call.getString("url") == "https://apps.apple.com/app/id6829182305",
-              let url = URL(string: "itms-apps://apps.apple.com/app/id6829182305") else {
+              let url = URL(string: "itms-apps://apps.apple.com/app/id6829182305"),
+              let fallback = URL(string: "https://apps.apple.com/app/id6829182305") else {
             call.reject("Invalid App Store URL")
             return
         }
         DispatchQueue.main.async {
             UIApplication.shared.open(url, options: [:]) { opened in
                 if opened { call.resolve() }
-                else { call.reject("Unable to open App Store") }
+                else {
+                    UIApplication.shared.open(fallback, options: [:]) { fallbackOpened in
+                        if fallbackOpened { call.resolve() }
+                        else { call.reject("Unable to open App Store") }
+                    }
+                }
             }
         }
     }
@@ -702,3 +1091,154 @@ public class AppSystemBarsPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 }
+#if DEBUG && targetEnvironment(simulator)
+private enum TuTapQADivinationRemovalProbe {
+    private static var scheduled = false
+    private struct Fixture {
+        let owner: String
+        let slot: String
+        let key: String
+        let value: String
+        let file: URL
+    }
+    private enum Failure: Error { case check(String) }
+
+    static func schedule(_ candidate: CAPBridgeProtocol?) {
+        let args = ProcessInfo.processInfo.arguments
+        guard !scheduled, args.contains("-tutam-qa-events"),
+              let index = args.firstIndex(of: "-tutam-qa-r02-remove"), index + 1 < args.count,
+              let nonce = UUID(uuidString: args[index + 1]),
+              let bridge = candidate as? CapacitorBridge, bridge.isSimEnvironment else { return }
+        scheduled = true
+        // Public getter of the same serial queue used by installed CapacitorBridge.handleJSCall.
+        bridge.dispatchQueue.async {
+            run(bridge.plugin(withName: "DivinationHistory") as? DivinationHistoryPlugin,
+                nonce: nonce.uuidString.lowercased())
+        }
+    }
+
+    private static func require(_ condition: Bool, _ message: String) throws {
+        if !condition { throw Failure.check(message) }
+    }
+
+    private static func existsRegular(_ file: URL) throws -> Bool {
+        do {
+            let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+            try require((attributes[.type] as? FileAttributeType) == .typeRegular, "Unexpected nonregular fixture path")
+            return true
+        } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
+            return false
+        }
+    }
+
+    private static func invoke(_ plugin: DivinationHistoryPlugin, _ method: String, key: String,
+                               value: String? = nil, rejectExpected: Bool = false,
+                               calls: inout [[String: Any]]) throws -> String? {
+        var options: [String: Any] = ["key": key]
+        if let value { options["value"] = value }
+        var resolved = false, rejected = false, callbacks = 0
+        var returned: String?
+        guard let call = CAPPluginCall(callbackId: "qa-r02-" + UUID().uuidString, methodName: method,
+            options: options, success: { result, _ in
+                callbacks += 1; resolved = true; returned = result?.data?["value"] as? String
+            }, error: { _ in callbacks += 1; rejected = true }) else {
+            throw Failure.check("CAPPluginCall initializer failed")
+        }
+        switch method {
+        case "write": plugin.write(call)
+        case "read": plugin.read(call)
+        case "remove": plugin.remove(call)
+        default: throw Failure.check("Unsupported probe action")
+        }
+        calls.append(["method": method, "resolved": resolved, "rejected": rejected,
+                      "callbackCount": callbacks, "rejectExpected": rejectExpected])
+        try require(callbacks == 1 && resolved == !rejectExpected && rejected == rejectExpected,
+                    "Public plugin completion did not match the expected result")
+        return returned
+    }
+
+    private static func run(_ registered: DivinationHistoryPlugin?, nonce: String) {
+        let manager = FileManager.default
+        var calls: [[String: Any]] = [], observations: [[String: Any]] = []
+        var owned: [Fixture] = [], cleanup: [[String: Any]] = []
+        var report: [String: Any] = ["probe": "R02-native-remove", "version": 1, "nonce": nonce,
+            "registeredPlugin": registered != nil, "simulatorOnly": true, "sdkSerialQueue": true,
+            "actualAnonymousAccessed": false, "actualAccountAccessed": false,
+            "networkCallsByProbe": 0, "pass": false,
+            "scope": "Direct public CAPPluginCall on registered instance and SDK queue; not JS nativePromise marshalling",
+            "errorScope": "Invalid-key rejection only; no iOS permission-fault matrix",
+            "guestScope": "UUID-owned guest fixture; real anonymous namespace remains JS-unit coverage"]
+        do {
+            guard let plugin = registered else { throw Failure.check("Registered DivinationHistory plugin missing") }
+            let support = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+                .appendingPathComponent("DivinationHistory", isDirectory: true)
+            let slots = [("history", "tt_divination_history_v1"), ("bio", "tt_biorhythm_profile_v1"), ("dream", "tt_dream_journal_v1")]
+            let fixtures = ["a", "b", "guest-fixture"].flatMap { owner in slots.map { item -> Fixture in
+                let slot = item.0, suffix = item.1
+                let key = "quangtu_principal_v1:qa-r02-\(owner)-\(nonce):\(suffix)"
+                let name = Data(key.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_") + ".json"
+                return Fixture(owner: owner, slot: slot, key: key, value: "[\"qa-r02-\(nonce)-\(owner)-\(slot)\"]",
+                               file: support.appendingPathComponent(name))
+            }}
+            // No fixture data is read or written until all nine exact UUID paths are absent.
+            for fixture in fixtures { try require(try !existsRegular(fixture.file), "UUID fixture preflight collided") }
+            for fixture in fixtures {
+                owned.append(fixture)
+                _ = try invoke(plugin, "write", key: fixture.key, value: fixture.value, calls: &calls)
+                try require(try existsRegular(fixture.file), "Native write did not create its expected regular file")
+                try require(try Data(contentsOf: fixture.file) == Data(fixture.value.utf8), "Written fixture bytes differ")
+                let read = try invoke(plugin, "read", key: fixture.key, calls: &calls)
+                try require(read == fixture.value, "Public native read did not return owned fixture bytes")
+                observations.append(["owner": fixture.owner, "slot": fixture.slot, "nativeWriteAndRead": true,
+                                     "fileManagerRegularFile": true, "byteCount": fixture.value.utf8.count])
+            }
+            for fixture in fixtures where fixture.owner == "a" {
+                _ = try invoke(plugin, "remove", key: fixture.key, calls: &calls)
+                try require(try !existsRegular(fixture.file), "A fixture remained after public remove")
+                observations.append(["owner": fixture.owner, "slot": fixture.slot, "fileManagerAbsentAfterRemove": true])
+            }
+            for fixture in fixtures where fixture.owner != "a" {
+                try require(try existsRegular(fixture.file), "Other-principal fixture was removed")
+                try require(try Data(contentsOf: fixture.file) == Data(fixture.value.utf8), "Other-principal fixture bytes changed")
+                observations.append(["owner": fixture.owner, "slot": fixture.slot, "preservedBytesAfterARemoves": true])
+            }
+            guard let first = fixtures.first else { throw Failure.check("Missing A fixture") }
+            _ = try invoke(plugin, "remove", key: first.key, calls: &calls)
+            _ = try invoke(plugin, "remove", key: first.key, calls: &calls)
+            _ = try invoke(plugin, "remove", key: String(repeating: "x", count: 161), rejectExpected: true, calls: &calls)
+            report["assertionsCompleted"] = true
+        } catch {
+            report["assertionsCompleted"] = false
+            report["fatal"] = String(describing: error)
+        }
+        // Exact tracked list only. Verify fixture identity; never enumerate/delete a directory or a symlink.
+        for fixture in owned.reversed() {
+            do {
+                if try existsRegular(fixture.file) {
+                    try require(try Data(contentsOf: fixture.file) == Data(fixture.value.utf8), "Cleanup fixture identity changed")
+                    try manager.removeItem(at: fixture.file)
+                }
+                try require(try !existsRegular(fixture.file), "Fixture remained after cleanup")
+                cleanup.append(["owner": fixture.owner, "slot": fixture.slot, "absent": true])
+            } catch {
+                cleanup.append(["owner": fixture.owner, "slot": fixture.slot, "absent": false,
+                                "errorDomain": (error as NSError).domain, "errorCode": (error as NSError).code])
+            }
+        }
+        report["calls"] = calls; report["observations"] = observations; report["cleanup"] = cleanup
+        report["parentDirectoryRetained"] = true
+        report["pass"] = (report["assertionsCompleted"] as? Bool) == true && owned.count == 9
+            && cleanup.count == 9 && cleanup.allSatisfy { ($0["absent"] as? Bool) == true }
+        report["finishedAt"] = ISO8601DateFormatter().string(from: Date())
+        do {
+            let caches = try manager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+            let output = caches.appendingPathComponent("native-r02-divination-remove-\(nonce).json")
+            // This UUID's output is never overwritten. Host waits for complete parseable JSON.
+            try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
+                .write(to: output, options: .withoutOverwriting)
+        } catch {
+            NSLog("[TutamQA] R02 probe report could not be written")
+        }
+    }
+}
+#endif
