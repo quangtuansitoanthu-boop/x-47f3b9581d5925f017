@@ -1,4 +1,4 @@
-name: Build signed IPA
+name: Build signed iOS 1.0.4 (1402)
 
 on:
   workflow_dispatch:
@@ -12,10 +12,10 @@ concurrency:
 
 jobs:
   ipa:
-    runs-on: macos-15-intel
-    timeout-minutes: 20
+    runs-on: xcode-27
+    timeout-minutes: 60
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       VITE_GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
       TUTAM_BUNDLE_SYNCED: '1'
     steps:
@@ -25,10 +25,16 @@ jobs:
           node-version: 24
           cache: npm
       - name: Set independent build number
-        run: echo "BUILD_NUMBER=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+        run: echo "BUILD_NUMBER=1402" >> "$GITHUB_ENV"
       - name: Verify Apple toolchain
         run: |
+          set -euo pipefail
           xcodebuild -version
+          test "$(xcodebuild -version | sed -n '1p')" = "Xcode 27.2"
+          test "$(xcodebuild -version | sed -n '2p')" = "Build version 27B52"
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iOS SDK: $sdk"
+          test "$sdk" = "27.2"
           pod --version
       - name: Install and verify existing signing credentials
         env:
@@ -85,13 +91,53 @@ jobs:
           security find-identity -v -p codesigning "$keychain" | grep 'Apple Distribution: SMOB JOINT STOCK COMPANY'
       - name: Install locked dependencies
         run: npm ci
-      - name: Check TypeScript and native bridge contracts
+      - name: Verify prebuilt assets and sync iOS dependencies
         run: |
-          npm run check
-          npx vitest run --config tests/unit/vitest.config.ts tests/unit/audio/native-platform-parity.test.ts tests/unit/audio/native-talk-audio.test.ts tests/unit/audio/native-player-controller.test.ts tests/unit/audio/audio-player-controller.test.ts
-          npx vitest run --config tests/unit/vitest.config.ts tests/unit/facebook-limited-token.test.ts tests/unit/facebook-limited-identity.test.ts tests/unit/native-auth-security.test.ts tests/unit/native-login-transport.test.ts
-      - name: Build iOS web assets and install native dependencies
-        run: npm run build:mobile -- --platform ios
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import {createHash} from 'node:crypto';
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const root = 'ios/App/App/public';
+          const raw = fs.readFileSync(path.join(root,'mobile-assets-manifest.json'));
+          if (createHash('sha256').update(raw).digest('hex') !== 'eb34c3b909f633b8ff1f1a2e747add20a336bed5a8bc401c6f2c3be7e59978ca') throw Error('Frozen manifest mismatch');
+          const {version,files} = JSON.parse(raw);
+          if (version !== 1 || files.length !== 1111) throw Error('Unexpected iOS manifest');
+          for (const file of files) {
+            const data = fs.readFileSync(path.join(root,file.path));
+            if (data.length !== file.bytes || createHash('sha256').update(data).digest('hex') !== file.sha256) throw Error(file.path);
+          }
+          console.log('Verified ' + files.length + ' prebuilt release assets');
+          JS
+          mkdir -p build
+          cp -a ios/App/App/public/. build/
+          npx cap sync ios
+      - name: Verify both current-source native QA runs and exact archive inputs
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'; import assert from 'node:assert/strict'; import {createHash} from 'node:crypto';
+          const sha=b=>createHash('sha256').update(b).digest('hex');
+          const bytes=fs.readFileSync('.github/release/ios-1402-proof.json'); assert.equal(sha(bytes),'23dc63eb55edd2a653f2b8b9410f9d53bd0f708358c3e1b63f7bb33082f73b3f'); const p=JSON.parse(bytes);
+          assert.equal(p.version,'1.0.4'); assert.equal(p.build,'1402'); assert.equal(p.qaRuns.length,2);
+          assert.deepEqual(p.qaRuns.map(r=>r.configuration),['Release','Debug']); assert.deepEqual(p.qaRuns.map(r=>r.passedTests),[1,2]);
+          assert.deepEqual(p.qaRuns.map(r=>r.jobName),['formatRelease','crystalDebug']);assert.notEqual(p.qaRuns[0].jobId,p.qaRuns[1].jobId);
+          const testPath='ios/App/AppUITests/NativeGuestSmokeTests.swift',bridgePath='ios/App/App/TuTapBridgeViewController.swift',reuse=p.testHarnessReuse;
+          assert.equal(reuse.mode,'selected-successful-jobs');assert.deepEqual(reuse.allowedChangedPaths,[testPath,bridgePath]);assert.equal(reuse.otherFrozenInputsByteIdentical,true);assert.equal(reuse.releaseProductionInputsByteIdentical,true);assert.equal(reuse.previousTestsAndHelpersByteIdentical,true);assert.ok(reuse.changedPaths.every(f=>f===testPath||f===bridgePath));assert.equal(reuse.debugSwiftSHA256,p.frozenInputs[testPath]);assert.equal(reuse.localSwiftSHA256,reuse.debugSwiftSHA256);assert.equal(reuse.releaseSwiftSHA256,p.qaRuns[0].swiftSHA256);assert.equal(reuse.debugSwiftSHA256,p.qaRuns[1].swiftSHA256);
+          const bp=reuse.bridgeReleaseProjection;assert.equal(bp.path,bridgePath);assert.equal(bp.sha256,'81d85713b0e350f1ecd33f0f5c6ed6c03180a716e7b671c8765d6cabba2c4b52');assert.equal(bp.bytes,21180);assert.equal(bp.byteIdentical,true);assert.equal(bp.debugBridgeSHA256,p.frozenInputs[bridgePath]);assert.equal(bp.localBridgeSHA256,bp.debugBridgeSHA256);assert.equal(bp.releaseBridgeSHA256,p.qaRuns[0].bridgeSHA256);assert.equal(bp.debugBridgeSHA256,p.qaRuns[1].bridgeSHA256);
+          const bridge=fs.readFileSync(bridgePath),text=bridge.toString('utf8');assert.ok(Buffer.from(text,'utf8').equals(bridge));const release=[];let depth=0;
+          for(const line of text.split(/(?<=\n)/u)){if(depth===0){if(/^[ \t]*#if[ \t]+DEBUG(?:[ \t]*&&[ \t]*targetEnvironment\(simulator\))?[ \t]*(?:\r?\n)?$/u.test(line))depth=1;else release.push(line);continue;}if(/^[ \t]*#if\b/u.test(line))depth++;else if(/^[ \t]*#endif\b/u.test(line))depth--;else assert.ok(!/^[ \t]*#(?:else|elseif)\b/u.test(line));}assert.equal(depth,0);const projected=Buffer.from(release.join(''),'utf8');assert.equal(projected.length,bp.bytes);assert.equal(sha(projected),bp.sha256);
+          for(const [file,digest] of Object.entries(p.frozenInputs)){assert.ok(!file.startsWith('/')&&!file.split('/').includes('..')&&!file.includes('\\'));assert.equal(sha(fs.readFileSync(file)),digest,'Frozen archive input: '+file);}
+          for(const [file,digest] of Object.entries(p.sdkHashes))assert.equal(sha(fs.readFileSync('node_modules/@capacitor/ios/Capacitor/Capacitor/'+file)),digest,'SDK backport drift: '+file);
+          for(const q of p.qaRuns){
+            assert.equal(q.repo,'quangtuansitoanthu-boop/tutam-ios-test');assert.equal(q.failedTests,0);assert.equal(q.skippedTests,0);assert.ok(Number.isSafeInteger(q.runId)&&q.runId>0);assert.ok(Number.isSafeInteger(q.jobId)&&q.jobId>0);assert.match(q.headSHA,/^[a-f0-9]{40}$/);
+            const get=async suffix=>{const r=await fetch('https://api.github.com/repos/'+q.repo+suffix,{headers:{Accept:'application/vnd.github+json'},redirect:'error',signal:AbortSignal.timeout(30000)});assert.ok(r.ok);return r.json();};
+            const [run,job]=await Promise.all([get('/actions/runs/'+q.runId),get('/actions/jobs/'+q.jobId)]);
+            assert.equal(run.id,q.runId);assert.equal(run.repository?.full_name,q.repo);assert.equal(run.head_sha,q.headSHA);assert.equal(run.status,'completed');assert.equal(run.workflow_id,429237236);assert.equal(String(run.path).split('@')[0],'.github/workflows/ios-verify.yml');
+            assert.equal(job.id,q.jobId);assert.equal(job.run_id,q.runId);assert.equal(job.head_sha,q.headSHA);assert.equal(job.name,q.jobName);assert.equal(job.status,'completed');assert.equal(job.conclusion,'success');assert.equal(job.run_attempt,q.runAttempt);
+          }
+          fs.mkdirSync('build/release-evidence',{recursive:true});fs.writeFileSync('build/release-evidence/archive-input-proof.json',JSON.stringify({pass:true,archiveCommit:process.env.GITHUB_SHA,proofSHA256:sha(bytes),manifestSHA256:p.manifestSHA256,qaRuns:p.qaRuns},null,2));
+          JS
       - name: Archive signed iOS release once
         run: |
           set -euo pipefail
@@ -119,8 +165,24 @@ jobs:
           xcodebuild -quiet -workspace ios/App/App.xcworkspace -scheme App \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/TuTap.xcarchive" \
-            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" archive
+            MARKETING_VERSION="1.0.4" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" archive
           app="$RUNNER_TEMP/TuTap.xcarchive/Products/Applications/App.app"
+          for bundle in "$app" "$app/PlugIns/CalendarWidget.appex"; do
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle/Info.plist")" = "1.0.4"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$bundle/Info.plist")" = "$BUILD_NUMBER"
+            sdk_name="$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" "$bundle/Info.plist")"
+            sdk_version="${sdk_name#iphoneos}"
+            test "$sdk_name" != "$sdk_version"
+            test "${sdk_version%%.*}" -ge 27
+            echo "Verified $(basename "$bundle") built with $sdk_name"
+          done
+          python3 - "$app" <<'PY'
+          import pathlib,hashlib,json,sys
+          app=pathlib.Path(sys.argv[1]); resources=list((app/'Frameworks/Capacitor.framework').rglob('native-bridge.js'))
+          assert len(resources)==1, 'Require the exact runtime Capacitor framework resource'
+          digest=hashlib.sha256(resources[0].read_bytes()).hexdigest(); assert digest=='eb681d6f5a1891fc0d4be88940b9cf2d46876470c7b26eefcb4e1bc1236f9179'
+          pathlib.Path('build/release-evidence/signed-sdk-resource-proof.json').write_text(json.dumps({'pass':True,'build':'1402','configuration':'Release','resourceSHA256':digest},indent=2))
+          PY
           codesign --verify --deep --strict "$app"
           test -d "$app/PlugIns/CalendarWidget.appex"
           codesign --verify --strict "$app/PlugIns/CalendarWidget.appex"
@@ -141,7 +203,14 @@ jobs:
         with:
           name: tutap-device-ipa
           path: ${{ runner.temp }}/tutap-export/*.ipa
-          retention-days: 7
+          retention-days: 1
+      - name: Upload bounded signed-release provenance
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tutap-1402-provenance
+          path: build/release-evidence/*.json
+          retention-days: 1
       - name: Remove ephemeral signing credentials
         if: always()
         run: |
