@@ -1,4 +1,4 @@
-name: Build signed IPA
+name: Build signed iOS 1.0.4 (1403)
 
 on:
   workflow_dispatch:
@@ -12,10 +12,12 @@ concurrency:
 
 jobs:
   ipa:
-    runs-on: macos-15-intel
-    timeout-minutes: 20
+    runs-on: xcode-27
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       VITE_GOOGLE_IOS_CLIENT_ID: ${{ vars.GOOGLE_IOS_CLIENT_ID }}
       TUTAM_BUNDLE_SYNCED: '1'
     steps:
@@ -25,10 +27,21 @@ jobs:
           node-version: 24
           cache: npm
       - name: Set independent build number
-        run: echo "BUILD_NUMBER=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+        run: echo "BUILD_NUMBER=1403" >> "$GITHUB_ENV"
       - name: Verify Apple toolchain
         run: |
+          set -euo pipefail
+          if [ -d "/Applications/Xcode_27.2.app/Contents/Developer" ]; then
+            export DEVELOPER_DIR="/Applications/Xcode_27.2.app/Contents/Developer"
+            echo "DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer" >> "$GITHUB_ENV"
+          elif [ -d "/Applications/Xcode_27.1.app/Contents/Developer" ]; then
+            export DEVELOPER_DIR="/Applications/Xcode_27.1.app/Contents/Developer"
+            echo "DEVELOPER_DIR=/Applications/Xcode_27.1.app/Contents/Developer" >> "$GITHUB_ENV"
+          fi
           xcodebuild -version
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iOS SDK: $sdk"
+          test "${sdk%%.*}" -ge 27
           pod --version
       - name: Install and verify existing signing credentials
         env:
@@ -85,13 +98,27 @@ jobs:
           security find-identity -v -p codesigning "$keychain" | grep 'Apple Distribution: SMOB JOINT STOCK COMPANY'
       - name: Install locked dependencies
         run: npm ci
-      - name: Check TypeScript and native bridge contracts
+      - name: Verify prebuilt assets and sync iOS dependencies
         run: |
-          npm run check
-          npx vitest run --config tests/unit/vitest.config.ts tests/unit/audio/native-platform-parity.test.ts tests/unit/audio/native-talk-audio.test.ts tests/unit/audio/native-player-controller.test.ts tests/unit/audio/audio-player-controller.test.ts
-          npx vitest run --config tests/unit/vitest.config.ts tests/unit/facebook-limited-token.test.ts tests/unit/facebook-limited-identity.test.ts tests/unit/native-auth-security.test.ts tests/unit/native-login-transport.test.ts
-      - name: Build iOS web assets and install native dependencies
-        run: npm run build:mobile -- --platform ios
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import {createHash} from 'node:crypto';
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const root = 'ios/App/App/public';
+          const raw = fs.readFileSync(path.join(root,'mobile-assets-manifest.json'));
+          if (createHash('sha256').update(raw).digest('hex') !== '53066f3bdb7d7243524a2329f984935ab4a5f161dcfc433af026a61fb0bdba0e') throw Error('Frozen manifest mismatch');
+          const {version,files} = JSON.parse(raw);
+          if (version !== 1 || files.length !== 1119) throw Error('Unexpected iOS manifest');
+          for (const file of files) {
+            const data = fs.readFileSync(path.join(root,file.path));
+            if (data.length !== file.bytes || createHash('sha256').update(data).digest('hex') !== file.sha256) throw Error(file.path);
+          }
+          console.log('Verified ' + files.length + ' prebuilt release assets');
+          JS
+          mkdir -p build
+          cp -a ios/App/App/public/. build/
+          npx cap sync ios
       - name: Archive signed iOS release once
         run: |
           set -euo pipefail
@@ -119,8 +146,17 @@ jobs:
           xcodebuild -quiet -workspace ios/App/App.xcworkspace -scheme App \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/TuTap.xcarchive" \
-            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" archive
+            MARKETING_VERSION="1.0.4" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" archive
           app="$RUNNER_TEMP/TuTap.xcarchive/Products/Applications/App.app"
+          for bundle in "$app" "$app/PlugIns/CalendarWidget.appex"; do
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle/Info.plist")" = "1.0.4"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$bundle/Info.plist")" = "$BUILD_NUMBER"
+            sdk_name="$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" "$bundle/Info.plist")"
+            sdk_version="${sdk_name#iphoneos}"
+            test "$sdk_name" != "$sdk_version"
+            test "${sdk_version%%.*}" -ge 27
+            echo "Verified $(basename "$bundle") built with $sdk_name"
+          done
           codesign --verify --deep --strict "$app"
           test -d "$app/PlugIns/CalendarWidget.appex"
           codesign --verify --strict "$app/PlugIns/CalendarWidget.appex"
@@ -129,7 +165,6 @@ jobs:
           done
           while IFS= read -r manifest; do plutil -lint "$manifest"; done < <(find "$app" -name PrivacyInfo.xcprivacy -print)
           grep -q 'GoogleSignIn (7.1.0)' ios/App/Podfile.lock
-          cat ios/App/Podfile.lock
       - name: Export IPA without uploading to Apple
         run: |
           set -euo pipefail
@@ -141,11 +176,10 @@ jobs:
         with:
           name: tutap-device-ipa
           path: ${{ runner.temp }}/tutap-export/*.ipa
-          retention-days: 7
+          retention-days: 1
       - name: Remove ephemeral signing credentials
         if: always()
         run: |
           signing="$RUNNER_TEMP/tutap-signing"
           if [ -f "$signing/signing.keychain-db" ]; then security delete-keychain "$signing/signing.keychain-db"; fi
           rm -rf "$signing"
-

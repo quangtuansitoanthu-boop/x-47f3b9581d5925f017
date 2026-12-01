@@ -1,13 +1,13 @@
 {
   "name": "quangtu-cloudflare-worker",
-  "version": "1.2.26",
+  "version": "1.2.37",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=24 <25"
   },
   "scripts": {
-    "prebuild": "node scripts/i18n/build-english-pack-manifest.mjs",
+    "prebuild": "node scripts/i18n/build-english-pack-manifest.mjs && node scripts/build-bundled-book-ids.mjs",
     "build": "svelte-kit sync && vite build --config vite.config.ts",
     "build:mobile": "node scripts/build-mobile.mjs",
     "build:android": "node scripts/build-mobile.mjs --platform android",
@@ -65,7 +65,6 @@
   },
   "dependencies": {
     "@capacitor-community/apple-sign-in": "^7.1.0",
-    "@capacitor-community/facebook-login": "^7.0.1",
     "@capacitor/android": "^7.6.9",
     "@capacitor/app": "^7.1.0",
     "@capacitor/cli": "^7.6.9",

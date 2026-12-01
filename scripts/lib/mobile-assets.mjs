@@ -53,6 +53,40 @@ export function copyMobileTree(source, destination, filter, io = fs) {
 const digest = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const MANIFEST_NAME = 'mobile-assets-manifest.json';
 
+/** Chỉ bỏ bản ảnh cũ trong output khi bản mobile và ảnh được bảo vệ đã khớp SHA. */
+export function pruneSupersededBookImages(root) {
+  const planFile = path.join(root, 'assets/book-content/mobile-image-variants.json');
+  if (!fs.existsSync(planFile)) return 0;
+  const plan = JSON.parse(fs.readFileSync(planFile, 'utf8'));
+  if (plan.version !== 1 || !Array.isArray(plan.superseded) || !Array.isArray(plan.protected)) throw new Error('Invalid mobile image plan');
+  const directory = path.join(root, 'assets/book-content/converted');
+  const resolvedRoot = fs.realpathSync(root);
+  if (!fs.realpathSync(directory).startsWith(resolvedRoot + path.sep)) throw new Error('Unsafe mobile image directory');
+  const protectedNames = new Set();
+  const validName = name => typeof name === 'string' && /^[a-f0-9]{64}\.(?:png|jpeg|webp)$/u.test(name);
+  const validHash = hash => typeof hash === 'string' && /^[a-f0-9]{64}$/u.test(hash);
+  const check = (name, hash) => {
+    if (!validName(name) || !validHash(hash)) throw new Error('Invalid mobile image identity');
+    const file = path.join(directory, name);
+    if (!fs.existsSync(file) || !fs.lstatSync(file).isFile() || digest(file) !== hash) throw new Error(`Mobile image integrity mismatch: ${name}`);
+    return file;
+  };
+  for (const entry of plan.protected) {
+    check(entry.file, entry.sha256);
+    protectedNames.add(entry.file);
+  }
+  const removals = new Set();
+  for (const entry of plan.superseded) {
+    if (!validName(entry.source) || !/\.(?:png|jpeg)$/u.test(entry.source)
+      || entry.target !== entry.source.replace(/\.(?:png|jpeg)$/u, '.webp') || protectedNames.has(entry.source)) throw new Error('Invalid superseded mobile image');
+    check(entry.target, entry.sha256);
+    const source = path.join(directory, entry.source);
+    if (fs.existsSync(source)) removals.add(check(entry.source, entry.sourceSHA256));
+  }
+  for (const file of removals) fs.unlinkSync(file);
+  return removals.size;
+}
+
 /** SHA khi sao chép không phát hiện fallback HTML và client thuộc hai lượt build khác nhau. */
 export function verifyMobileBootstrap(root) {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
