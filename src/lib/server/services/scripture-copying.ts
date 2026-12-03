@@ -1,31 +1,39 @@
-import diaTang from '../../data/scripture-copying/dia-tang.json';
-import phapHoa from '../../data/scripture-copying/phap-hoa.json';
-import langNghiem from '../../data/scripture-copying/lang-nghiem.json';
-import { type CopyBook } from '../../domain/practice/scripture-copying';
+import { getCopyBook } from '../../domain/practice/scripture-copying-sources';
 import { copyingChapterCompletion, copyingTextCompletion } from '../../domain/practice/copying-completion-progress';
 import type { CloudflareEnvLike } from '../cloudflare-context';
 import { ServerInputError } from '../errors';
 import { sha256 } from '../crypto';
 
-const books: CopyBook[] = [diaTang, phapHoa, langNghiem];
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 interface CopyRow {
   run_id: string; source_version: string; texts_json: string; revision: number;
   mutation_id: string; payload_hash: string; saved_at: string; completed_blocks: number; complete: number;
 }
-const ack = (row: CopyRow) => ({ revision: row.revision, savedAt: row.saved_at, completedBlocks: row.completed_blocks, complete: row.complete === 1 });
+interface LatestCopyRow extends Omit<CopyRow, 'mutation_id' | 'payload_hash'> { sutra_id: string; chapter: number }
+const ack = (row: Pick<CopyRow, 'revision' | 'saved_at' | 'completed_blocks' | 'complete'>) => ({ revision: row.revision, savedAt: row.saved_at, completedBlocks: row.completed_blocks, complete: row.complete === 1 });
 export function createCopyingService(env: CloudflareEnvLike, owner: string | null) {
   const requireOwner = () => { if (!owner) throw new ServerInputError(401, 'authentication_required', 'Vui lòng đăng nhập để lưu lên hệ thống.'); return owner; };
   const chapterFor = (sutraId: unknown, chapter: unknown) => {
-    const book = books.find(b => b.id === sutraId);
+    const book = typeof sutraId === 'string' ? getCopyBook(sutraId) : undefined;
     if (!book || !Number.isInteger(chapter) || Number(chapter) < 1 || Number(chapter) > book.chapters.length) throw new ServerInputError(400, 'invalid_copy_chapter', 'Phẩm/quyển không hợp lệ.');
     return { book, source: book.chapters[Number(chapter) - 1] };
   };
   return {
+    async latest() {
+      const userId = requireOwner();
+      const row = await env.DB.prepare(`SELECT sutra_id, chapter, run_id, source_version, texts_json,
+        revision, saved_at, completed_blocks, complete FROM scripture_copy_chapters
+        WHERE user_id = ? ORDER BY saved_at DESC, run_id DESC LIMIT 1`)
+        .bind(userId).first<LatestCopyRow>();
+      return row ? { sutraId: row.sutra_id, chapter: row.chapter, runId: row.run_id,
+        sourceVersion: row.source_version, texts: JSON.parse(row.texts_json) as string[], ...ack(row) } : null;
+    },
     async save(input: Record<string, unknown>) {
       const userId = requireOwner();
-      const { book, source } = chapterFor(input.sutraId, input.chapter);
-      if (input.sourceVersion !== book.version) throw new ServerInputError(409, 'copy_source_changed', 'Phiên bản kinh không khớp. Bản chép trên máy được giữ nguyên.');
+      chapterFor(input.sutraId, input.chapter);
+      const book = getCopyBook(String(input.sutraId), String(input.sourceVersion));
+      if (!book) throw new ServerInputError(409, 'copy_source_changed', 'Phiên bản kinh không khớp. Bản chép trên máy được giữ nguyên.');
+      const source = book.chapters[Number(input.chapter) - 1];
       if (!UUID.test(String(input.runId)) || !UUID.test(String(input.mutationId)) || !Number.isSafeInteger(input.revision) || Number(input.revision) < 0 ||
         !Array.isArray(input.texts) || input.texts.length !== source.blocks.length || !input.texts.every(t => typeof t === 'string')) {
         throw new ServerInputError(400, 'invalid_copy', 'Dữ liệu bản chép không hợp lệ.');

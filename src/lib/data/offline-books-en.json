@@ -51,8 +51,8 @@
   },
   "book_1788147908838_8001cf50": {
     "title": "Buddhism of Wisdom and Faith: Pure Land Principles and Practice (Ten Essentials of Buddha Recitation)",
-    "author": "Dharma Master Thích Thiền Tâm",
-    "summary": "The Ten Essentials of Buddha Recitation (Niệm Phật Thập Yếu) by Dharma Master Thích Thiền Tâm. A foundational, comprehensive guide on Pure Land theory and practice."
+    "author": "Dharma Master Thich Thien Tam",
+    "summary": "The Ten Essentials of Buddha Recitation (Niem Phat Thap Yeu) by Dharma Master Thich Thien Tam. A foundational, comprehensive guide on Pure Land theory and practice."
   },
   "book_aeea64c77b4096fa80518c759d3337f6": {
     "title": "Inspirational Stories of Ksitigarbha Bodhisattva",
@@ -107,7 +107,7 @@
   "tt_1781081372340_1_xqcxo": {
     "title": "Mission of Spirit Deliverance — 50 Karmic Stories of Rebirth and Salvation",
     "author": "Do Chan Duc",
-    "summary": "Fifty authentic karmic accounts from the deliverance journeys of the spiritual team under the guidance of the Mountain Immortal in That Son mountains, illustrating the infallible law of cause and effect, the reality of the hell realms, and the transformative power of repentance."
+    "summary": "A collection of 50 stories about the Spirit Deliverance Mission, retold from dreams of guiding spirits by Ms. Hoa’s group and the ritual practitioners. Readers who believe may read them for reflection, while others may enjoy them as stories. The collection makes no claim about whether the events are real."
   },
   "tt_1781081525279_1_t5eqk": {
     "title": "Modern Karmic Retribution — Volume 1",
@@ -212,7 +212,7 @@
   "tuyen-tap-phap-facebook-quang-tu": {
     "title": "Selected Dharma Teachings from Facebook Quang Tu",
     "author": "Quang Tu",
-    "summary": "Collection of sermons explaining cause and effect, practice instructions, inspiring stories and teachings selected from Quang Tu's page."
+    "summary": "A collection of posts and videos from the Quang Tu Facebook page, with reflections on cause and effect, practical guidance for Buddhist practice, and stories for everyday reflection. Use the table of contents to choose a post to read or a video to watch."
   },
   "tt_1781529439696": {
     "title": "Many Lives, Many Times — Volume 1",
@@ -652,12 +652,12 @@
   "book_tt_1781081372340_1_xqcxo": {
     "title": "Mission of Spirit Deliverance — 50 Karmic Stories of Rebirth and Salvation",
     "author": "Do Chan Duc",
-    "summary": "Fifty authentic karmic accounts from the deliverance journeys of the spiritual team under the guidance of the Mountain Immortal in That Son mountains, illustrating the infallible law of cause and effect, the reality of the hell realms, and the transformative power of repentance."
+    "summary": "A collection of 50 stories about the Spirit Deliverance Mission, retold from dreams of guiding spirits by Ms. Hoa’s group and the ritual practitioners. Readers who believe may read them for reflection, while others may enjoy them as stories. The collection makes no claim about whether the events are real."
   },
   "1788147908838_8001cf50": {
     "title": "Buddhism of Wisdom and Faith: Pure Land Principles and Practice (Ten Essentials of Buddha Recitation)",
-    "author": "Dharma Master Thích Thiền Tâm",
-    "summary": "The Ten Essentials of Buddha Recitation (Niệm Phật Thập Yếu) by Dharma Master Thích Thiền Tâm. A foundational, comprehensive guide on Pure Land theory and practice."
+    "author": "Dharma Master Thich Thien Tam",
+    "summary": "The Ten Essentials of Buddha Recitation (Niem Phat Thap Yeu) by Dharma Master Thich Thien Tam. A foundational, comprehensive guide on Pure Land theory and practice."
   },
   "tt_chiem_sat_thien_ac_nghiep_bao": {
     "title": "Lectures on the Sutra of Divining Good and Evil Karmic Retribution",
@@ -728,5 +728,110 @@
     "title": "Great Mahāpratisarā Dhāraṇī Practice Ritual",
     "summary": "A complete practice ritual with clear sections, recitation counts, and an offline reading edition.",
     "author": "Huyen Thanh"
+  },
+  "tt_nghi_thuc_tri_chu_phat_danh_ton_thang": {
+    "title": "RITUAL FOR RECITING THE USHNISHA VIJAYA DHARANI",
+    "author": "Quang Tu",
+    "summary": "Ritual for reciting the Ushnisha Vijaya Dharani mantra to eradicate all karmic obstacles, end the three lower realms, increase blessings and longevity, and attain rebirth in the Pure Land of Ultimate Bliss."
+  },
+  "book_tt_nghi_thuc_tri_chu_phat_danh_ton_thang": {
+    "title": "RITUAL FOR RECITING THE USHNISHA VIJAYA DHARANI",
+    "author": "Quang Tu",
+    "summary": "Ritual for reciting the Ushnisha Vijaya Dharani mantra to eradicate all karmic obstacles, end the three lower realms, increase blessings and longevity, and attain rebirth in the Pure Land of Ultimate Bliss."
+  },
+  "nghi-thuc-tri-chu-duoc-su": {
+    "title": "MEDICINE BUDDHA MANTRA RECITATION RITUAL",
+    "author": "Compiled Reference",
+    "summary": "Practice guide and Medicine Buddha mantras, divided into two dedicated sections."
+  },
+  "book_nghi-thuc-tri-chu-duoc-su": {
+    "title": "MEDICINE BUDDHA MANTRA RECITATION RITUAL",
+    "author": "Compiled Reference",
+    "summary": "Practice guide and Medicine Buddha mantras, divided into two dedicated sections."
+  },
+  "nghi-thuc-tri-chu-phat-danh-ton-thang-da-la-ni": {
+    "title": "RITUAL FOR RECITING THE BUDDHA CROWN VICTORY DHARANI",
+    "author": "Tu Tap",
+    "summary": "Ritual for reciting the Ushnisha Vijaya Dharani mantra to dissolve all karmic hindrances, rescue beings from hell, hungry ghosts, and animal realms, nurture merit and wisdom, and attain rebirth in the Western Pure Land."
+  },
+  "book_nghi-thuc-tri-chu-phat-danh-ton-thang-da-la-ni": {
+    "title": "RITUAL FOR RECITING THE BUDDHA CROWN VICTORY DHARANI",
+    "author": "Tu Tap",
+    "summary": "Ritual for reciting the Ushnisha Vijaya Dharani mantra to dissolve all karmic hindrances, rescue beings from hell, hungry ghosts, and animal realms, nurture merit and wisdom, and attain rebirth in the Western Pure Land."
+  },
+  "kinh-niem-phat-ba-la-mat": {
+    "title": "SUTRA ON THE PERFECTION OF BUDDHA-MINDFULNESS",
+    "author": "Ven. Thich Thien Tam",
+    "summary": "Complete 7 chapters following the edition published by Hoang Phap Monastery."
+  },
+  "book_kinh-niem-phat-ba-la-mat": {
+    "title": "SUTRA ON THE PERFECTION OF BUDDHA-MINDFULNESS",
+    "author": "Ven. Thich Thien Tam",
+    "summary": "Complete 7 chapters following the edition published by Hoang Phap Monastery."
+  },
+  "kinh-duy-ma-cat": {
+    "title": "VIMALAKIRTI NIRDESA SUTRA",
+    "author": "Tripitaka Master Kumarajiva (Chinese) — Linh Son Dharma Treasury (Vietnamese)",
+    "summary": "Complete 14-chapter Vimalakirti Nirdesa Sutra expounding emptiness, bodhicitta, and the wondrous Dharma Door of Non-Duality taught by Layman Vimalakirti."
+  },
+  "book_kinh-duy-ma-cat": {
+    "title": "VIMALAKIRTI NIRDESA SUTRA",
+    "author": "Tripitaka Master Kumarajiva (Chinese) — Linh Son Dharma Treasury (Vietnamese)",
+    "summary": "Complete 14-chapter Vimalakirti Nirdesa Sutra expounding emptiness, bodhicitta, and the wondrous Dharma Door of Non-Duality taught by Layman Vimalakirti."
+  },
+  "tt_kinh_bao_khiep_an": {
+    "title": "SUTRA OF THE TREASURY CASKET SEAL DHARANI OF ALL TATHAGATAS' MIND-SECRET WHOLE-BODY RELIC",
+    "author": "Tripitaka Master Amoghavajra (Chinese) — Nguyen Thuan (Vietnamese)",
+    "summary": "The Karandamudra Dharani Sutra (Casket Seal Sutra) expounds the boundless merit of the Casket Seal Dharani and the Whole-Body Relic Stupa of all Tathagatas of the ten directions."
+  },
+  "book_tt_kinh_bao_khiep_an": {
+    "title": "SUTRA OF THE TREASURY CASKET SEAL DHARANI OF ALL TATHAGATAS' MIND-SECRET WHOLE-BODY RELIC",
+    "author": "Tripitaka Master Amoghavajra (Chinese) — Nguyen Thuan (Vietnamese)",
+    "summary": "The Karandamudra Dharani Sutra (Casket Seal Sutra) expounds the boundless merit of the Casket Seal Dharani and the Whole-Body Relic Stupa of all Tathagatas of the ten directions."
+  },
+  "tt_kinh_phat_danh_ton_thang": {
+    "title": "SUTRA OF THE BUDDHA CROWN VICTORY DHARANI",
+    "author": "Tripitaka Master Buddhapali (Chinese) — Late Ven. Thich Thien Tam (Vietnamese)",
+    "summary": "The Ushnisha Vijaya Dharani Sutra recounts how Devaputra Susthira escaped seven animal rebirths and hell, revealing the dharani's supreme power to rescue from lower realms, prolong life, and liberate through stupa pillars and consecrated Vajra sand."
+  },
+  "book_tt_kinh_phat_danh_ton_thang": {
+    "title": "SUTRA OF THE BUDDHA CROWN VICTORY DHARANI",
+    "author": "Tripitaka Master Buddhapali (Chinese) — Late Ven. Thich Thien Tam (Vietnamese)",
+    "summary": "The Ushnisha Vijaya Dharani Sutra recounts how Devaputra Susthira escaped seven animal rebirths and hell, revealing the dharani's supreme power to rescue from lower realms, prolong life, and liberate through stupa pillars and consecrated Vajra sand."
+  },
+  "thien-duong-du-ki": {
+    "title": "JOURNEY TO PARADISE",
+    "author": "Dao Mong Nam (trans.) · Luong Si Hang (commentary)",
+    "summary": "A 36-chapter spiritual chronicle recording Yang Sheng's guided journeys to the Heavenly Realms through Thanh Hien Temple, preserving original illustrations, verses, and annotations."
+  },
+  "book_thien-duong-du-ki": {
+    "title": "JOURNEY TO PARADISE",
+    "author": "Dao Mong Nam (trans.) · Luong Si Hang (commentary)",
+    "summary": "A 36-chapter spiritual chronicle recording Yang Sheng's guided journeys to the Heavenly Realms through Thanh Hien Temple, preserving original illustrations, verses, and annotations."
+  },
+  "luong-hoang-sam": {
+    "title": "EMPEROR LIANG'S REPENTANCE",
+    "author": "Ven. Thich Vien Giac (Vietnamese translation) · Ven. Thich Tri Tinh (revision)",
+    "summary": "A repentance liturgy in ten volumes. Volume 1 begins with the recitation ceremony. The opening ceremony in traditional transliteration, prefaces, instructions, and appendix are included as supplementary chapters."
+  },
+  "book_luong-hoang-sam": {
+    "title": "EMPEROR LIANG'S REPENTANCE",
+    "author": "Ven. Thich Vien Giac (Vietnamese translation) · Ven. Thich Tri Tinh (revision)",
+    "summary": "A repentance liturgy in ten volumes. Volume 1 begins with the recitation ceremony. The opening ceremony in traditional transliteration, prefaces, instructions, and appendix are included as supplementary chapters."
+  },
+  "tu-bi-thuy-sam-phap": {
+    "title": "COMPASSIONATE WATER REPENTANCE",
+    "author": "Master Wuda (compilation) · Ven. Thich Huyen Dung (Vietnamese translation)",
+    "summary": "The recitation ceremony and three volumes of the Compassionate Water Repentance, attributed to Master Wuda, with an account of the liturgy's origin. English draft translated from Ven. Thich Huyen Dung's Vietnamese version."
+  },
+  "book_tu-bi-thuy-sam-phap": {
+    "title": "COMPASSIONATE WATER REPENTANCE",
+    "author": "Master Wuda (compilation) · Ven. Thich Huyen Dung (Vietnamese translation)",
+    "summary": "The recitation ceremony and three volumes of the Compassionate Water Repentance, attributed to Master Wuda, with an account of the liturgy's origin. English draft translated from Ven. Thich Huyen Dung's Vietnamese version."
+  },
+  "kinh-dai-bat-niet-ban": {
+    "title": "THE MAHAYANA MAHAPARINIRVANA SUTRA",
+    "author": "Dharmakshema (Chinese translation) — Kosho Yamamoto (English translation)",
+    "summary": "The complete Mahayana Mahaparinirvana Sutra in 40 volumes. Chinese translation by Dharmakshema; English translation by Kosho Yamamoto. The Vietnamese edition is translated by Venerable Thich Tri Tinh."
   }
 }

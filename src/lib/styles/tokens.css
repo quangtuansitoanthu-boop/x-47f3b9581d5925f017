@@ -4,14 +4,36 @@
 @font-face { font-family:'San Francisco Web'; font-style:normal; font-weight:700; font-display:swap; src:url('/fonts/san-francisco/SanFranciscoText-Bold.otf') format('opentype'); }
 
 :root {
+  --reading-paper-white:#fff;
+  --reading-paper-white-ink:#1c1a15;
+  --reading-paper-reader-cream:#f4ecd8;
+  --reading-paper-reader-cream-ink:#33271f;
+  --reading-paper-reader-gray-ink:#222;
+  --reading-paper-cream:#faf6ee;
+  --reading-paper-cream-ink:#3a2e1a;
+  --reading-paper-gray:#e8e8e8;
+  --reading-paper-gray-ink:#2a2a2a;
+  --reading-paper-dark:#15120d;
+  --reading-paper-dark-ink:#ede8df;
+  --reading-paper-light-accent:#b37d22;
+  --reading-paper-dark-accent:#d4a84b;
+  --reading-paper-light-accent-bg:#fbf3e4;
+  --reading-paper-dark-accent-bg:#221c13;
+  --reading-paper-white-border:#ccc;
+  --reading-paper-cream-border:#9b8069;
+  --reading-paper-gray-border:#bbb;
+  --reading-paper-dark-border:#3a3227;
   --copy-paper-white:#fff;
   --copy-paper-cream:#fbf4e6;
   --copy-paper-gray:#eeede6;
   --copy-paper-ink:#1c1a15;
   --copy-paper-rule:#ddd8cc;
-  --copy-ghost-opacity:.62;
-  --practice-meditation-tint: #eee6fa;
-  --practice-meditation-ink: #594174;
+  --copy-ghost-opacity:.28;
+  --practice-meditation-tint: var(--reading-paper-purple);
+  --practice-meditation-ink: var(--reading-paper-purple-ink);
+  --reading-paper-purple: #eee6fa;
+  --reading-paper-purple-ink: #594174;
+  --reading-paper-purple-border: var(--reading-paper-purple-ink);
   --practice-mantra-tint: #e2effb;
   --practice-mantra-ink: #315b83;
   --practice-card-blue-start: #7bb9f5;
@@ -24,14 +46,16 @@
   --practice-name-copy-end: color-mix(in srgb, var(--practice-card-blue-end), var(--practice-card-mint-end));
   --practice-name-copy-ink: color-mix(in srgb, var(--practice-card-blue-ink) 75%, var(--on-gold));
 
+  --ui-font-scale: 1;
   --font-app: -apple-system, BlinkMacSystemFont, 'San Francisco Web', system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --font-reader: 'Bookerly', Georgia, serif;
-  --font-size-body: calc(14px * var(--ui-font-scale, 1));
+  --font-size-body: calc(12.15px * var(--ui-font-scale, 1));
   --font-size-input: max(16px, calc(16px * var(--ui-font-scale, 1)));
-  --font-size-meta: calc(12px * var(--ui-font-scale, 1));
-  --font-size-label: calc(13px * var(--ui-font-scale, 1));
-  --font-size-card-title: calc(16px * var(--ui-font-scale, 1));
-  --font-size-section-title: calc(19px * var(--ui-font-scale, 1));
+  --font-size-meta: calc(10.35px * var(--ui-font-scale, 1));
+  --font-size-label: calc(11.25px * var(--ui-font-scale, 1));
+  --font-size-card-title: calc(13.5px * var(--ui-font-scale, 1));
+  --font-size-section-title: calc(15.75px * var(--ui-font-scale, 1));
+  --font-size-ritual-reading: calc(15.3px * var(--ui-font-scale, 1));
   --font-size-nav: 12.5px;
   --gold: #c8963e;
   --gold2: #e0ad5a;
@@ -44,6 +68,13 @@
   --brown: #6b4c2a;
   --brown2: #8b6340;
   --brown-dark: #3e2c1a;
+  /* Màu kim loại giữ cố định theo mẫu xu đã duyệt ở cả hai theme. */
+  --practice-coin-glint: #fbf4e6;
+  --practice-coin-gold: #e0ad5a;
+  --practice-coin-amber: #c8963e;
+  --practice-coin-copper: #8b6340;
+  --practice-coin-brown: #6b4c2a;
+  --practice-coin-rim: #3e2c1a;
   --bg: #fafaf8;
   --bg2: #f4f3ee;
   --bg3: #eeede6;
@@ -58,20 +89,55 @@
   --red: #c05050;
   --danger-text: #a1342a;
   --green-ok: #4a7c59;
+  --vegan-green: #15543a;
+  --vegan-green-deep: #0e3e2b;
+  --vegan-on-green: #fff;
   --library-popular-ink: #f97316;
   --library-popular-tint: rgba(249,115,22,.08);
   --nav-base-h: 62px;
+  --bottom-nav-clearance: 0px;
   --touch-target-size: 44px;
   --meditation-surface: #171320;
   --nav-h: var(--nav-base-h);
   --radius: 10px;
   --radius-sm: 6px;
+  --radius-xs: 4px;
   --radius-card: 18px;
   --radius-feature: 24px;
   --radius-control: 14px;
+  --radius-pill: 999px;
+  /* Hai công cụ Cảm ứng tâm linh theo bản xem trước được duyệt ngày 27/11. */
+  --bio-tint: #c9f3f8;
+  --bio-mid: #94e2ee;
+  --bio-end: #5cc9dc;
+  --bio-ink: #06333e;
+  --bio-glow: rgba(34, 158, 184, .34);
+  --dream-tint: #e2d6ff;
+  --dream-mid: #c5b0fb;
+  --dream-end: #a488f5;
+  --dream-ink: #230d4f;
+  --dream-glow: rgba(126, 86, 219, .34);
+  --wave-physical: #cf5242;
+  --wave-emotional: #148b7e;
+  --wave-intellectual: #435bd0;
+  --wave-intuitive: #b57718;
+  --wave-aesthetic: #a64d94;
+  --wave-spiritual: #2f7d4f;
   --practice-dialog-width: 680px;
   --practice-dialog-height: min(760px, calc(100dvh - max(16px, var(--app-safe-top, 0px)) - max(16px, env(safe-area-inset-bottom, 0px))));
   --practice-dialog-backdrop: #0007;
+  --notice-padding: 12px;
+  --notice-gap: 8px;
+  --notice-glass: #ecf9edc9;
+  --notice-edge: #ffffffdb;
+  --notice-ink: #163e2b;
+  --notice-copy: #345b47;
+  --notice-chip: #ffffff96;
+  --notice-line: #37735448;
+  --notice-primary: #205e40;
+  --notice-on-primary: #fff;
+  --notice-shadow: 0 8px 24px #1d473526;
+  --notice-filter: blur(14px);
   --dialog-glass-background: color-mix(in srgb, var(--card) 78%, transparent);
   --dialog-glass-border: color-mix(in srgb, var(--card) 70%, var(--border));
   --dialog-glass-filter: blur(22px) saturate(135%);
@@ -80,8 +146,8 @@
   --dialog-corner: 16px;
   --dialog-action-gap: 8px;
   --dialog-action-space: 16px;
-  --font-size-dialog-title: calc(17px * var(--ui-font-scale, 1));
-  --font-size-dialog-count: calc(28px * var(--ui-font-scale, 1));
+  --font-size-dialog-title: calc(15.3px * var(--ui-font-scale, 1));
+  --font-size-dialog-count: calc(25.2px * var(--ui-font-scale, 1));
   --practice-name-copy-card-start: #c9dfbc;
   --practice-name-copy-card-end: #a9dfce;
   --practice-name-copy-card-ink: #274b16;
@@ -100,7 +166,9 @@
   --calendar-ink: #48392a;
   --calendar-accent: #84602c;
   --calendar-muted: #70604e;
+  --shadow-sm: 0 1px 4px rgba(60, 40, 10, 0.05);
   --shadow: 0 2px 16px rgba(60, 40, 10, 0.07);
+  --shadow-md: 0 4px 16px rgba(60, 40, 10, 0.08);
   --shadow-lg: 0 8px 40px rgba(60, 40, 10, 0.12);
   --shadow-xl: 0 20px 60px rgba(60, 40, 10, 0.16);
   --glass-button-edge: color-mix(in srgb, var(--video-ink) 65%, transparent);
@@ -111,7 +179,12 @@
   color-scheme: light;
 }
 
+@media (max-width: 768px) {
+  :root { --bottom-nav-clearance: calc(var(--nav-base-h) + env(safe-area-inset-bottom, 0px)); }
+}
+
 :root[data-native-app='true'] {
+  --bottom-nav-clearance: calc(var(--nav-base-h) + env(safe-area-inset-bottom, 0px));
   --app-safe-top: max(env(safe-area-inset-top, 0px), 32px);
 }
 
@@ -121,6 +194,31 @@
 }
 
 :root[data-theme='dark'] {
+  --bio-tint: #144e5e;
+  --bio-mid: #0d3b47;
+  --bio-end: #072830;
+  --bio-ink: #d8f8fc;
+  --bio-glow: rgba(0, 0, 0, .55);
+  --dream-tint: #3b2868;
+  --dream-mid: #2a1c4d;
+  --dream-end: #1b1133;
+  --dream-ink: #ece4ff;
+  --dream-glow: rgba(0, 0, 0, .55);
+  --wave-physical: #f27c6c;
+  --wave-emotional: #4cd4c5;
+  --wave-intellectual: #8aa0ff;
+  --wave-intuitive: #eab354;
+  --wave-aesthetic: #e18ad1;
+  --wave-spiritual: #6cd095;
+  --notice-glass: #203d31dc;
+  --notice-edge: #8bc0a45c;
+  --notice-ink: #edf9ef;
+  --notice-copy: #c3dccb;
+  --notice-chip: #b4edc91b;
+  --notice-line: #a9ddbd66;
+  --notice-primary: #b1dfbf;
+  --notice-on-primary: #153b28;
+  --notice-shadow: 0 8px 24px #07160e70;
   --calendar-bg: var(--bg2);
   --calendar-ink: var(--text);
   --calendar-accent: var(--gold2);
@@ -152,9 +250,53 @@
   --red: #e06060;
   --danger-text: #e06060;
   --green-ok: #6aa87a;
+  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.2);
   --shadow: 0 2px 16px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 8px 40px rgba(0, 0, 0, 0.4);
   --shadow-xl: 0 20px 60px rgba(0, 0, 0, 0.5);
   --glass-button-edge: color-mix(in srgb, var(--video-ink) 16%, transparent);
   color-scheme: dark;
+}
+
+/* Giao diện ứng dụng dùng cùng bảng giấy; data-theme vẫn giữ contract sáng/tối. */
+:root[data-theme='light'][data-app-palette] {
+  --app-palette-surface: var(--reading-paper-white);
+  --bg: var(--app-palette-surface);
+  --bg2: var(--app-palette-surface);
+  --bg3: var(--app-palette-surface);
+  --card: var(--app-palette-surface);
+  --white: var(--app-palette-surface);
+  --muted: var(--text2);
+}
+:root[data-theme='light'][data-app-palette='cream'] {
+  --app-palette-surface: var(--reading-paper-cream);
+  --text: var(--reading-paper-cream-ink);
+}
+:root[data-theme='light'][data-app-palette='gray'] {
+  --app-palette-surface: var(--reading-paper-gray);
+  --text: var(--reading-paper-gray-ink);
+}
+:root[data-theme='light'][data-app-palette='purple'] {
+  --app-palette-surface: var(--reading-paper-purple);
+  --text: var(--reading-paper-purple-ink);
+  --text2: var(--reading-paper-purple-ink);
+  --brown: var(--reading-paper-purple-ink);
+  --brown2: var(--reading-paper-purple-ink);
+  --brown-dark: var(--reading-paper-purple-ink);
+  --gold: var(--reading-paper-purple-ink);
+  --gold2: var(--reading-paper-purple-ink);
+  --on-gold: var(--reading-paper-white);
+  --gold-light: color-mix(in srgb, var(--reading-paper-purple-ink) 8%, var(--reading-paper-purple));
+  --gold-muted: color-mix(in srgb, var(--reading-paper-purple-ink) 14%, var(--reading-paper-purple));
+  --border: color-mix(in srgb, var(--reading-paper-purple-border) 30%, var(--reading-paper-purple));
+  --border2: var(--border);
+}
+:root[data-app-palette]:not(:has(.reader-modal, .tt-preview, .tt-practice)) :is(.qts-nav, .nav, .tt-topbar, .qts-bottom-nav, .qts-footer) {
+  background: var(--bg);
+  color: var(--text);
+}
+:root[data-app-palette]:not(:has(.reader-modal, .tt-preview, .tt-practice)) .tt-topbar {
+  --gold: var(--text);
+  --gold2: var(--text);
 }

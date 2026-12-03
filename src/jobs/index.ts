@@ -6,6 +6,7 @@ import type { CloudflareEnvLike } from '../lib/server/cloudflare-context';
 import { runScheduledCleanup, type JobsEnvLike } from './cleanup-runner';
 import { purgeExpiredAuthRecords } from '../lib/server/auth/auth-retention';
 import { migrationIsSealed } from '../lib/server/http/runtime';
+import { createMindfulModerationRepository } from '../lib/server/repositories/mindful-moderation-repository';
 import {
   createFacebookIntegrationService,
   type FacebookImportSummary,
@@ -54,11 +55,13 @@ type CleanupDependencyFactory = (
 
 type SchemaReadinessCheck = (env: JobsWorkerEnv) => Promise<boolean>;
 type FacebookImportRunner = (env: JobsWorkerEnv, now: Date) => Promise<FacebookImportSummary>;
+type MindfulReviewRunner = (env: JobsWorkerEnv, now: Date) => Promise<{ updated:number;operationsPurged:number }>;
 
 export function createJobsWorker(
   dependencyFactory: CleanupDependencyFactory = createCleanupDependencies,
   schemaIsReady: SchemaReadinessCheck = migrationIsSealed,
   facebookImportRunner: FacebookImportRunner = runFacebookImports,
+  mindfulReviewRunner: MindfulReviewRunner = runMindfulReviews,
 ) {
   return {
     async scheduled(controller: ScheduledControllerLike, env: JobsWorkerEnv, ctx: ExecutionContextLike): Promise<void> {
@@ -89,12 +92,15 @@ export function createJobsWorker(
             skipped: false,
             errors: [{ connectionId: 'runner', code: errorCode(error) }],
           }));
-      const ok = summary.ok && facebook.errors.length === 0;
+      const mindful = summary.skipped ? { updated:0,operationsPurged:0,error:null } : await mindfulReviewRunner(env,new Date(controller.scheduledTime))
+        .then(result=>({...result,error:null as string|null})).catch(()=>({updated:0,operationsPurged:0,error:'mindful_review_failed'}));
+      const ok = summary.ok && facebook.errors.length === 0 && mindful.error === null;
 
       ctx.waitUntil(Promise.resolve().then(() => {
         const evidence = {
           ...summary,
           facebook,
+          mindful,
           ok,
           versionId: String(env.CF_VERSION_METADATA?.id || 'unknown'),
           workerName: String(env.WORKER_NAME || 'quangtu-jobs'),
@@ -119,6 +125,13 @@ export function createJobsWorker(
 
 function runFacebookImports(env: JobsWorkerEnv, now: Date): Promise<FacebookImportSummary> {
   return createFacebookIntegrationService(env, { now: () => now }).syncDueConnections(now);
+}
+
+async function runMindfulReviews(env:JobsWorkerEnv,now:Date) {
+  const repository=createMindfulModerationRepository(env);
+  const result=await repository.publishDue(now.toISOString(),`scheduled-review:${crypto.randomUUID()}`);
+  const operationsPurged=await repository.cleanupOperations(now.toISOString());
+  return {...result,operationsPurged};
 }
 
 function errorCode(error: unknown): string {

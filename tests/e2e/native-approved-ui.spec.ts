@@ -1,8 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
-import { loginAsAdmin, settleClient } from './runtime-helpers';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { isDataApiPath, loginAsAdmin, settleClient } from './runtime-helpers';
 
 const loopbackHosts = ['localhost', '127.0.0.1', '[::1]'];
+
+async function expectUserSelect(locator: Locator, expected: 'none' | 'text'): Promise<void> {
+  await expect.poll(() => locator.evaluate(element => {
+    const style = getComputedStyle(element);
+    return style.getPropertyValue('user-select') || style.getPropertyValue('-webkit-user-select');
+  })).toBe(expected);
+}
 
 async function localOnly(page: Page, baseURL: string | undefined): Promise<void> {
   const origin = new URL(baseURL || 'http://localhost:8787').origin;
@@ -30,7 +37,7 @@ for (const width of [375, 1440]) for (const dark of [false, true]) for (const lo
     const calendar = group.locator('.thap-trai-banner');
     const titles = locale === 'vi'
       ? ['Hướng dẫn tu tập cho người mới', 'Bố thí pháp — Độ vong linh', 'Hướng dẫn tu học Phật pháp', 'Nhắc ngày Thập Trai & Tu tập']
-      : ['Practice guide for beginners', 'Dharma giving — Helping departed spirits', 'Buddhist practice guide', 'Fasting & practice reminders'];
+      : ['Practice guide for beginners', 'Dharma giving — Helping departed spirits', 'Buddhist practice guide', 'Fasting alerts'];
     const cards = [newbie, dharma, study, calendar];
     const heights: number[] = [];
     for (const [index, card] of cards.entries()) {
@@ -52,7 +59,7 @@ for (const width of [375, 1440]) for (const dark of [false, true]) for (const lo
     await expect(calendar).toHaveAttribute('aria-expanded', 'false');
     const apiRequests: string[] = [];
     page.on('request', request => {
-      if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url());
+      if (isDataApiPath(new URL(request.url()).pathname)) apiRequests.push(request.url());
     });
     await calendar.focus();
     await page.keyboard.press('Enter');
@@ -75,9 +82,9 @@ test('chrome is not selectable while search and actual reader text remain editab
   await page.goto('/kinh-sach');
   await settleClient(page);
   const navLabel = page.locator('.qts-bottom-nav__item').first().locator('span').last();
-  await expect(navLabel).toHaveCSS('user-select', 'none');
+  await expectUserSelect(navLabel, 'none');
   const search = page.getByRole('searchbox', { name: 'Tìm kiếm bài viết' });
-  await expect(search).toHaveCSS('user-select', 'text');
+  await expectUserSelect(search, 'text');
   await search.fill('Bài viết kiểm thử E2E');
   await expect(search).toHaveValue('Bài viết kiểm thử E2E');
   await search.press('ControlOrMeta+A');
@@ -86,7 +93,7 @@ test('chrome is not selectable while search and actual reader text remain editab
   const reader = page.getByRole('dialog', { name: 'Bài viết kiểm thử E2E', exact: true });
   await expect(reader).toBeVisible();
   const paragraph = reader.locator('.reader-content p').filter({ hasText: 'Nội dung công khai giữ nguyên' }).first();
-  await expect(paragraph).toHaveCSS('user-select', 'text');
+  await expectUserSelect(paragraph, 'text');
   await paragraph.evaluate(element => {
     const range = document.createRange();
     range.selectNodeContents(element);
@@ -143,7 +150,8 @@ for (const width of [375, 1440]) for (const dark of [false, true]) {
       })).toBe(true);
       const drawing = await page.evaluate(() => (window as unknown as { __approvedQuoteText: { text: string; font: string; align: string; x: number; y: number }[] }).__approvedQuoteText);
       expect(drawing.some(row => row.font.includes('Bookerly') && row.font.includes('italic'))).toBe(true);
-      expect(drawing.some(row => row.text.includes('Tu tập'))).toBe(true);
+      expect(drawing.some(row => row.text === 'Ứng dụng Tu tập Phật pháp dành cho cư sĩ tại gia')).toBe(true);
+      expect(drawing.some(row => row.text === 'Vào Google Play hoặc Appstore gõ "tu tap" để tải ứng dụng')).toBe(true);
       expect(drawing.map(row => row.text).join('')).toContain('“');
       expect(drawing.map(row => row.text).join('')).toContain('”');
       await info.attach('canvas-drawing-observations', { body: JSON.stringify(drawing, null, 2), contentType: 'application/json' });

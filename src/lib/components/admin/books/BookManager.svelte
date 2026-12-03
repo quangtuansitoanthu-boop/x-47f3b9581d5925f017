@@ -71,7 +71,7 @@
   const books = $derived(booksQuery.data ?? []);
   const loading = $derived(booksQuery.isFetching);
   const error = $derived(actionError || (booksQuery.error instanceof Error ? booksQuery.error.message : ''));
-  const role = $derived(session.user?.role === 'admin' ? 'admin' as const : 'ctv' as const);
+  const role = $derived('admin' as const);
   const readOnly = $derived(isNativeAdminReadOnly(role));
   const categories = $derived([...new Set(books.map((book) => book.category))].sort((a, b) => a.localeCompare(b, 'vi')));
   const pendingCount = $derived(books.filter((b) => isPendingOrRejected(b)).length);
@@ -164,7 +164,7 @@
         throw new Error(payload?.error?.message || 'Không thể cập nhật bài viết.');
       }
       rejectingBook = null;
-      notice = `Đã trả lại bài viết “${target.title}” cho Cộng tác viên.`;
+      notice = `Đã chuyển bài viết “${target.title}” sang trạng thái cần chỉnh sửa.`;
       await invalidateArticleState(queryClient);
       await refreshBooks();
     } catch (cause) {
@@ -202,7 +202,7 @@
     }
   }
 
-  function canManageContent(current: PageSessionDTO): boolean { return Boolean(current.authenticated && ['ctv', 'admin'].includes(current.user?.role ?? '')); }
+  function canManageContent(current: PageSessionDTO): boolean { return Boolean(current.authenticated && current.user?.role === 'admin'); }
   function leaveAdmin(): void { queryClient.removeQueries({ queryKey: serverStateKeys.articles.admin(session.user?.id ?? 'anonymous') }); }
 
   onMount(() => {
@@ -273,7 +273,7 @@
                 {#if !readOnly}<button
                   class="row-action-btn reject"
                   type="button"
-                  title="Trả lại bài viết kèm lý do cho CTV"
+                  title="Trả lại bài viết kèm lý do chỉnh sửa"
                   disabled={mutatingId === book.id}
                   onclick={() => rejectingBook = book}
                 >

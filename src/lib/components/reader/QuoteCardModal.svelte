@@ -5,10 +5,10 @@
   import { QUOTE_CARD_THEMES, type QuoteThemeKey } from '$lib/domain/quote-card-themes';
   const locale = getLocaleContext();
   const copy = $derived(quoteCardCopy[locale.current === 'en' ? 'en' : 'vi']);
-  import { createQuoteCardLayout, justifiedWordPositions } from './quote-card-layout';
+  import { createQuoteCardLayout, isVerseLikeQuote, justifiedWordPositions } from './quote-card-layout';
   import { modalDialog } from '$lib/browser/modal-dialog';
-  import { savePngImage } from '$lib/browser/image-export';
-  import { isNativeApp, nativePlatform } from '$lib/browser/native-platform';
+  import { savePngImage, sharePngImage } from '$lib/browser/image-export';
+  import { isNativeApp } from '$lib/browser/native-platform';
 
   interface Props {
     open: boolean;
@@ -25,6 +25,7 @@
   let selectedTheme = $state<QuoteThemeKey>('lotus-dawn');
   let canvasElement = $state<HTMLCanvasElement | null>(null);
   let toastMessage = $state('');
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let isGenerating = $state(false);
   const backgrounds = new Map<QuoteThemeKey, Promise<HTMLImageElement>>();
   const loadedBackgrounds = new Map<QuoteThemeKey, HTMLImageElement>();
@@ -48,10 +49,11 @@
     if (!resourcesPromise) {
       const appFont = getComputedStyle(document.documentElement).getPropertyValue('--font-app').trim() || 'sans-serif';
       resourcesPromise = Promise.all([
-        loadImage('/images/quote-cards/tu-tap-mark.webp'),
+        loadImage('/assets/branding/tu-tap-logo.png'),
         loadBookerly('italic 400 44px "Bookerly"'),
         loadBookerly('400 26px "Bookerly"'),
-        document.fonts?.load(`600 32px ${appFont}`).catch(() => []),
+        document.fonts?.load(`600 28px ${appFont}`).catch(() => []),
+        document.fonts?.load(`italic 400 22px ${appFont}`).catch(() => []),
       ]).then(([logo]) => { logoImage = logo; }).catch((error: unknown) => {
         resourcesPromise = null;
         throw error;
@@ -77,10 +79,12 @@
   }
 
   function showToast(msg: string): void {
+    if (toastTimer) clearTimeout(toastTimer);
     toastMessage = msg;
-    setTimeout(() => {
+    toastTimer = setTimeout(() => {
+      toastTimer = null;
       if (toastMessage === msg) toastMessage = '';
-    }, 2800);
+    }, 7500);
   }
 
   function renderCard(): void {
@@ -98,21 +102,22 @@
     if (!background || !logoImage) throw new Error('quote_image_unavailable');
     ctx.drawImage(background, 0, 0, size, size);
     const tokens = getComputedStyle(document.documentElement);
-    ctx.fillStyle = tokens.getPropertyValue(theme.dark ? '--white' : '--copy-paper-ink').trim();
+    ctx.fillStyle = tokens.getPropertyValue(theme.dark ? '--reading-paper-white' : '--copy-paper-ink').trim();
 
     const readerFont = getComputedStyle(document.documentElement).getPropertyValue('--font-reader').trim() || 'Bookerly, Georgia, serif';
     const quoteFont = (fontSize: number, italic: boolean) => (italic ? 'italic ' : '') + '400 ' + fontSize + 'px ' + readerFont;
+    const effectiveVerse = verse || isVerseLikeQuote(quoteText);
     const layout = createQuoteCardLayout(quoteText, sourceTitle, (text, fontSize, italic) => {
       ctx.font = quoteFont(fontSize, italic);
       return ctx.measureText(text).width;
-    });
+    }, { verse: effectiveVerse, sourcePrefix: copy.sourcePrefix });
     ctx.font = quoteFont(layout.fontSize, true);
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     for (let index = 0; index < layout.lines.length; index += 1) {
       const line = layout.lines[index];
-      if (verse) {
+      if (effectiveVerse) {
         ctx.textAlign = 'center';
         ctx.fillText(line.text, size / 2, layout.top + index * layout.lineHeight);
       } else {
@@ -123,28 +128,48 @@
     }
 
     ctx.font = quoteFont(layout.sourceFontSize, false);
-    ctx.textAlign = verse ? 'center' : 'right';
+    ctx.textAlign = effectiveVerse ? 'center' : 'right';
     const sourceTop = layout.top + layout.lines.length * layout.lineHeight + layout.sourceGap;
     for (let index = 0; index < layout.sourceLines.length; index += 1) {
-      ctx.fillText(layout.sourceLines[index].text, verse ? size / 2 : layout.right, sourceTop + index * layout.sourceLineHeight);
+      ctx.fillText(layout.sourceLines[index].text, effectiveVerse ? size / 2 : layout.right, sourceTop + index * layout.sourceLineHeight);
     }
 
-    // Ghép logo gốc và chữ ở lúc xuất, không dùng logo/chữ do AI vẽ trong nền.
+    // Ghép logo gốc của app và chữ ở lúc xuất, không dùng logo/chữ do AI vẽ trong nền.
     const appFont = getComputedStyle(document.documentElement).getPropertyValue('--font-app').trim() || 'sans-serif';
-    ctx.font = '600 32px ' + appFont;
+    const brandTitle = copy.brandTitle;
+    const brandSubtitle = copy.brandSubtitle;
+    const logoSize = 64;
+    const gap = 14;
+    let brandFontSize = 27;
+    ctx.font = `600 ${brandFontSize}px ${appFont}`;
+    while (brandFontSize > 18 && logoSize + gap + ctx.measureText(brandTitle).width > 900) {
+      brandFontSize -= 1;
+      ctx.font = `600 ${brandFontSize}px ${appFont}`;
+    }
+    const nameWidth = ctx.measureText(brandTitle).width;
+    const brandLeft = (size - logoSize - gap - nameWidth) / 2;
+    const brandCenterY = 916;
+    if (logoImage) ctx.drawImage(logoImage, brandLeft, brandCenterY - logoSize / 2, logoSize, logoSize);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    const logoSize = 96;
-    const gap = 14;
-    const nameWidth = ctx.measureText('Tu tập').width;
-    const brandLeft = (size - logoSize - gap - nameWidth) / 2;
-    if (logoImage) ctx.drawImage(logoImage, brandLeft, 886, logoSize, logoSize);
-    ctx.fillText('Tu tập', brandLeft + logoSize + gap, 934);
+    ctx.fillText(brandTitle, brandLeft + logoSize + gap, brandCenterY);
+
+    let subFontSize = 22;
+    ctx.font = `italic 400 ${subFontSize}px ${appFont}`;
+    while (subFontSize > 16 && ctx.measureText(brandSubtitle).width > 900) {
+      subFontSize -= 1;
+      ctx.font = `italic 400 ${subFontSize}px ${appFont}`;
+    }
+    ctx.globalAlpha = 0.86;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(brandSubtitle, size / 2, 976);
+    ctx.globalAlpha = 1;
   }
 
   $effect(() => {
     // Đọc đủ dependency trước await; kết quả tải muộn không vẽ lên màn đã đóng.
-    const content = { quote: quoteText, source: sourceTitle, theme: selectedTheme, verse, retryVersion };
+    const content = { quote: quoteText, source: sourceTitle, theme: selectedTheme, verse, retryVersion, lang: locale.current };
     if (!open || !content.quote || !canvasElement || !content.theme) return;
     let cancelled = false;
     previewLoading = true;
@@ -157,7 +182,10 @@
         if (!cancelled) { previewLoading = false; previewFailed = true; showToast(copy.error); }
       }
     });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+    };
   });
 
   async function downloadImage(): Promise<void> {
@@ -165,9 +193,10 @@
     try {
       isGenerating = true;
       const saved = await savePngImage(await exportBlob(), `trich-dan-quangtu-${Date.now()}.png`);
-      if (saved) showToast(isNativeApp() && nativePlatform() === 'android' ? 'Đã lưu ảnh PNG vào máy.' : 'Đã bắt đầu tải ảnh PNG.');
+      const isEn = locale.current === 'en';
+      if (saved) showToast(isNativeApp() ? (isEn ? 'Saved PNG image to your device.' : 'Đã lưu ảnh PNG vào máy.') : (isEn ? 'Started downloading PNG image.' : 'Đã bắt đầu tải ảnh PNG.'));
     } catch {
-      showToast('Không thể tải ảnh. Vui lòng thử lại.');
+      showToast(locale.current === 'en' ? 'Unable to download image. Please try again.' : 'Không thể tải ảnh. Vui lòng thử lại.');
     } finally {
       isGenerating = false;
     }
@@ -183,7 +212,7 @@
           await navigator.clipboard.write([
             new ClipboardItem({ 'image/png': blob }),
           ]);
-          showToast('Đã sao chép ảnh vào bộ nhớ tạm! (Bạn có thể dán ngay vào Zalo, Facebook)');
+          showToast(locale.current === 'en' ? 'Copied image to clipboard!' : 'Đã sao chép ảnh vào bộ nhớ tạm! (Bạn có thể dán ngay vào Zalo, Facebook)');
         } else {
           await downloadImage();
         }
@@ -191,7 +220,7 @@
         await downloadImage();
       }
     } catch {
-      showToast('Không thể sao chép ảnh.');
+      showToast(locale.current === 'en' ? 'Unable to copy image.' : 'Không thể sao chép ảnh.');
     } finally {
       isGenerating = false;
     }
@@ -202,18 +231,15 @@
     try {
       isGenerating = true;
       const blob = await exportBlob();
-      const file = new File([blob], 'trich-dan-quangtu.png', { type: 'image/png' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: sourceTitle ? `Trích dẫn: ${sourceTitle}` : 'Trích dẫn hay',
-          text: `“${quoteText}” — ${sourceTitle || 'Tu tập cùng Quang Từ (quangtu.vn)'}`,
-        });
-      } else {
+      const isEn = locale.current === 'en';
+      const title = sourceTitle ? (isEn ? `Quote: ${sourceTitle}` : `Trích dẫn: ${sourceTitle}`) : (isEn ? 'Featured Quote' : 'Trích dẫn hay');
+      const text = `“${quoteText}” — ${sourceTitle || (isEn ? 'Tu Tam Buddhist Library (quangtu.vn)' : 'Tu Tập Phật Pháp (quangtu.vn)')}`;
+      const shared = await sharePngImage(blob, 'trich-dan-quangtu.png', { title, text });
+      if (!shared && !isNativeApp()) {
         await copyImage();
       }
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === 'AbortError')) showToast('Không thể chia sẻ ảnh. Vui lòng thử lại.');
+      if (!(error instanceof DOMException && error.name === 'AbortError')) showToast(locale.current === 'en' ? 'Unable to share image. Please try again.' : 'Không thể chia sẻ ảnh. Vui lòng thử lại.');
     } finally {
       isGenerating = false;
     }
@@ -286,7 +312,7 @@
           class="quote-btn copy-btn"
           onclick={copyImage}
           disabled={isGenerating}
-          title="Sao chép ảnh để dán thẳng vào Zalo/Messenger/FB"
+          title={locale.current === 'en' ? 'Copy image to paste into messaging apps' : 'Sao chép ảnh để dán thẳng vào Zalo/Messenger/FB'}
         >
           <span>📋</span>
           <span>{copy.copy}</span>
@@ -297,7 +323,7 @@
           class="quote-btn download-btn"
           onclick={downloadImage}
           disabled={isGenerating}
-          title="Tải ảnh PNG độ nét cao về máy"
+          title={locale.current === 'en' ? 'Download high-resolution PNG image' : 'Tải ảnh PNG độ nét cao về máy'}
         >
           <span>📥</span>
           <span>{copy.save}</span>
@@ -308,7 +334,7 @@
           class="quote-btn share-btn"
           onclick={shareImage}
           disabled={isGenerating}
-          title="Chia sẻ lên mạng xã hội"
+          title={locale.current === 'en' ? 'Share to social media' : 'Chia sẻ lên mạng xã hội'}
         >
           <span>📤</span>
           <span>{copy.share}</span>
@@ -345,6 +371,7 @@
   .quote-card-modal::backdrop {
     background: rgba(18, 14, 10, 0.75);
     backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
   }
 
   .quote-card-dialog {
@@ -440,24 +467,28 @@
 
   /* Action Buttons */
   .quote-card-actions {
-    display: flex;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
   }
 
   .quote-btn {
-    flex: 1;
+    min-width: 0;
+    min-height: var(--touch-target-size);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 10px 12px;
-    border-radius: 12px;
+    gap: 4px;
+    padding: 8px 6px;
+    border-radius: var(--radius);
     font-family: inherit;
-    font-size:var(--font-size-label);
+    font-size: var(--font-size-meta);
     font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
     cursor: pointer;
     transition: background 0.15s, transform 0.1s, box-shadow 0.15s;
-    white-space: nowrap;
+    overflow-wrap: break-word;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -503,14 +534,16 @@
     bottom: 74px;
     left: 50%;
     transform: translateX(-50%);
-    background: var(--brown-dark, #2b1f14);
-    color: #fff;
+    background: var(--text);
+    color: var(--bg);
     padding: 8px 16px;
     border-radius: 20px;
-    font-size:var(--font-size-meta);
+    font-size: var(--font-size-label);
     font-weight: 600;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
-    white-space: nowrap;
+    max-width: calc(100% - 24px);
+    white-space: normal;
+    text-align: center;
     pointer-events: none;
     animation: toast-in 0.25s ease-out;
     z-index: 10;
@@ -531,13 +564,6 @@
     .quote-card-dialog {
       padding: 16px;
     }
-    .quote-card-actions {
-      flex-direction: column;
-    }
-    .quote-btn {
-      width: 100%;
-      padding: 11px;
-    }
   }
   @media (min-width: 900px) {
     .quote-card-modal { width:min(860px,calc(100% - var(--space-page)*2)); }
@@ -545,6 +571,5 @@
     .quote-card-header { grid-column:1/-1; margin-bottom:0; }
     .quote-canvas-preview-wrap { grid-column:1; grid-row:2/4; margin-bottom:0; }
     .quote-card-themes { margin-bottom:0; }
-    .quote-card-actions { flex-wrap:wrap; }
   }
 </style>

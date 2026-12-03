@@ -67,7 +67,6 @@ html {
   overflow-x: hidden;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding-top: env(safe-area-inset-top, 0px);
   background: var(--bg);
 }
 
@@ -96,12 +95,12 @@ a {
   touch-action: manipulation;
 }
 
-/* Allow text selection in editable controls */
+/* Allow text selection in editable controls (keep Ghost trace surface unselectable) */
 input,
 textarea,
-[contenteditable="true"],
-[contenteditable=""],
-[contenteditable="plaintext-only"] {
+[contenteditable="true"]:not(.rich-copy-ghost),
+[contenteditable=""]:not(.rich-copy-ghost),
+[contenteditable="plaintext-only"]:not(.rich-copy-ghost) {
   -webkit-user-select: text !important;
   -moz-user-select: text !important;
   -ms-user-select: text !important;
@@ -109,24 +108,16 @@ textarea,
   -webkit-touch-callout: default !important;
 }
 
-/* Allow text selection inside reader surfaces for reading, highlighting, and quotes */
-.reader-content,
-.reader-content *,
-.ttp-content,
-.ttp-content *,
+/* Allow text selection only inside book reader surfaces and explicit copy fallbacks */
+.reader-modal .reader-content,
+.reader-modal .reader-content *,
 .pdf-selectable-text,
 .pdf-selectable-text *,
 .pdf-text-layer,
 .pdf-text-layer *,
-.profile-dialog .reader,
-.profile-dialog .reader *,
 .source.admin-copy,
 .source.admin-copy *,
 .guide-link-address,
-.quotes-list blockquote,
-.quotes-list blockquote *,
-.quotes-list .quote-note,
-.quotes-list .quote-note *,
 .selectable-text,
 .selectable-text * {
   -webkit-user-select: text;
@@ -136,7 +127,7 @@ textarea,
   -webkit-touch-callout: default;
 }
 
-/* Keep buttons, toolbars, cards, and navigation chrome non-selectable */
+/* Keep buttons, toolbars, cards, practice sutra/mantra readers, and navigation chrome non-selectable */
 button,
 button *,
 .action-button,
@@ -156,7 +147,13 @@ button *,
 .mobile-bottom-nav,
 .mobile-bottom-nav *,
 .site-header,
-.site-header * {
+.site-header *,
+.tt-preview,
+.tt-preview *,
+.tt-practice,
+.tt-practice *,
+.ttp-content,
+.ttp-content * {
   -webkit-user-select: none;
   -moz-user-select: none;
   -ms-user-select: none;
@@ -181,9 +178,16 @@ textarea {
   font-family: inherit;
 }
 
-:where(a, button, input, select, textarea, summary):focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--gold) 72%, white);
-  outline-offset: 3px;
+@media (hover: hover) and (pointer: fine) {
+  :where(a, button, input, select, textarea, summary):focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--gold) 72%, white);
+    outline-offset: 3px;
+  }
+}
+
+:is(h1, h2, h3, h4, h5, h6, dialog)[tabindex='-1']:focus,
+:is(h1, h2, h3, h4, h5, h6, dialog)[tabindex='-1']:focus-visible {
+  outline: none !important;
 }
 
 .qts-shell {
@@ -216,7 +220,7 @@ textarea {
   padding: 9px 14px;
   border-radius: var(--radius-sm);
   background: var(--brown-dark);
-  color: #fff;
+  color: var(--bg);
   font-size: 14px;
   font-weight: 700;
   text-decoration: none;
@@ -546,6 +550,10 @@ textarea {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
+.qts-route-topbar > .tt-back-btn {
+  min-width: var(--touch-target-size);
+  min-height: var(--touch-target-size);
+}
 .tt-back-btn:hover {
   background: var(--gold-light);
   border-color: var(--gold);
@@ -565,14 +573,30 @@ textarea {
 .tt-topbar-title {
   overflow: hidden;
   flex: 1;
+  min-width: 0;
   margin: 0 4px;
   color: var(--text);
   font-size: var(--font-size-card-title);
   font-weight: 700;
+  line-height: 1.25;
   text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   letter-spacing: -0.2px;
+}
+@media (max-width: 520px) {
+  .qts-route-topbar .tt-back-label {
+    display: none;
+  }
+  .qts-route-topbar > .tt-back-btn {
+    padding: 0;
+    width: var(--touch-target-size);
+    justify-content: center;
+  }
+  .tt-topbar-title {
+    font-size: 14.5px;
+  }
 }
 :root[data-theme='dark'] .tt-topbar-title {
   color: var(--text);
@@ -610,7 +634,7 @@ textarea {
   width: 32px;
   height: 32px;
   flex-shrink: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   object-fit: cover;
   border: 1px solid var(--border2);
   opacity: 0.92;
@@ -704,7 +728,7 @@ textarea {
 }
 
 :root[data-native-app='true'] body {
-  padding-bottom: max(calc(62px + env(safe-area-inset-bottom)), 72px) !important;
+  padding-bottom: max(calc(62px + env(safe-area-inset-bottom, 0px)), 72px) !important;
 }
 
 .qts-bottom-nav {
@@ -716,7 +740,7 @@ textarea {
   display: none;
   align-items: flex-start;
   justify-content: space-around;
-  padding: 6px 0 max(env(safe-area-inset-bottom), 6px);
+  padding: 6px env(safe-area-inset-right, 0px) max(env(safe-area-inset-bottom), 6px) env(safe-area-inset-left, 0px);
   border-top: 1px solid var(--border2);
   background: rgba(250, 250, 248, 0.97);
   backdrop-filter: blur(20px) saturate(180%);
@@ -811,13 +835,16 @@ textarea {
   color: var(--tab-color-dark, var(--tab-color, inherit));
 }
 
-.qts-bottom-nav__item:hover .qts-bottom-nav__icon {
-  opacity: 1;
-  background: var(--tab-bg);
-}
+/* Tránh hover giả trên iOS giữ lần chạm đầu thay vì phát click điều hướng. */
+@media (hover: hover) and (pointer: fine) {
+  .qts-bottom-nav__item:hover .qts-bottom-nav__icon {
+    opacity: 1;
+    background: var(--tab-bg);
+  }
 
-:root[data-theme='dark'] .qts-bottom-nav__item:hover .qts-bottom-nav__icon {
-  background: var(--tab-bg-dark);
+  :root[data-theme='dark'] .qts-bottom-nav__item:hover .qts-bottom-nav__icon {
+    background: var(--tab-bg-dark);
+  }
 }
 
 .qts-bottom-nav__item[aria-current='page'] {
@@ -851,7 +878,7 @@ textarea {
 
 @media (max-width: 768px) {
   body {
-    padding-bottom: max(calc(72px + env(safe-area-inset-bottom)), 80px);
+    padding-bottom: max(calc(72px + env(safe-area-inset-bottom, 0px)), 80px);
   }
 
   .qts-shell--audio-active .tt-practice__fab {
@@ -940,6 +967,11 @@ textarea {
     display: flex;
   }
 
+  /* The reader can create its own stacking context below the navigation bar. */
+  :root:has(.reader-tools-panel.open) .qts-bottom-nav {
+    visibility: hidden;
+  }
+
   .qts-footer {
     padding: 24px 16px;
   }
@@ -1008,3 +1040,73 @@ textarea {
 .text-small { font-size: 0.875em; }
 .text-big { font-size: 1.35em; }
 .text-huge { font-size: 1.75em; }
+
+
+/* The visible practice paper owns the tab bar palette until that surface closes. */
+:root:has(.tt-practice[data-bg='white']) .qts-bottom-nav { --reading-footer-paper:var(--reading-paper-white); --reading-footer-ink:var(--reading-paper-white-ink); }
+:root:has(.tt-practice[data-bg='cream']) .qts-bottom-nav { --reading-footer-paper:var(--reading-paper-cream); --reading-footer-ink:var(--reading-paper-cream-ink); }
+:root:has(.tt-practice[data-bg='gray']) .qts-bottom-nav { --reading-footer-paper:var(--reading-paper-gray); --reading-footer-ink:var(--reading-paper-gray-ink); }
+:root:has(.tt-practice[data-bg='dark']) .qts-bottom-nav { --reading-footer-paper:var(--reading-paper-dark); --reading-footer-ink:var(--reading-paper-dark-ink); }
+:root:has(.tt-practice[data-bg]) .qts-bottom-nav { background:var(--reading-footer-paper); color:var(--reading-footer-ink); }
+:root:has(.tt-practice[data-bg]) .qts-bottom-nav__item,
+:root:has(.tt-practice[data-bg]) .qts-bottom-nav__item[aria-current='page'] { color:var(--reading-footer-ink); }
+:root:has(.tt-practice:not([data-bg='dark'])) .qts-bottom-nav__item { --tab-color-dark:var(--tab-color); --tab-bg-dark:var(--tab-bg); }
+:root:has(.tt-practice[data-bg='dark']) .qts-bottom-nav__icon,
+:root:has(.tt-practice[data-bg='dark']) .qts-bottom-nav__item svg { color:var(--tab-color-dark); }
+:root:has(.tt-practice[data-bg='dark']) .qts-bottom-nav__item[aria-current='page'] .qts-bottom-nav__icon { background:var(--tab-bg-dark); }
+@media (hover: hover) and (pointer: fine) {
+  :root:has(.tt-practice[data-bg='dark']) .qts-bottom-nav__item:hover .qts-bottom-nav__icon { background:var(--tab-bg-dark); }
+}
+
+/* Scripture preview/reader uses its own existing paper palette (cream differs from practice). */
+:root:has(.tt-preview[data-read-bg='white']) .qts-bottom-nav { --reading-footer-paper:var(--reading-paper-white); --reading-footer-ink:var(--reading-paper-white-ink); }
+:root:has(.tt-preview[data-read-bg='cream']) .qts-bottom-nav { --reading-footer-paper:var(--reading-paper-reader-cream); --reading-footer-ink:var(--reading-paper-reader-cream-ink); }
+:root:has(.tt-preview[data-read-bg='gray']) .qts-bottom-nav { --reading-footer-paper:var(--reading-paper-gray); --reading-footer-ink:var(--reading-paper-reader-gray-ink); }
+:root:has(.tt-preview[data-read-bg='dark']) .qts-bottom-nav { --reading-footer-paper:var(--reading-paper-dark); --reading-footer-ink:var(--reading-paper-dark-ink); }
+:root:has(.tt-preview[data-read-bg]) .qts-bottom-nav { background:var(--reading-footer-paper); color:var(--reading-footer-ink); }
+:root:has(.tt-preview[data-read-bg]) .qts-bottom-nav__item,
+:root:has(.tt-preview[data-read-bg]) .qts-bottom-nav__item[aria-current='page'] { color:var(--reading-footer-ink); }
+:root:has(.tt-preview:not([data-read-bg='dark'])) .qts-bottom-nav__item { --tab-color-dark:var(--tab-color); --tab-bg-dark:var(--tab-bg); }
+:root:has(.tt-preview[data-read-bg='dark']) .qts-bottom-nav__icon,
+:root:has(.tt-preview[data-read-bg='dark']) .qts-bottom-nav__item svg { color:var(--tab-color-dark); }
+:root:has(.tt-preview[data-read-bg='dark']) .qts-bottom-nav__item[aria-current='page'] .qts-bottom-nav__icon { background:var(--tab-bg-dark); }
+@media (hover: hover) and (pointer: fine) {
+  :root:has(.tt-preview[data-read-bg='dark']) .qts-bottom-nav__item:hover .qts-bottom-nav__icon { background:var(--tab-bg-dark); }
+}
+
+:root:has(.tt-practice[data-bg='purple']) .qts-bottom-nav,
+:root:has(.tt-preview[data-read-bg='purple']) .qts-bottom-nav,
+:root:has(.reader-modal.bg-purple) .qts-bottom-nav { --reading-footer-paper:var(--reading-paper-purple); --reading-footer-ink:var(--reading-paper-purple-ink); background:var(--reading-footer-paper); color:var(--reading-footer-ink); }
+:root:has(.reader-modal.bg-purple) .qts-bottom-nav__item { --tab-color-dark:var(--tab-color); --tab-bg-dark:var(--tab-bg); color:var(--reading-footer-ink); }
+:root:has(.reader-modal.bg-purple) .qts-bottom-nav__item[aria-current='page'] { color:var(--reading-footer-ink); }
+
+:root:has(.tt-practice, .tt-chapter-reader) .qts-nav {
+  display: none !important;
+}
+
+/* Reading surfaces align sibling chrome with the shared paper palette. */
+:root:has(.reader-modal.bg-white) .qts-bottom-nav { --reading-footer-paper:var(--reading-paper-white); --reading-footer-ink:var(--reading-paper-white-ink); }
+:root:has(.tt-preview[data-read-bg='white']) :is(.tt-topbar, .qts-nav) { --reading-chrome-paper:var(--reading-paper-white); --reading-chrome-ink:var(--reading-paper-white-ink); }
+:root:has(.reader-modal.bg-cream) .qts-bottom-nav { --reading-footer-paper:var(--reading-paper-reader-cream); --reading-footer-ink:var(--reading-paper-reader-cream-ink); }
+:root:has(.tt-preview[data-read-bg='cream']) :is(.tt-topbar, .qts-nav) { --reading-chrome-paper:var(--reading-paper-reader-cream); --reading-chrome-ink:var(--reading-paper-reader-cream-ink); }
+:root:has(.reader-modal.bg-gray) .qts-bottom-nav { --reading-footer-paper:var(--reading-paper-gray); --reading-footer-ink:var(--reading-paper-reader-gray-ink); }
+:root:has(.tt-preview[data-read-bg='gray']) :is(.tt-topbar, .qts-nav) { --reading-chrome-paper:var(--reading-paper-gray); --reading-chrome-ink:var(--reading-paper-reader-gray-ink); }
+:root:has(.reader-modal.bg-dark) .qts-bottom-nav { --reading-footer-paper:var(--reading-paper-dark); --reading-footer-ink:var(--reading-paper-dark-ink); }
+:root:has(.tt-preview[data-read-bg='dark']) :is(.tt-topbar, .qts-nav) { --reading-chrome-paper:var(--reading-paper-dark); --reading-chrome-ink:var(--reading-paper-dark-ink); }
+:root:has(.reader-modal.bg-purple) .qts-bottom-nav { --reading-footer-paper:var(--reading-paper-purple); --reading-footer-ink:var(--reading-paper-purple-ink); }
+:root:has(.tt-preview[data-read-bg='purple']) :is(.tt-topbar, .qts-nav) { --reading-chrome-paper:var(--reading-paper-purple); --reading-chrome-ink:var(--reading-paper-purple-ink); }
+
+:root:has(.reader-modal[class*='bg-']) .qts-bottom-nav { background:var(--reading-footer-paper);color:var(--reading-footer-ink); }
+:root:has(.reader-modal[class*='bg-']) .qts-bottom-nav__item,
+:root:has(.reader-modal[class*='bg-']) .qts-bottom-nav__item[aria-current='page'] { color:var(--reading-footer-ink); }
+:root:has(.reader-modal:not(.bg-dark)) .qts-bottom-nav__item { --tab-color-dark:var(--tab-color);--tab-bg-dark:var(--tab-bg); }
+:root:has(.reader-modal.bg-dark) .qts-bottom-nav__icon,
+:root:has(.reader-modal.bg-dark) .qts-bottom-nav__item svg { color:var(--tab-color-dark); }
+:root:has(.reader-modal.bg-dark) .qts-bottom-nav__item[aria-current='page'] .qts-bottom-nav__icon { background:var(--tab-bg-dark); }
+@media (hover: hover) and (pointer: fine) {
+  :root:has(.reader-modal.bg-dark) .qts-bottom-nav__item:hover .qts-bottom-nav__icon { background:var(--tab-bg-dark); }
+}
+:root:has(.tt-preview[data-read-bg]) :is(.tt-topbar, .qts-nav) { --bg:var(--reading-chrome-paper);--bg2:var(--reading-chrome-paper);--card:var(--reading-chrome-paper);--text:var(--reading-chrome-ink);--text2:var(--reading-chrome-ink);--gold:var(--reading-chrome-ink);--gold2:var(--reading-chrome-ink);background:var(--reading-chrome-paper);color:var(--reading-chrome-ink); }
+:root:has(.tt-preview[data-read-bg]) .tt-topbar :is(.tt-topbar-title,button) { color:var(--reading-chrome-ink); }
+:root:has(.tt-preview[data-read-bg]) .tt-topbar .tt-back-btn { background:var(--reading-chrome-paper);border-color:var(--reading-chrome-ink); }
+:root:has(.tt-preview[data-read-bg]) .tt-topbar button:focus-visible { outline:2px solid var(--reading-chrome-ink);outline-offset:2px; }

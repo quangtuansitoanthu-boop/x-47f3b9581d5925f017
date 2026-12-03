@@ -2,6 +2,7 @@
   import { onDestroy, onMount, untrack } from 'svelte';
   import { useQueryClient } from '@tanstack/svelte-query';
   import { modalDialog } from '$lib/browser/modal-dialog';
+  import { isNativeApp } from '$lib/browser/native-platform';
   import { checkContentUpdates, downloadContentUpdates, ContentUpdateUnavailableError, type ContentUpdatePlan, type ContentUpdateProgress, type ContentUpdateResult } from '$lib/browser/content-update-client';
   import { applyManualCatalogState } from '$lib/browser/content-catalogs';
   import { getLocaleContext } from '$lib/stores/locale.svelte';
@@ -15,7 +16,10 @@
   const t = $derived(contentUpdateText[locale.current]);
   const queryClient = useQueryClient();
   const groups: ContentGroup[] = ['book', 'scripture', 'ritual', 'pdf', 'talk'];
+  const bookCheckKey = 'tutam_book_update_checked_at_v1';
+  const bookCheckInterval = 14 * 24 * 60 * 60 * 1000;
   let phase = $state<'idle' | 'checking' | 'ready' | 'downloading' | 'done' | 'error'>('idle');
+  let native = $state(false);
   let open = $state(false);
   let plan = $state<ContentUpdatePlan | null>(null);
   let progress = $state<ContentUpdateProgress>({ completed: 0, total: 0, title: '' });
@@ -35,7 +39,24 @@
   onMount(() => {
     // Observe synchronous identity changes too: A→B→A may be batched into one render.
     window.addEventListener(SESSION_CHANGE_EVENT, handlePrincipalTransition);
-    return () => window.removeEventListener(SESSION_CHANGE_EVENT, handlePrincipalTransition);
+    native = isNativeApp();
+    const checkDueBooks = () => {
+      if (!isNativeApp() || busy || open || !navigator.onLine || document.visibilityState === 'hidden') return;
+      try {
+        const last = Number(localStorage.getItem(bookCheckKey));
+        const elapsed = Date.now() - last;
+        if (last > 0 && elapsed >= 0 && elapsed < bookCheckInterval) return;
+      } catch { return; }
+      void check(true);
+    };
+    checkDueBooks();
+    window.addEventListener('online', checkDueBooks);
+    document.addEventListener('visibilitychange', checkDueBooks);
+    return () => {
+      window.removeEventListener(SESSION_CHANGE_EVENT, handlePrincipalTransition);
+      window.removeEventListener('online', checkDueBooks);
+      document.removeEventListener('visibilitychange', checkDueBooks);
+    };
   });
   function contextForTask(): PdfTransitionContext {
     const currentIdentity = identity(), taskGeneration = ++generation;
@@ -46,19 +67,24 @@
   const busy = $derived(phase === 'checking' || phase === 'downloading');
   const size = $derived(plan ? new Intl.NumberFormat(locale.current === 'en' ? 'en-US' : 'vi-VN', { maximumFractionDigits: plan.bytes < 1000 ? 6 : 3 }).format(plan.bytes / 1_000_000) : '');
 
-  async function check() {
+  async function check(automatic = false) {
     if (busy) return;
     controller?.abort();
     const task = new AbortController();
     controller = task;
     const taskContext = contextForTask();
     transitionContext = taskContext;
-    phase = 'checking'; open = true; plan = null; result = null; serverUnavailable = false;
+    phase = 'checking'; open = !automatic; plan = null; result = null; serverUnavailable = false;
     try {
-      const next = await checkContentUpdates(task.signal, fetch, taskContext);
+      const next = await checkContentUpdates(task.signal, fetch, automatic ? undefined : taskContext, automatic);
       if (disposed || task.signal.aborted || !taskContext.isCurrent()) return;
-      plan = next; phase = 'ready';
+      if (isNativeApp()) {
+        try { localStorage.setItem(bookCheckKey, String(Date.now())); } catch { /* Best effort. */ }
+      }
+      if (automatic && !next.items.length) { close(); return; }
+      plan = next; phase = 'ready'; open = true;
     } catch (error) {
+      if (automatic && taskContext.isCurrent()) { close(); return; }
       if (!disposed && !task.signal.aborted) { serverUnavailable = error instanceof ContentUpdateUnavailableError; phase = 'error'; }
     }
   }
@@ -83,12 +109,21 @@
 </script>
 
 <section id="content-updates" class="content-update-card" aria-labelledby="content-update-title">
-  <div class="content-update-copy">
-    <h2 id="content-update-title">{t.title}</h2>
-    <p>{t.hint}</p>
+  <div class="content-update-left">
+    <span class="content-update-icon" aria-hidden="true">↻</span>
+    <div class="content-update-copy">
+      <h2 id="content-update-title">{t.title}</h2>
+      <p>{locale.current === 'en' ? 'Books, sutras & Dharma talks' : 'Sách, kinh, Pháp thoại mới'} · {native ? t.scheduled : t.manual}</p>
+    </div>
   </div>
-  <button class="primary" type="button" onclick={check} aria-disabled={busy} aria-haspopup="dialog"><span aria-hidden="true">↻</span>{t.title}</button>
-  <small>{t.manual}</small>
+  <button
+    class="primary"
+    type="button"
+    onclick={() => check()}
+    aria-label={t.title}
+    aria-disabled={busy}
+    aria-haspopup="dialog"
+  >{locale.current === 'en' ? 'Update' : 'Cập nhật'}</button>
 </section>
 
 {#if open}
@@ -131,23 +166,24 @@
     <footer class:dialog-actions-balanced={(phase === 'ready' && needsUpdate) || phase === 'error' || (phase === 'done' && Boolean(result?.failed.length || result?.pdfRetained?.length))}>
       <button type="button" onclick={close}>{phase === 'downloading' ? t.cancel : phase === 'ready' && needsUpdate ? t.later : t.close}</button>
       {#if phase === 'ready' && needsUpdate}<button class="primary" type="button" onclick={download}>{plan?.pdfTransitions?.length ? t.pdfReplaceAction : t.download}</button>
-      {:else if phase === 'error' || (phase === 'done' && (result?.failed.length || result?.pdfRetained?.length))}<button class="primary" type="button" onclick={check}>{t.retry}</button>{/if}
+      {:else if phase === 'error' || (phase === 'done' && (result?.failed.length || result?.pdfRetained?.length))}<button class="primary" type="button" onclick={() => check()}>{t.retry}</button>{/if}
     </footer>
   </dialog>
 {/if}
 
 <style>
-  .content-update-card{display:grid;gap:calc(var(--space-page)*.6);width:100%;min-width:0;box-sizing:border-box;padding:var(--space-page);border:1px solid var(--border);border-radius:var(--radius-card);background:var(--card);color:var(--text);text-align:start}
-  .content-update-copy{display:grid;gap:calc(var(--space-page)*.3);min-width:0}
-  h2{margin:0;font:inherit;font-weight:700;font-size: var(--font-size-card-title);color:var(--text)}
+  .content-update-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-width:0;box-sizing:border-box;padding:12px 13px;border:1px solid var(--border);border-radius:var(--radius-card);background:var(--card);color:var(--text);box-shadow:var(--shadow-sm);text-align:start}
+  .content-update-left{display:flex;align-items:center;gap:10px;min-width:0}
+  .content-update-icon{display:grid;place-items:center;width:36px;height:36px;flex-shrink:0;border-radius:11px;background:var(--gold-light);border:1px solid var(--gold-muted);color:var(--brown);font-size:17px;font-weight:700}
+  .content-update-copy{display:grid;gap:2px;min-width:0}
+  h2{margin:0;font:inherit;font-weight:700;font-size:var(--font-size-card-title);line-height:1.3;color:var(--text)}
   p{line-height:1.6;color:var(--text2);overflow-wrap:anywhere}
-  .content-update-copy p{margin:0;font-size: var(--font-size-body);line-height:1.6;text-align:justify;text-align-last:start}
+  .content-update-copy p{margin:0;font-size:var(--font-size-meta);line-height:1.4;color:var(--muted)}
   button{min-height:44px;padding:calc(var(--space-page)/2) var(--space-page);border:1px solid var(--border);border-radius:var(--radius-control);background:var(--bg2);color:var(--text);font:inherit;font-weight:600;cursor:pointer}
   button:disabled{opacity:.65;cursor:wait}
   button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
   .primary{background:var(--gold);color:var(--on-gold);border-color:var(--gold)}
-  .content-update-card>button{display:flex;align-items:center;justify-content:center;gap:calc(var(--space-page)*.4);width:100%;box-sizing:border-box}
-  .content-update-card>small{margin:0;font-size: var(--font-size-meta);line-height:1.5}
+  .content-update-card>button{display:inline-flex;align-items:center;justify-content:center;padding:0 14px;border-radius:12px;font-size:var(--font-size-label);font-weight:700;white-space:nowrap;flex-shrink:0}
   small{display:block;color:var(--muted);font-size:var(--font-size-meta);line-height:1.5;margin-top:calc(var(--space-page)/2)}
   dialog{inset:0;margin:auto;width:min(var(--practice-dialog-width),calc(100% - 2 * var(--space-page)));max-height:min(var(--practice-dialog-height),calc(100dvh - 2 * var(--space-page)));box-sizing:border-box;padding:var(--space-page);border:1px solid var(--dialog-surface-border,var(--border));border-radius:var(--radius-card);background:var(--dialog-surface-background,var(--card));box-shadow:var(--dialog-surface-shadow,var(--shadow-xl));color:var(--text);font-family:var(--font-app);overflow:auto}
   dialog::backdrop{background:var(--practice-dialog-backdrop)}
@@ -162,9 +198,4 @@
   .notice h3{margin:0 0 calc(var(--space-page)*.4);font-size:var(--font-size-body);color:var(--brown-dark)}
   .notice p:last-child{margin-bottom:0}.secondary{font-size:var(--font-size-meta)}.book-name{font-weight:700;color:var(--text)}.success{font-weight:700;color:var(--green-ok)}
   progress{width:100%;accent-color:var(--gold)}
-  @media(min-width:640px){
-    .content-update-card{grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:var(--space-page)}
-    .content-update-card>button{width:auto;min-width:calc(var(--space-page)*11)}
-    .content-update-card>small{grid-column:1/-1}
-  }
 </style>

@@ -30,7 +30,7 @@ class Database {
   }
 }
 
-const principal: AuthPrincipal = { userId: 'ctv:1', role: 'ctv', displayName: 'CTV' };
+const principal: AuthPrincipal = { userId: 'admin:1', role: 'admin', displayName: 'Admin' };
 const payload = {
   book: { tieu_de: 'Sách thử', tac_gia: 'Quang Từ' },
   chapters: [

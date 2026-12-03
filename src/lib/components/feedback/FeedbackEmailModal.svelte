@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { modalDialog } from '$lib/browser/modal-dialog';
+  import { nativePlatform } from '$lib/browser/native-platform';
   import { getLocaleContext } from '$lib/stores/locale.svelte';
   import { triggerHaptic } from '$lib/utils/haptics';
 
@@ -55,7 +56,7 @@
       copiedNotice = false;
       const found = TOPICS.find((t) => t.id === selectedTopicId);
       if (found && !subjectText) {
-        subjectText = isEn ? `[Tu Tap Feedback] ${found.en}` : `[Góp ý Tu Tập] ${found.vi}`;
+        subjectText = isEn ? `[Tu Tập Phật Pháp Feedback] ${found.en}` : `[Góp ý Tu Tập Phật Pháp] ${found.vi}`;
       }
     }
   });
@@ -65,35 +66,27 @@
     selectedTopicId = id;
     const found = TOPICS.find((t) => t.id === id);
     if (found) {
-      subjectText = isEn ? `[Tu Tap Feedback] ${found.en}` : `[Góp ý Tu Tập] ${found.vi}`;
+      subjectText = isEn ? `[Tu Tập Phật Pháp Feedback] ${found.en}` : `[Góp ý Tu Tập Phật Pháp] ${found.vi}`;
     }
   }
 
   function getFullBody(): string {
     let body = messageText.trim();
     if (includeDeviceInfo && typeof navigator !== 'undefined') {
-      const ua = navigator.userAgent;
-      const platform = /android/i.test(ua) ? 'Android' : /iphone|ipad/i.test(ua) ? 'iOS' : 'Web';
-      body += `\n\n---\nThông tin thiết bị:\n- Ứng dụng: Tu Tập (tutam-mobile)\n- Thiết bị: ${platform}\n- Ngày gửi: ${new Date().toLocaleString('vi-VN')}`;
+      const native = nativePlatform();
+      const platform = native === 'android' ? 'Android' : native === 'ios' ? 'iOS'
+        : /android/i.test(navigator.userAgent) ? 'Android' : /iphone|ipad/i.test(navigator.userAgent) ? 'iOS' : 'Web';
+      body += `\n\n---\nThông tin thiết bị:\n- Ứng dụng: Tu Tập Phật Pháp (tutam-mobile)\n- Thiết bị: ${platform}\n- Ngày gửi: ${new Date().toLocaleString('vi-VN')}`;
     }
     return body;
   }
 
   function handleSendEmail() {
     triggerHaptic('medium');
-    const subject = encodeURIComponent(subjectText || (isEn ? 'Tu Tap App Feedback' : 'Góp ý ứng dụng Tu Tập'));
+    const subject = encodeURIComponent(subjectText || (isEn ? 'Tu Tập Phật Pháp App Feedback' : 'Góp ý ứng dụng Tu Tập Phật Pháp'));
     const body = encodeURIComponent(getFullBody());
     const mailtoUrl = `mailto:${officialEmail}?subject=${subject}&body=${body}`;
 
-    if (typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent)) {
-      const intentUrl = `intent://co?to=${officialEmail}&subject=${subject}&body=${body}#Intent;scheme=googlegmail;package=com.google.android.gm;S.browser_fallback_url=${encodeURIComponent(mailtoUrl)};end`;
-      window.location.href = intentUrl;
-      setTimeout(() => {
-        window.location.href = mailtoUrl;
-      }, 700);
-      onClose();
-      return;
-    }
     window.location.href = mailtoUrl;
     onClose();
   }
@@ -201,7 +194,7 @@
             bind:value={messageText}
             placeholder={isEn
               ? 'Please describe your thoughts, feature ideas, or issues you encountered...'
-              : 'Kính gửi Ban biên tập Tu Tập, con/tôi xin có một số ý kiến đóng góp như sau...'}
+              : 'Kính gửi Ban biên tập Tu Tập Phật Pháp, con/tôi xin có một số ý kiến đóng góp như sau...'}
           ></textarea>
         </div>
 

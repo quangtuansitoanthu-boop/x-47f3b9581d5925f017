@@ -2,7 +2,8 @@
   import { Award } from '@lucide/svelte';
   import './avatar-rings.css';
   import type { PracticeLeaderboardData } from '$lib/browser/practice-community';
-  import { PRACTICE_BADGE_DEFINITIONS } from '$lib/domain/practice/progress-achievements';
+  import { getBadgeDefinition, getBadgeLabel } from '$lib/domain/practice/progress-achievements';
+  import { localizeLeaderboardMetricDescription } from '$lib/i18n/practice-campaigns';
   import { getLocaleContext } from '$lib/stores/locale.svelte';
   import CommunitySafetyDialog from '$lib/components/comments/CommunitySafetyDialog.svelte';
   import type { CommunityAuthor } from '$lib/contracts/community-moderation';
@@ -26,7 +27,7 @@
 
 
   function badgeLabel(id: string | null): string {
-    return PRACTICE_BADGE_DEFINITIONS.find((badge) => badge.id === id)?.label ?? '';
+    return getBadgeLabel(getBadgeDefinition(id), isEn);
   }
 </script>
 
@@ -34,7 +35,7 @@
   <header>
     <div>
       <h2 id="practice-leaderboard-title">{isEn ? 'Diligent Practice Together' : 'Cùng nhau tinh tấn'}</h2>
-      <p>{leaderboard.metric.description}</p>
+      <p>{localizeLeaderboardMetricDescription(leaderboard.metric.description, isEn)}</p>
     </div>
     <span>Top 10</span>
   </header>

@@ -150,7 +150,8 @@ test('approved tracker actions and manual form stay reachable without saving can
     }
     for (const control of [form.getByRole('button',{name:'Hủy',exact:true}),form.getByRole('button',{name:'Ghi nhận 🙏',exact:true})]) {
       const box=(await control.boundingBox())!;
-      expect(box.height).toBeGreaterThanOrEqual(44);
+      // DOMRect có thể làm tròn 44px thành 43.999969px sau phép biến đổi giao diện.
+      expect(box.height + 0.01).toBeGreaterThanOrEqual(44);
       expect(box.y).toBeGreaterThanOrEqual(0);
       expect(box.y+box.height).toBeLessThanOrEqual(viewport.height);
     }

@@ -10,15 +10,21 @@ export const prerender = false;
 export const load: PageLoad = async ({ fetch, url }) => {
   const period = url.searchParams.get('period') || 'month';
   try {
-    const response = await fetch(resolveApiUrl(`/api/admin/community?period=${encodeURIComponent(period)}`), {
+    const communityRes = await fetch(resolveApiUrl(`/api/admin/community?period=${encodeURIComponent(period)}`), {
       headers: { accept: 'application/json' },
       credentials: 'include',
     });
-    if (!response.ok) {
-      const status = response.status === 401 || response.status === 403 ? response.status : 503;
+
+    if (!communityRes.ok) {
+      const status = communityRes.status === 401 || communityRes.status === 403 ? communityRes.status : 503;
       error(status, status === 401 ? messages.authenticationRequired : status === 403 ? messages.forbidden : messages.unavailable);
     }
-    return { community: await readApiJson<AdminCommunityData>(response, messages.unavailable) };
+
+    const community = await readApiJson<AdminCommunityData>(communityRes, messages.unavailable);
+
+    return {
+      community,
+    };
   } catch (cause) {
     if (isHttpError(cause)) throw cause;
     error(503, messages.unavailable);

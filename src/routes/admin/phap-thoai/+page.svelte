@@ -4,5 +4,5 @@
   let { data } = $props();
 </script>
 
-<svelte:head><title>Quản lý Pháp thoại — Quang Từ</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
+<svelte:head><title>Quản lý Pháp thoại — Tu Tập Phật Pháp</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
 <AdminTalkManager initialAlbums={data.albums} role={data.role} userId={data.userId} />

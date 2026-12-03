@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getContext, onMount, tick, untrack } from 'svelte';
   import { fetchWithSessionRefresh, getBrowserSession, requireBrowserCsrf } from '$lib/browser/session-csrf';
+  import { isHtmlResponse } from '$lib/browser/native-api';
   import { formatVietnamDate } from '$lib/utils/vietnam-date-format';
   import { SESSION_CONTEXT, SESSION_CHANGE_EVENT, getBrowserSessionSnapshot, type SessionStore } from '$lib/stores/session.svelte';
   import type { PageSessionDTO } from '$lib/server/auth/types';
@@ -19,7 +20,7 @@
     noi_dung: string;
     tao_luc: string;
     parent_id?: number | null;
-    role?: 'admin' | 'ctv' | 'user' | null;
+    role?: 'admin' | 'user' | null;
     authorId?: string | null;
     isOwnProfile?: boolean;
     moderationStatus?: CommunityModerationStatus;
@@ -98,7 +99,7 @@
       .flatMap((root) => [root, ...(replies.get(Number(root.id)) ?? [])]);
   });
   function roleLabel(role?: string | null): string {
-    return role === 'admin' ? t.admin : role === 'ctv' ? t.contributor : t.member;
+    return role === 'admin' ? t.admin : t.member;
   }
   function reply(comment: Comment): void {
     if (!isAuthenticated) { triggerLoginModal(); return; }
@@ -201,6 +202,8 @@
     commentsRequest?.abort();
     const controller = new AbortController();
     commentsRequest = controller;
+    const current = () => !controller.signal.aborted && generation === commentsGeneration
+      && requestedArticleId === articleId && requestedPrincipal === principalId;
     if (!append) { comments = []; nextCursor = ''; }
     error = '';
     loading = true;
@@ -208,14 +211,18 @@
       const path = cachePath(requestedArticleId, requestedPrincipal);
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         const rows = await savedComments(path);
-        if (generation === commentsGeneration && requestedArticleId === articleId) { comments = Array.isArray(rows) ? rows : []; nextCursor = ''; }
+        if (current()) { comments = Array.isArray(rows) ? rows : []; nextCursor = ''; }
         return;
       }
       const response = await fetchWithSessionRefresh(`/api/articles/${encodeURIComponent(requestedArticleId)}/comments?includeOwn=1${append && nextCursor ? `&after=${encodeURIComponent(nextCursor)}` : ''}`, {
         signal: controller.signal
       });
+      // Lỗi tạm thời dùng bản public đã lưu; 401/403 vẫn giữ kết quả từ chối của server.
+      if (response.status >= 500 || (response.status !== 401 && response.status !== 403 && isHtmlResponse(response))) {
+        throw new Error('comments_read_unavailable');
+      }
       const result = response.ok ? await response.json() : [];
-      if (generation === commentsGeneration && requestedArticleId === articleId) {
+      if (current()) {
         const incoming: Comment[] = Array.isArray(result) ? result.filter(row => !row.authorId || !hiddenAuthors.has(row.authorId)) : [];
         comments = append ? [...new Map([...comments, ...incoming].map(row => [row.id, row])).values()] : incoming;
         nextCursor = response.headers.get('X-Next-Cursor') || '';
@@ -225,9 +232,9 @@
         }
       }
     } catch (cause) {
-      if (!(cause instanceof DOMException && cause.name === 'AbortError') && generation === commentsGeneration) {
+      if (!(cause instanceof DOMException && cause.name === 'AbortError') && current()) {
         const saved = !append ? await savedComments(cachePath(requestedArticleId, requestedPrincipal)) : null;
-        if (generation !== commentsGeneration || requestedArticleId !== articleId) return;
+        if (!current()) return;
         if (saved) comments = saved;
         error = t.loadFailed;
       }
@@ -560,11 +567,11 @@
   .comment-identity strong,.comment-identity time{display:block}
   .comment-identity time{margin-top:2px;color:var(--muted);font-size:10px}
   article p{margin:7px 0 0 44px;color:var(--text2);font-size:13px}
-  .comments__fab{position:fixed;right:16px;bottom:80px;z-index:740;display:flex;width:50px;height:50px;align-items:center;justify-content:center;padding:0;border:0;border-radius:50%;background:var(--gold);box-shadow:0 4px 18px rgba(200,150,62,.45);color:#fff;cursor:grab;touch-action:none;user-select:none;opacity:0.8;transition:transform .18s,box-shadow .18s,opacity .18s}
-  .comments__fab:hover,.comments__fab:active,.comments__fab:focus-visible{opacity:1;transform:translateY(-2px);box-shadow:0 8px 24px rgba(200,150,62,.55)}
+  .comments__fab{position:fixed;right:16px;bottom:80px;z-index:740;display:flex;width:50px;height:50px;align-items:center;justify-content:center;padding:0;border:0;border-radius:50%;background:var(--gold);box-shadow:0 4px 18px color-mix(in srgb,var(--gold) 45%,transparent);color:#fff;cursor:grab;touch-action:none;user-select:none;opacity:0.8;transition:transform .18s,box-shadow .18s,opacity .18s}
+  .comments__fab:hover,.comments__fab:active,.comments__fab:focus-visible{opacity:1;transform:translateY(-2px);box-shadow:0 8px 24px color-mix(in srgb,var(--gold) 55%,transparent)}
   .comments__fab:active{cursor:grabbing}
   .comments__fab.open{opacity:0;pointer-events:none}
-  .comments__notice{position:fixed;z-index:9999;bottom:92px;left:50%;max-width:calc(100vw - 32px);padding:10px 18px;border-radius:22px;background:var(--brown-dark);box-shadow:var(--shadow-lg);color:#fff;font-size:13px;font-weight:700;transform:translateX(-50%);animation:commentNoticeIn .25s ease-out}
+  .comments__notice{position:fixed;z-index:9999;bottom:calc(max(var(--bottom-nav-clearance,0px),var(--audio-player-top,0px)) + var(--radius-control));left:50%;max-width:calc(100vw - 32px);padding:10px 18px;border-radius:22px;background:var(--text);box-shadow:var(--shadow-lg);color:var(--bg);font-size:13px;font-weight:700;transform:translateX(-50%);animation:commentNoticeIn .25s ease-out}
   @keyframes commentNoticeIn{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}
   .comment-form-panel{position:fixed;left:0;right:0;bottom:0;z-index:741;max-height:90dvh;overflow-y:auto;margin:0;padding:0;border:0;border-top:2px solid var(--gold);border-radius:0;background:var(--card);box-shadow:0 -8px 32px rgba(0,0,0,.15);color:var(--text);transform:translateY(100%);visibility:hidden;pointer-events:none;transition:transform .3s cubic-bezier(.34,1.1,.64,1),visibility 0s .3s}
   .comment-form-panel.open{transform:translateY(0);visibility:visible;pointer-events:auto;transition:transform .3s cubic-bezier(.34,1.1,.64,1),visibility 0s}
@@ -611,4 +618,5 @@
   .comment-form-panel{line-height:normal}
   .cf-input{font-family:inherit;font-size:14px;font-weight:400;line-height:normal}
   @media(max-width:600px){.cf-input{font-size:16px}}
+  :global(:root[data-native-app='true']) .comment-form-panel{bottom:var(--bottom-nav-clearance);max-height:calc(100dvh - var(--bottom-nav-clearance) - var(--app-safe-top,0px))}
 </style>

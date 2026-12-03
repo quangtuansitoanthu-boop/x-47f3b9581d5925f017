@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fetchWithSessionRefresh } from '$lib/browser/session-csrf';
 import { blocksNativeAdminWrite } from '$lib/browser/admin-access';
+import { fetchNativeJsonMutation } from '$lib/browser/native-api';
 
 const mocks = vi.hoisted(() => ({
   native: true, request: vi.fn(), fetch: vi.fn(), snapshot: vi.fn(), refresh: vi.fn(), offline: vi.fn(), origin: vi.fn(),
@@ -15,6 +16,101 @@ vi.mock('$lib/browser/offline-bundled-resolver', () => ({ resolveOfflineBundledR
 vi.mock('$lib/browser/url-fallback', () => ({ refreshRemoteOrigin: mocks.origin }));
 const init = (method = 'POST', signal?: AbortSignal): RequestInit => ({
   method, signal, headers: { 'content-type': 'application/json; charset=utf-8', 'x-csrf-token': 'test-csrf' }, body: '{}',
+});
+
+it.each([
+  ['PATCH', '/api/admin/community/moderation/mindful/post-a', { action: 'approve', revision: 1, operationId: 'decision-a' }],
+  ['PATCH', '/api/admin/community/moderation/mindful/post-a', { action: 'reject', revision: 1, reason: 'Cần sửa nội dung' }],
+  ['PATCH', '/api/admin/community/moderation/mindful/post-a', { action: 'delete', revision: 2 }],
+  ['POST', '/api/admin/community/moderation/mindful/approve-all/prepare', { operationId: 'batch-a', postKind: 'repentance' }],
+  ['POST', '/api/admin/community/moderation/mindful/approve-all', { operationId: 'batch-a', cutoff: '2026-11-21T12:00:00.000Z', postKind: 'good_deed', after: 'page-2' }],
+])('allows only the approved mindful native admin operation %s %s', async (method, path, body) => {
+  mocks.snapshot.mockReturnValue({ authenticated: true, csrfToken: 'test-csrf', user: { id: 'admin-a', role: 'admin' } });
+  const response = await fetchWithSessionRefresh(path, { ...init(method), body: JSON.stringify(body) });
+  expect(response.status).toBe(200);
+  expect(mocks.request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    url: `https://quangtu.vn${path}`, method, data: body,
+    headers: expect.objectContaining({ origin: 'https://quangtu.vn', 'x-csrf-token': 'test-csrf' }),
+  }));
+  expect(mocks.fetch).not.toHaveBeenCalled(); expect(mocks.refresh).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['https://quangtu-web.quangtu-ansitoanthu.workers.dev', 'PATCH', '/api/admin/community/moderation/mindful/post-a', { action: 'approve', revision: 1 }],
+  ['https://quangtu-web.quangtu-ansitoanthu.workers.dev', 'POST', '/api/admin/community/moderation/mindful/approve-all/prepare', { operationId: 'batch-a' }],
+  ['https://quangtu-web.quangtu-ansitoanthu.workers.dev', 'POST', '/api/admin/community/moderation/mindful/approve-all', { operationId: 'batch-a', cutoff: '2026-11-21T12:00:00.000Z' }],
+  ['https://quangtu.vn', 'PATCH', '/api/admin/community/moderation/mindful/post-a', { action: 'approve', revision: 1 }],
+  ['https://quangtu.vn', 'POST', '/api/admin/community/moderation/mindful/approve-all/prepare', { operationId: 'batch-a' }],
+  ['https://quangtu.vn', 'POST', '/api/admin/community/moderation/mindful/approve-all', { operationId: 'batch-a', cutoff: '2026-11-21T12:00:00.000Z' }],
+])('uses the signed-in backend origin %s for mindful administration %s %s', async (origin, method, path, body) => {
+  vi.stubGlobal('localStorage', { getItem: () => origin });
+  mocks.snapshot.mockReturnValue({ authenticated: true, csrfToken: 'test-csrf', user: { id: 'admin-a', role: 'admin' } });
+  // The deployed write guard requires the Origin of the backend owning this cookie jar.
+  const receipt = { updated: true, operationId: 'receipt-a' };
+  mocks.request.mockImplementation(async ({ url, headers }) => ({
+    status: headers.origin === new URL(url).origin ? 200 : 403,
+    data: receipt, headers: { 'content-type': 'application/json' },
+  }));
+  const response = await fetchWithSessionRefresh(path, { ...init(method), body: JSON.stringify(body) });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual(receipt);
+  expect(mocks.request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    url: origin + path, method, data: body,
+    headers: expect.objectContaining({ origin, 'x-csrf-token': 'test-csrf' }),
+  }));
+  expect(mocks.fetch).not.toHaveBeenCalled(); expect(mocks.refresh).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['PATCH', '/api/admin/community/moderation/mindful/approve-all'],
+  ['PUT', '/api/admin/community/moderation/mindful/post-a'],
+  ['POST', '/api/admin/community/moderation/mindful/post-a'],
+  ['POST', '/api/admin/community/moderation/mindful/approve-all/extra'],
+  ['POST', '/api/admin/community/moderation/mindful/approve-all/prepare/extra'],
+  ['PATCH', '/api/admin/community/moderation/mindful/_post-a'],
+  ['PATCH', `/api/admin/community/moderation/mindful/${'x'.repeat(101)}`],
+  ['PATCH', '/api/admin/community/moderation/mindful/post-a/extra'],
+  ['PATCH', '/api/admin/community/moderation/comments/post-a'],
+])('preserves existing origin handling outside the approved mindful method/path %s %s', async (method, path) => {
+  const worker = 'https://quangtu-web.quangtu-ansitoanthu.workers.dev';
+  vi.stubGlobal('localStorage', { getItem: () => worker });
+  // Test the transport directly so the separate admin guard cannot hide an overbroad matcher.
+  await fetchNativeJsonMutation(path, init(method));
+  expect(mocks.request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    url: worker + path, method,
+    headers: expect.objectContaining({ origin: worker, 'x-csrf-token': 'test-csrf' }),
+  }));
+  expect(mocks.fetch).not.toHaveBeenCalled(); expect(mocks.refresh).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['PATCH', '/api/admin/community/moderation/mindful/post-a', { action: 'hide', revision: 1 }],
+  ['PATCH', '/api/admin/community/moderation/mindful/post-a', { action: 'reject', revision: 1, reason: ' ' }],
+  ['PATCH', '/api/admin/community/moderation/mindful/post-a', { action: 'approve', revision: 1, operationId: 'x'.repeat(129) }],
+  ['PATCH', '/api/admin/community/moderation/mindful/post-a', { action: 'delete', revision: 1, role: 'admin' }],
+  ['PATCH', `/api/admin/community/moderation/mindful/${'x'.repeat(101)}`, { action: 'approve', revision: 1 }],
+  ['PATCH', '/api/admin/community/moderation/mindful/approve-all', { action: 'approve', revision: 1 }],
+  ['DELETE', '/api/admin/community/moderation/mindful/post-a', { revision: 1 }],
+  ['POST', '/api/admin/community/moderation/mindful/post-a', { action: 'approve', revision: 1 }],
+  ['POST', '/api/admin/community/moderation/mindful/approve-all/prepare', { operationId: 'batch-a', action: 'delete' }],
+  ['POST', '/api/admin/community/moderation/mindful/approve-all/prepare', { operationId: 'batch-a', postKind: 'other' }],
+  ['POST', '/api/admin/community/moderation/mindful/approve-all', { operationId: 'batch-a' }],
+  ['POST', '/api/admin/community/moderation/mindful/approve-all', { operationId: 'batch-a', cutoff: 'invalid' }],
+  ['POST', '/api/admin/community/moderation/mindful/approve-all', { operationId: 'batch-a', cutoff: '2026-11-21T12:00:00Z', after: 'x'.repeat(513) }],
+  ['POST', '/api/admin/community/moderation/mindful/approve-all', { operationId: 'batch-a', cutoff: '2026-11-21T12:00:00Z', items: [{ id: 'visible-only', revision: 1 }] }],
+  ['POST', '/api/admin/community/moderation/mindful/approve-all/extra', { operationId: 'batch-a' }],
+  ['PUT', '/api/admin/community/moderation/mindful/approve-all', { operationId: 'batch-a' }],
+])('blocks malformed or widened mindful native admin scope %s %s %j', async (method, path, body) => {
+  expect(await blocksNativeAdminWrite(path, { method, body: JSON.stringify(body) }, 'admin')).toBe(true);
+});
+
+it.each(['user', 'ctv', 'guest', undefined])('blocks mindful native administration for nonadmin %s', async role => {
+  for (const path of ['/api/admin/community/moderation?kind=mindful',
+    '/api/admin/community/moderation/mindful/post-a',
+    '/api/admin/community/moderation/mindful/approve-all',
+    '/api/admin/community/moderation/mindful/approve-all/prepare']) {
+    expect(await blocksNativeAdminWrite(path, { method: 'POST', body: JSON.stringify({ operationId: 'batch-a' }) }, role)).toBe(true);
+  }
 });
 beforeEach(() => {
   mocks.native = true;
@@ -55,6 +151,26 @@ it('supports native DELETE without a body', async () => {
   expect(mocks.request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     method: 'DELETE', data: undefined,
     headers: expect.objectContaining({ origin: 'https://quangtu.vn', 'x-csrf-token': 'test-csrf' }),
+  }));
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it('sends logout once with the origin and cookies of the active Worker', async () => {
+  const worker = 'https://quangtu-web.quangtu-ansitoanthu.workers.dev';
+  vi.stubGlobal('localStorage', { getItem: () => worker });
+  mocks.request.mockImplementation(async ({ headers }) => ({
+    status: headers.origin === worker ? 200 : 403,
+    data: { authenticated: false },
+    headers: { 'content-type': 'application/json' },
+  }));
+  const response = await fetchWithSessionRefresh('/api/auth/logout', {
+    ...init(), body: JSON.stringify({ preserveSessionCookie: true }),
+  });
+  expect(response.status).toBe(200);
+  expect(mocks.request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    url: worker + '/api/auth/logout',
+    headers: expect.objectContaining({ origin: worker, 'x-csrf-token': 'test-csrf' }),
+    data: { preserveSessionCookie: true },
   }));
   expect(mocks.fetch).not.toHaveBeenCalled();
 });
@@ -144,6 +260,28 @@ it('applies the native admin read-only guard before dispatch', async () => {
   expect((await response.json()).error.code).toBe('native_admin_read_only');
   expect(mocks.request).not.toHaveBeenCalled();
   expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it('sends only the Shopee campaign link through the native admin mutation transport', async () => {
+  mocks.snapshot.mockReturnValue({ authenticated: true, csrfToken: 'test-csrf', user: { id: 'admin-a', role: 'admin' } });
+  const path = '/api/admin/phap-bao/link-shopee';
+  const data = { link_shopee: 'https://shopee.vn/product/123/456' };
+  const response = await fetchWithSessionRefresh(path, { ...init('PUT'), body: JSON.stringify(data) });
+  expect(response.ok).toBe(true);
+  expect(mocks.request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    url: `https://quangtu.vn${path}`, method: 'PUT', data,
+    headers: expect.objectContaining({ origin: 'https://quangtu.vn', 'x-csrf-token': 'test-csrf' }),
+  }));
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['/api/admin/phap-bao/link-shopee', 'PATCH', { link_shopee: 'https://shopee.vn' }],
+  ['/api/admin/phap-bao/link-shopee', 'PUT', { link_shopee: 'https://shopee.vn', con_hang: 1 }],
+  ['/api/admin/phap-bao/link-shopee', 'PUT', { link_shopee: ' ' }],
+  ['/api/admin/phap-bao/item-a', 'PUT', { link_shopee: 'https://shopee.vn' }],
+])('continues blocking other native admin campaign writes at %s %s', async (path, method, data) => {
+  expect(await blocksNativeAdminWrite(path, { ...init(method), body: JSON.stringify(data) }, 'admin')).toBe(true);
 });
 
 it.each([

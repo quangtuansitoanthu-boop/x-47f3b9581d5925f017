@@ -10,6 +10,7 @@ import members from '../../migrations/0026-member-status.sql?raw';
 import moderation from '../../migrations/0038-ugc-moderation.sql?raw';
 import mindful from '../../migrations/0041-mindful-community.sql?raw';
 import inbox from '../../migrations/0043-mindful-reaction-inbox.sql?raw';
+import review from '../../migrations/0047-mindful-review.sql?raw';
 import { createMindfulCommunityService } from '../../src/lib/server/services/mindful-community.ts';
 import { handleApiRequest } from '../../src/lib/server/http/api-handler.ts';
 import { createMindfulNotificationsRepository } from '../../src/lib/server/repositories/mindful-notifications-repository.ts';
@@ -27,6 +28,7 @@ beforeAll(async () => {
     .map((sql, index) => ({ name: `inbox-${index}.sql`, queries: split(sql) })));
   await env.DB.prepare("INSERT INTO app_users(id,display_name,status) VALUES('historical-owner','Historical','active'),('historical-reactor','Historical','active')").run();
   await env.DB.prepare("INSERT INTO mindful_posts(id,owner_id,client_post_id,kind,nickname,content,created_at) VALUES('historical-post','historical-owner','historical','repentance','Nickname','Content',?)").bind(NOW).run();
+  await applyD1Migrations(env.DB,[{name:'review-after-grandfathered-history.sql',queries:split(review)}]);
   const previous = createMindfulCommunityRepository({ DB: { prepare: sql => env.DB.prepare(sql),
     async batch(statements) { const result = await env.DB.batch(statements); previousReactionMeta = result.map(row => row.meta); return result; } } });
   await previous.react('historical-reactor','historical-post','tam-bao','Nickname',NOW,'historical-reaction');
@@ -55,7 +57,7 @@ it('uses one indexed bounded query per raw inbox page without totals or per-item
   const result = await repository.list('owner', null);
   expect(result).toHaveLength(1); expect(sql).toHaveLength(1);
   expect(sql[0]).toMatch(/WITH candidates AS MATERIALIZED[\s\S]*LIMIT 21/u);
-  const plan = (await env.DB.prepare(`EXPLAIN QUERY PLAN ${sql[0]}`).bind('owner').all()).results.map(row => row.detail).join('\n');
+  const plan = (await env.DB.prepare(`EXPLAIN QUERY PLAN ${sql[0]}`).bind('owner',NOW).all()).results.map(row => row.detail).join('\n');
   expect(plan).toContain('idx_mindful_inbox_recipient_page');
   expect(plan).not.toMatch(/SCAN (?:mindful_posts|mindful_reactions|mindful_reaction_inbox)/u);
   expect(sql[0]).not.toMatch(/COUNT\(/u);
@@ -83,8 +85,8 @@ beforeEach(async () => {
 const service = (owner = 'owner') => createMindfulCommunityService({ env: { ...env, PRACTICE_COMMUNITY_ENABLED: 'true' },
   principal: { appUserId: owner, role: 'user' }, requestId: 'test' }, { now: () => new Date(NOW) });
 const post = async (id = 'p', owner = 'owner') => {
-  await env.DB.prepare(`INSERT INTO mindful_posts(id,owner_id,client_post_id,kind,nickname,content,created_at)
-    VALUES(?,?,?,'repentance','Public author','Public reflection',?)`).bind(id, owner, id, NOW).run();
+  await env.DB.prepare(`INSERT INTO mindful_posts(id,owner_id,client_post_id,kind,nickname,content,created_at,review_state,policy_state)
+    VALUES(?,?,?,'repentance','Public author','Public reflection',?,'approved','clear')`).bind(id, owner, id, NOW).run();
   return id;
 };
 const react = async (id = 'p', who = 'viewer') => service(who).react(id, { templateId: 'tam-bao', nickname: 'Public reactor' });
@@ -172,7 +174,7 @@ it('looks up cold reaction context with one bounded indexed business SQL', async
   const result = await repository.getOwned('owner','p','exact-focus');
   expect(result.notification.id).toBe('exact-focus'); expect(sql).toHaveLength(1);
   const plan = (await env.DB.prepare(`EXPLAIN QUERY PLAN ${sql[0]}`)
-    .bind('owner','owner','exact-focus','owner','p','owner','owner').all()).results.map(row => row.detail).join('\n');
+    .bind('owner','owner','owner','exact-focus','owner','p','owner',NOW,'owner').all()).results.map(row => row.detail).join('\n');
   expect(plan).toMatch(/SEARCH n USING PRIMARY KEY/u);
   expect(plan).not.toMatch(/SCAN (?:p|focus|n)\b/u);
 });

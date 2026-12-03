@@ -480,6 +480,35 @@ describe('phase 3 api contracts', () => {
     expect(await env.DB.prepare('SELECT COUNT(*) AS count FROM oauth_states').first()).toMatchObject({ count: 0 });
   });
 
+  it('starts web Google OAuth on the exact Worker host without redirecting to the custom domain', async () => {
+    await seal();
+    const worker = 'https://quangtu-web.quangtu-ansitoanthu.workers.dev';
+    const response = await runApi('GET', '/api/auth/google?returnTo=/tu-tap', { requestOrigin: worker });
+
+    expect(response.status).toBe(302);
+    const authorization = new URL(response.headers.get('location'));
+    expect(authorization.origin).toBe('https://accounts.google.com');
+    expect(authorization.searchParams.get('redirect_uri')).toBe(`${worker}/api/auth/google/callback`);
+    expect(response.headers.get('set-cookie')).toContain('__Host-quangtu_oauth_tx');
+    expect(response.headers.get('set-cookie')).not.toMatch(/Domain=/i);
+  });
+
+  it('allows the Worker Google OAuth POST only from the same exact Worker host', async () => {
+    await seal();
+    const worker = 'https://quangtu-web.quangtu-ansitoanthu.workers.dev';
+    const options = {
+      headers: { Origin: worker, 'X-CSRF-Token': 'login', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ returnTo: '/tu-tap' }),
+    };
+    const response = await runApi('POST', '/api/auth/google/start', { ...options, requestOrigin: worker });
+    expect(response.status).toBe(200);
+    expect(new URL((await response.json()).url).searchParams.get('redirect_uri')).toBe(`${worker}/api/auth/google/callback`);
+    expect((await runApi('POST', '/api/auth/google/start', options)).status).toBe(403);
+    expect((await runApi('POST', '/api/auth/google/start', {
+      ...options, requestOrigin: worker, headers: { ...options.headers, Origin: 'https://unrelated.workers.dev' },
+    })).status).toBe(403);
+  });
+
   it('atomically caps Google OAuth starts across all Worker locations before state creation', async () => {
     await seal();
     const minuteStart = Math.floor(Date.now() / 60_000) * 60_000;
@@ -514,7 +543,7 @@ describe('phase 3 api contracts', () => {
 
   it('translates legacy HttpInputError responses into the declared 4xx envelope', async () => {
     await seal();
-    const created = await createAppSession('ctv-user', 'ctv');
+    const created = await createAppSession('admin-user-http', 'admin');
     const response = await runApi('PATCH', '/api/data/baiviet', {
       headers: authedHeaders(created),
       body: JSON.stringify({ tieu_de: 'Thiếu bộ lọc' }),
@@ -527,7 +556,7 @@ describe('phase 3 api contracts', () => {
 
   it('detaches source-managed Facebook imports before legacy and canonical article edits', async () => {
     await seal();
-    const created = await createAppSession('ctv-facebook-edit', 'ctv');
+    const created = await createAppSession('admin-facebook-edit', 'admin');
     const timestamp = now();
     await env.DB.prepare(`
       INSERT INTO baiviet (id, tieu_de, created_at, updated_at)
@@ -594,7 +623,7 @@ describe('phase 3 api contracts', () => {
   it('atomically detaches Facebook provenance for every legacy chapter mutation', async () => {
     await seal();
     const created = await createAppSession('admin-facebook-chapters', 'admin');
-    const timestamp = now();
+    const timestamp = '2026-01-01T00:00:00.000Z';
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO facebook_connections
@@ -662,6 +691,16 @@ describe('phase 3 api contracts', () => {
     });
     expect(rolledBack.status).toBe(500);
 
+    const books = await env.DB.prepare(`
+      SELECT id, updated_at FROM baiviet WHERE id LIKE 'facebook-chapter-%' ORDER BY id
+    `).all();
+    expect(books.results.map(book => [book.id, book.updated_at > timestamp])).toEqual([
+      ['facebook-chapter-delete', true],
+      ['facebook-chapter-patch', true],
+      ['facebook-chapter-post', true],
+      ['facebook-chapter-rollback', false],
+    ]);
+
     await expect(env.DB.prepare(`
       SELECT id, source_managed, status, last_error_code
       FROM facebook_post_imports ORDER BY id
@@ -691,6 +730,84 @@ describe('phase 3 api contracts', () => {
     await expect(env.DB.prepare(`
       SELECT COUNT(*) AS count FROM tap_noi_dung WHERE bai_viet_id = 'facebook-chapter-post'
     `).first()).resolves.toMatchObject({ count: 1 });
+  });
+
+  it('accepts 100 distinct parents in a legacy batch and updates their versions', async () => {
+    await seal();
+    const session = await createAppSession('admin-chapter-batch', 'admin');
+    const original = '2026-01-01T00:00:00.000Z';
+    const ids = Array.from({ length: 100 }, (_, idx) => `chapter-batch-book-${idx}`);
+    await env.DB.batch(ids.map(id => env.DB.prepare(
+      'INSERT INTO baiviet (id, tieu_de, created_at, updated_at) VALUES (?, ?, ?, ?)',
+    ).bind(id, id, original, original)));
+
+    const batches = [];
+    const db = {
+      prepare: env.DB.prepare.bind(env.DB),
+      async batch(statements) {
+        const result = await env.DB.batch(statements);
+        batches.push(result);
+        return result;
+      },
+    };
+    const response = await runApi('POST', '/api/data/tap_noi_dung', {
+      env: { DB: db },
+      headers: authedHeaders(session),
+      body: JSON.stringify(ids.map(bai_viet_id => ({
+        bai_viet_id, so_thu_tu: 0, tieu_de: 'Chương mới', noi_dung: 'Nội dung mới',
+      }))),
+    });
+    expect(response.status).toBe(200);
+    expect(batches).toHaveLength(1);
+    expect(batches[0]).toHaveLength(102);
+    expect(batches[0][1].meta.rows_written).toBe(100);
+    console.info('100-chapter batch parent version D1 rows:', {
+      read: batches[0][1].meta.rows_read, written: batches[0][1].meta.rows_written,
+    });
+    await expect(env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM baiviet WHERE id LIKE 'chapter-batch-book-%' AND updated_at > ?",
+    ).bind(original).first()).resolves.toEqual({ count: 100 });
+  });
+
+  it('rejects another offline page with the old version after a chapter-only edit', async () => {
+    await seal();
+    const session = await createAppSession('admin-offline-chapter', 'admin');
+    await env.DB.batch([
+      env.DB.prepare(`
+        INSERT INTO baiviet (id, tieu_de, danh_muc, trang_thai, has_muc_luc, updated_at)
+        VALUES ('offline-chapter-edit', 'Sách ngoại tuyến', 'SÁCH', 'Hoàn thành', 1, '2026-01-01T00:00:00.000Z')
+      `),
+      env.DB.prepare(`
+        WITH RECURSIVE chapters(number) AS (SELECT 1 UNION ALL SELECT number + 1 FROM chapters WHERE number < 11)
+        INSERT INTO tap_noi_dung (bai_viet_id, so_thu_tu, noi_dung)
+        SELECT 'offline-chapter-edit', number, 'Nội dung cũ' FROM chapters
+      `),
+    ]);
+    const getVersion = async () => {
+      const response = await runApi('GET', '/api/content-updates');
+      expect(response.status).toBe(200);
+      const catalog = await response.json();
+      return catalog.items.find(item => item.row.id === 'offline-chapter-edit').version;
+    };
+    const original = await getVersion();
+    const path = '/api/content-updates?action=article&id=offline-chapter-edit';
+    const first = await runApi('GET', `${path}&version=${original}`);
+    expect(first.status).toBe(200);
+    const { next } = await first.json();
+    expect(next).toBe(10);
+
+    const edited = await runApi('PATCH', '/api/data/tap_noi_dung?bai_viet_id=eq.offline-chapter-edit&so_thu_tu=eq.11', {
+      headers: authedHeaders(session),
+      body: JSON.stringify({ noi_dung: 'Nội dung đã sửa' }),
+    });
+    expect(edited.status).toBe(200);
+    expect((await runApi('GET', `${path}&after=${next}&version=${original}`)).status).toBe(409);
+
+    const current = await getVersion();
+    expect(current).not.toBe(original);
+    const last = await runApi('GET', `${path}&after=${next}&version=${current}`);
+    expect(last.status).toBe(200);
+    expect(await last.json()).toMatchObject({ chapters: [{ so_thu_tu: 11, noi_dung: 'Nội dung đã sửa' }], next: null });
   });
 
   it('detaches the old managed parent when a numeric chapter-id upsert moves its chapter', async () => {
@@ -983,7 +1100,7 @@ describe('phase 3 api contracts', () => {
 
   it('preserves safe collection filters, upsert keys and legacy 200 statuses on resource routes', async () => {
     await seal();
-    const created = await createAppSession('ctv-resource', 'ctv');
+    const created = await createAppSession('admin-resource', 'admin');
     const timestamp = now();
     await env.DB.batch([
       env.DB.prepare(`
@@ -1059,7 +1176,7 @@ describe('phase 3 api contracts', () => {
     expect(legacyAudioLibrary.status).toBe(200);
     await expect(legacyAudioLibrary.json()).resolves.toEqual([
       expect.objectContaining({
-        id: 'google_ctv-resource',
+        id: 'google_admin-resource',
         pt_favorite_albums: [{ albumId: 'album-a', savedAt: 10 }],
         pt_listen_later_albums: [{ albumId: 'album-b', savedAt: 20 }],
       }),
@@ -1107,11 +1224,19 @@ describe('phase 3 api contracts', () => {
     );
     await expect(hiddenLegacy.json()).resolves.toEqual([]);
 
-    const ctv = await createAppSession('chapter-ctv', 'ctv');
+    const legacyCtv = await createAppSession('chapter-ctv', 'ctv');
+    const ctvChapters = await runApi(
+      'GET',
+      '/api/articles/chapter-draft-parent/chapters?select=bai_viet_id,tieu_de,noi_dung',
+      { headers: authedHeaders(legacyCtv) },
+    );
+    await expect(ctvChapters.json()).resolves.toEqual([]);
+
+    const admin = await createAppSession('chapter-admin', 'admin');
     const internalChapters = await runApi(
       'GET',
       '/api/articles/chapter-draft-parent/chapters?select=bai_viet_id,tieu_de,noi_dung',
-      { headers: authedHeaders(ctv) },
+      { headers: authedHeaders(admin) },
     );
     await expect(internalChapters.json()).resolves.toEqual([
       expect.objectContaining({ bai_viet_id: 'chapter-draft-parent', tieu_de: 'Chương bí mật' }),
@@ -1205,7 +1330,7 @@ describe('phase 3 api contracts', () => {
       expect(adminPayload).toMatchObject({
         content: { articles: 3, pdfs: 1, privateTalks: 1, publicTalks: 1, rituals: 1, sutras: 1, talks: 2 },
         engagement: { articleViews: 37, comments: 1 },
-        members: { admins: 1, collaborators: 1, members: 6, users: 4 },
+        members: { admins: 1, collaborators: 0, members: 6, users: 5 },
         onlineVisitorCount: 0,
         onlineVisitors: [],
         range: '28d',
@@ -1334,7 +1459,7 @@ describe('phase 3 api contracts', () => {
 
   it('rejects multipart media uploads before body buffering', async () => {
     await seal();
-    const created = await createAppSession('ctv-upload', 'ctv');
+    const created = await createAppSession('admin-upload-multipart', 'admin');
     const form = new FormData();
     form.set('folder', 'covers');
     form.set('file', new File(['hello'], 'cover.jpg', { type: 'image/jpeg' }));
@@ -1493,7 +1618,7 @@ describe('phase 3 api contracts', () => {
 
   it('accepts a validated Archive.org import, rejects loose archive URLs, and preserves legacy rows', async () => {
     await seal();
-    const created = await createAppSession('ctv-talks', 'ctv');
+    const created = await createAppSession('admin-talks', 'admin');
     const archiveTrack = { title: 'Archive', url: 'https://archive.org/download/talk-a.mp3' };
     const resourceCreate = await runApi('POST', '/api/talks', {
       headers: authedHeaders(created),

@@ -43,6 +43,7 @@
     targetAnnotationId = null,
   }: Props = $props();
   const locale = getLocaleContext();
+  const isEn = $derived(locale.current === 'en');
   let handledTarget = '';
 
   let annotations = $state<ReadingAnnotationRecord[]>([]);
@@ -133,8 +134,8 @@
       mark.tabIndex = 0;
       mark.setAttribute('role', 'button');
       mark.setAttribute('aria-label', annotation.note
-        ? `Trích dẫn có ghi chú: ${annotation.note}`
-        : 'Mở trích dẫn đã tô sáng');
+        ? (isEn ? `Quote with note: ${annotation.note}` : `Trích dẫn có ghi chú: ${annotation.note}`)
+        : (isEn ? 'Open highlighted quote' : 'Mở trích dẫn đã tô sáng'));
       mark.addEventListener('click', () => editAnnotation(annotation));
       mark.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -380,9 +381,9 @@
         document.execCommand('copy');
         ta.remove();
       }
-      onNotify('✓ Đã sao chép đoạn văn');
+      onNotify(isEn ? '✓ Passage copied' : '✓ Đã sao chép đoạn văn');
     } catch {
-      onNotify('⚠️ Không thể sao chép');
+      onNotify(isEn ? '⚠️ Could not copy' : '⚠️ Không thể sao chép');
     }
     floatingBtnPos = null;
     window.getSelection()?.removeAllRanges();
@@ -403,12 +404,12 @@
       await tick();
       if (!principalGuard.isCurrent(principalToken)) return;
       renderHighlights();
-      onNotify('✓ Đã lưu trích dẫn');
+      onNotify(isEn ? '✓ Quote saved' : '✓ Đã lưu trích dẫn');
     } catch (cause) {
       if (!principalGuard.isCurrent(principalToken)) return;
       onNotify(isReadingActivityCapacityError(cause)
-        ? '❌ Hàng đợi đọc ngoại tuyến đã đầy. Hãy kết nối để đồng bộ rồi thử lại.'
-        : '⚠️ Chưa thể lưu trích dẫn.');
+        ? (isEn ? '❌ Offline reading queue is full. Reconnect to sync and try again.' : '❌ Hàng đợi đọc ngoại tuyến đã đầy. Hãy kết nối để đồng bộ rồi thử lại.')
+        : (isEn ? '⚠️ Could not save quote.' : '⚠️ Chưa thể lưu trích dẫn.'));
     } finally {
       if (principalGuard.isCurrent(principalToken)) saving = false;
     }
@@ -458,12 +459,12 @@
       await tick();
       if (!principalGuard.isCurrent(principalToken)) return;
       renderHighlights();
-      onNotify('✓ Đã lưu trích dẫn');
+      onNotify(isEn ? '✓ Quote saved' : '✓ Đã lưu trích dẫn');
     } catch (cause) {
       if (!principalGuard.isCurrent(principalToken)) return;
       onNotify(isReadingActivityCapacityError(cause)
-        ? '❌ Hàng đợi đọc ngoại tuyến đã đầy. Hãy kết nối để đồng bộ rồi thử lại.'
-        : '⚠️ Chưa thể lưu trích dẫn. Nội dung đang soạn vẫn được giữ.');
+        ? (isEn ? '❌ Offline reading queue is full. Reconnect to sync and try again.' : '❌ Hàng đợi đọc ngoại tuyến đã đầy. Hãy kết nối để đồng bộ rồi thử lại.')
+        : (isEn ? '⚠️ Could not save quote. Your draft is preserved.' : '⚠️ Chưa thể lưu trích dẫn. Nội dung đang soạn vẫn được giữ.'));
     } finally {
       if (principalGuard.isCurrent(principalToken)) saving = false;
     }
@@ -474,7 +475,7 @@
     const principalToken = principalGuard.capture();
     const annotationId = active.id;
     const currentClient = client;
-    if (!await confirmInApp('Xóa trích dẫn và ghi chú này?')) return;
+    if (!await confirmInApp(isEn ? 'Delete this quote and note?' : 'Xóa trích dẫn và ghi chú này?')) return;
     if (!principalGuard.isCurrent(principalToken) || client !== currentClient || active?.id !== annotationId) return;
     saving = true;
     try {
@@ -486,12 +487,12 @@
         && String(row.locator.sectionId || 'root') === sectionId);
       closeComposer();
       renderHighlights();
-      onNotify('Đã xóa trích dẫn');
+      onNotify(isEn ? 'Quote deleted' : 'Đã xóa trích dẫn');
     } catch (cause) {
       if (!principalGuard.isCurrent(principalToken)) return;
       onNotify(isReadingActivityCapacityError(cause)
-        ? '❌ Hàng đợi đọc ngoại tuyến đã đầy; trích dẫn chưa bị xóa.'
-        : '⚠️ Chưa thể xóa trích dẫn lúc này.');
+        ? (isEn ? '❌ Offline reading queue is full; quote was not deleted.' : '❌ Hàng đợi đọc ngoại tuyến đã đầy; trích dẫn chưa bị xóa.')
+        : (isEn ? '⚠️ Could not delete quote right now.' : '⚠️ Chưa thể xóa trích dẫn lúc này.'));
     } finally {
       if (principalGuard.isCurrent(principalToken)) saving = false;
     }
@@ -539,24 +540,24 @@
 </script>
 
 {#if (pendingDraft && composerOpen) || active}
-  <aside data-dialog-glass class="annotation-composer" aria-label={active ? 'Sửa trích dẫn' : 'Tạo trích dẫn'}>
+  <aside data-dialog-glass class="annotation-composer" aria-label={active ? (isEn ? 'Edit quote' : 'Sửa trích dẫn') : (isEn ? 'Create quote' : 'Tạo trích dẫn')}>
     <header>
-      <strong>{active ? 'Sửa trích dẫn' : 'Tô sáng đoạn đã chọn'}</strong>
-      <button type="button" aria-label="Đóng" onclick={closeComposer}>✕</button>
+      <strong>{active ? (isEn ? 'Edit quote' : 'Sửa trích dẫn') : (isEn ? 'Highlight selected passage' : 'Tô sáng đoạn đã chọn')}</strong>
+      <button type="button" aria-label={isEn ? 'Close' : 'Đóng'} onclick={closeComposer}>✕</button>
     </header>
     <blockquote>{active?.quoteText || pendingDraft?.quoteText}</blockquote>
     <fieldset>
-      <legend>Màu tô sáng</legend>
-      <label><input type="radio" bind:group={color} value="yellow" /> <span class="swatch yellow"></span> Vàng</label>
-      <label><input type="radio" bind:group={color} value="green" /> <span class="swatch green"></span> Xanh</label>
+      <legend>{isEn ? 'Highlight color' : 'Màu tô sáng'}</legend>
+      <label><input type="radio" bind:group={color} value="yellow" /> <span class="swatch yellow"></span> {isEn ? 'Yellow' : 'Vàng'}</label>
+      <label><input type="radio" bind:group={color} value="green" /> <span class="swatch green"></span> {isEn ? 'Green' : 'Xanh'}</label>
     </fieldset>
-    <label class="note-label">Ghi chú riêng
-      <textarea bind:value={note} maxlength="12000" rows="3" placeholder="Thêm suy ngẫm của bạn…"></textarea>
+    <label class="note-label">{isEn ? 'Personal note' : 'Ghi chú riêng'}
+      <textarea bind:value={note} maxlength="12000" rows="3" placeholder={isEn ? 'Add your reflection…' : 'Thêm suy ngẫm của bạn…'}></textarea>
     </label>
     <div class="annotation-actions" class:dialog-actions-balanced={!active}>
-      <button class="card-action-btn" type="button" onclick={() => openQuoteCard(active?.quoteText || pendingDraft?.quoteText || '')} title="Tạo ảnh chia sẻ mạng xã hội">🖼️ Tạo ảnh</button>
-      {#if active}<button class="danger" type="button" disabled={saving} onclick={() => void deleteAnnotation()}>Xóa</button>{/if}
-      <button type="button" disabled={saving} onclick={() => void saveAnnotation()}>{saving ? 'Đang lưu…' : 'Lưu trích dẫn'}</button>
+      <button class="card-action-btn" type="button" onclick={() => openQuoteCard(active?.quoteText || pendingDraft?.quoteText || '')} title={isEn ? 'Create image for social sharing' : 'Tạo ảnh chia sẻ mạng xã hội'}>{isEn ? '🖼️ Create image' : '🖼️ Tạo ảnh'}</button>
+      {#if active}<button class="danger" type="button" disabled={saving} onclick={() => void deleteAnnotation()}>{isEn ? 'Delete' : 'Xóa'}</button>{/if}
+      <button type="button" disabled={saving} onclick={() => void saveAnnotation()}>{saving ? (isEn ? 'Saving…' : 'Đang lưu…') : (isEn ? 'Save quote' : 'Lưu trích dẫn')}</button>
     </div>
   </aside>
 {/if}
@@ -566,7 +567,7 @@
     class="quote-floating-bar"
     style="top:{floatingBtnPos.top}px;left:{floatingBtnPos.left}px;"
     role="toolbar"
-    aria-label="Thao tác đoạn văn"
+    aria-label={isEn ? 'Passage actions' : 'Thao tác đoạn văn'}
     tabindex="-1"
     oncontextmenu={(e) => e.preventDefault()}
   >
@@ -579,41 +580,43 @@
       <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
         <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
       </svg>
-      <span>Lưu trích dẫn</span>
+      <span>{isEn ? 'Save quote' : 'Lưu trích dẫn'}</span>
     </button>
     <button
       class="quote-floating-btn secondary"
       type="button"
-      title="Thêm ghi chú suy ngẫm"
+      title={isEn ? 'Add reflection note' : 'Thêm ghi chú suy ngẫm'}
       onmousedown={(e) => e.preventDefault()}
       onclick={openComposerWithNote}
     >
-      <span>✍️ Ghi chú</span>
+      <span>{isEn ? '✍️ Note' : '✍️ Ghi chú'}</span>
     </button>
     <button
       class="quote-floating-btn secondary"
       type="button"
-      title="Tạo ảnh trích dẫn để chia sẻ"
+      title={isEn ? 'Create quote image to share' : 'Tạo ảnh trích dẫn để chia sẻ'}
       onmousedown={(e) => e.preventDefault()}
       onclick={() => openQuoteCard(pendingDraft?.quoteText || window.getSelection()?.toString().trim() || '')}
     >
-      <span>🖼️ Tạo ảnh</span>
+      <span>{isEn ? '🖼️ Create image' : '🖼️ Tạo ảnh'}</span>
     </button>
     <button
       class="quote-floating-btn secondary"
       type="button"
-      title="Sao chép đoạn văn vào bộ nhớ tạm"
+      title={isEn ? 'Copy passage to clipboard' : 'Sao chép đoạn văn vào bộ nhớ tạm'}
       onmousedown={(e) => e.preventDefault()}
       onclick={() => void copySelectedText()}
     >
-      <span>📋 Sao chép</span>
+      <span>{isEn ? '📋 Copy' : '📋 Sao chép'}</span>
     </button>
   </div>
 {/if}
 
-{#if loading}<span class="sr-only" role="status">Đang tải trích dẫn…</span>{/if}
+{#if loading}<span class="sr-only" role="status">{isEn ? 'Loading quotes…' : 'Đang tải trích dẫn…'}</span>{/if}
 {#if annotations.some((annotation) => annotation.anchorStatus === 'orphaned')}
-  <p class="annotation-orphan-notice" role="status">Có {annotations.filter((annotation) => annotation.anchorStatus === 'orphaned').length} trích dẫn không còn khớp với phiên bản nội dung này. Chúng vẫn được giữ trong “Trích dẫn của tôi”.</p>
+  <p class="annotation-orphan-notice" role="status">{isEn
+    ? `${annotations.filter((annotation) => annotation.anchorStatus === 'orphaned').length} quote(s) no longer match this content version. They are still preserved in “My quotes”.`
+    : `Có ${annotations.filter((annotation) => annotation.anchorStatus === 'orphaned').length} trích dẫn không còn khớp với phiên bản nội dung này. Chúng vẫn được giữ trong “Trích dẫn của tôi”.`}</p>
 {/if}
 
 <QuoteCardModal
@@ -634,8 +637,8 @@
   :global([data-theme='dark']) .quote-floating-bar,:global(.bg-dark) .quote-floating-bar{background:#1e1914!important;border-color:#d4a84b!important;box-shadow:0 4px 22px rgba(0,0,0,.7),0 0 10px rgba(212,168,75,.2)!important}
   :global([data-theme='dark']) .quote-floating-btn.secondary,:global(.bg-dark) .quote-floating-btn.secondary{color:#ede8df!important}
   :global([data-theme='dark']) .quote-floating-btn.secondary:hover,:global(.bg-dark) .quote-floating-btn.secondary:hover{background:rgba(212,168,75,.2)!important;color:#d4a84b!important}
-  .annotation-composer{box-sizing:border-box;max-height:calc(100dvh - 36px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow-y:auto;overscroll-behavior:contain;position:fixed;z-index:760;right:18px;bottom:max(18px,env(safe-area-inset-bottom));width:min(380px,calc(100vw - 28px));padding:14px;border:1px solid var(--dialog-surface-border,var(--border));border-radius:14px;background:var(--dialog-surface-background,var(--card));color:var(--text);box-shadow:var(--dialog-surface-shadow,var(--shadow-xl));font:13px/1.5 var(--font-app)}
-  .annotation-composer header{display:flex;align-items:center;justify-content:space-between;gap:10px}.annotation-composer header button{width:44px;height:44px;border:0;border-radius:8px;background:transparent;color:inherit;cursor:pointer}.annotation-composer blockquote{max-height:110px;overflow:auto;margin:10px 0;padding:10px 12px;border-left:4px solid var(--gold);background:var(--bg2);overflow-wrap:anywhere;font-family:var(--font-reader);font-size:14px}.annotation-composer fieldset{display:flex;gap:16px;margin:0 0 10px;padding:0;border:0}.annotation-composer legend{margin-bottom:5px;font-size:var(--font-size-label);font-weight:700}.annotation-composer fieldset label{display:flex;align-items:center;gap:5px;cursor:pointer}.swatch{width:18px;height:12px;border-radius:3px}.swatch.yellow{background:#ffe68a}.swatch.green{background:#b8e7b0}.note-label{display:flex;flex-direction:column;gap:5px;font-size:var(--font-size-label);font-weight:700}.note-label textarea{box-sizing:border-box;width:100%;padding:9px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:13px/1.45 var(--font-app);resize:vertical}.annotation-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}.annotation-actions button{min-height:44px;padding:7px 13px;border:1px solid var(--gold);border-radius:9px;background:var(--gold);color:var(--on-gold);cursor:pointer;font:700 var(--font-size-label) var(--font-app)}.annotation-actions button.danger{margin-right:auto;border-color:#b13b31;background:transparent;color:var(--danger-text)}.annotation-actions button.card-action-btn{border-color:var(--border);background:var(--bg2);color:var(--text)}.annotation-actions button.card-action-btn:hover{border-color:var(--gold);background:var(--bg3)}.annotation-actions button:disabled{cursor:wait;opacity:.65}.annotation-orphan-notice{margin:18px 0 0;padding:10px 12px;border:1px solid #ddc27d;border-radius:8px;background:#fff8df;color:#604812;font:var(--font-size-meta)/1.5 var(--font-app)}
+  .annotation-composer{box-sizing:border-box;max-height:calc(100dvh - 36px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow-y:auto;overscroll-behavior:contain;position:fixed;z-index:760;right:18px;bottom:max(18px,env(safe-area-inset-bottom,0px));width:min(380px,calc(100vw - 28px));padding:14px;border:1px solid var(--dialog-surface-border,var(--border));border-radius:14px;background:var(--dialog-surface-background,var(--card));color:var(--text);box-shadow:var(--dialog-surface-shadow,var(--shadow-xl));font:13px/1.5 var(--font-app)}
+  .annotation-composer header{display:flex;align-items:center;justify-content:space-between;gap:10px}.annotation-composer header button{width:44px;height:44px;border:0;border-radius:8px;background:transparent;color:inherit;cursor:pointer}.annotation-composer blockquote{max-height:110px;overflow:auto;margin:10px 0;padding:10px 12px;border-left:4px solid var(--gold);background:var(--bg2);overflow-wrap:anywhere;font-family:var(--font-reader);font-size:14px}.annotation-composer fieldset{display:flex;gap:16px;margin:0 0 10px;padding:0;border:0}.annotation-composer legend{margin-bottom:5px;font-size:var(--font-size-label);font-weight:700}.annotation-composer fieldset label{display:flex;align-items:center;gap:5px;cursor:pointer}.swatch{width:18px;height:12px;border-radius:3px}.swatch.yellow{background:#ffe68a}.swatch.green{background:#b8e7b0}.note-label{display:flex;flex-direction:column;gap:5px;font-size:var(--font-size-label);font-weight:700}.note-label textarea{box-sizing:border-box;width:100%;padding:9px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:16px/1.45 var(--font-app);resize:vertical}.annotation-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}.annotation-actions button{min-height:44px;padding:7px 13px;border:1px solid var(--gold);border-radius:9px;background:var(--gold);color:var(--on-gold);cursor:pointer;font:700 var(--font-size-label) var(--font-app)}.annotation-actions button.danger{margin-right:auto;border-color:#b13b31;background:transparent;color:var(--danger-text)}.annotation-actions button.card-action-btn{border-color:var(--border);background:var(--bg2);color:var(--text)}.annotation-actions button.card-action-btn:hover{border-color:var(--gold);background:var(--bg3)}.annotation-actions button:disabled{cursor:wait;opacity:.65}.annotation-orphan-notice{margin:18px 0 0;padding:10px 12px;border:1px solid #ddc27d;border-radius:8px;background:#fff8df;color:#604812;font:var(--font-size-meta)/1.5 var(--font-app)}
   :global(mark[data-reading-annotation]){padding:.04em .08em;border-radius:.18em;color:var(--highlight-ink);box-decoration-break:clone;-webkit-box-decoration-break:clone;cursor:pointer}:global(mark[data-reading-annotation][data-color='yellow']){background:#ffe68acc}:global(mark[data-reading-annotation][data-color='green']){background:#b8e7b0d9}:global(mark[data-reading-annotation]:focus-visible){outline:3px solid var(--gold);outline-offset:2px}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;margin:-1px;clip:rect(0,0,0,0);white-space:nowrap}
-  @media(max-width:600px){.annotation-composer{max-height:calc(100dvh - 88px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));right:8px;bottom:max(72px,calc(env(safe-area-inset-bottom) + 64px));width:calc(100vw - 16px)}}
+  @media(max-width:600px){.annotation-composer{max-height:calc(100dvh - 88px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));right:8px;bottom:max(72px,calc(env(safe-area-inset-bottom,0px) + 64px));width:calc(100vw - 16px)}}
 </style>

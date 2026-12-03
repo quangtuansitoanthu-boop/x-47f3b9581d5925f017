@@ -1,20 +1,25 @@
 <script lang="ts">
+  import { nativeSystemBarsSurface } from '$lib/browser/native-system-bars';
   import { uiScrollBehavior } from '$lib/browser/ui-motion';
   import { acquireScrollLock } from '$lib/browser/scroll-lock';
   import { savedContentImages } from '$lib/browser/session-cover';
   let releaseBodyScroll: (() => void) | null = null;
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import { renderReaderContent } from '$lib/components/reader/content-renderer';
+  import { formatPracticeRitualHtml } from '$lib/domain/practice/content';
   import { formatVietnamDate } from '$lib/utils/vietnam-date-format';
   import type { PracticeArticleDetail, PracticeChapterContent, PracticeChapterPreview } from '$lib/domain/practice/state';
+  import { orderPracticeChapters } from '$lib/domain/practice/state';
   import ReaderToolbar from '$lib/components/reader/ReaderToolbar.svelte';
   import ReaderImageLightbox from '$lib/components/reader/ReaderImageLightbox.svelte';
   import ReaderToast from '$lib/components/reader/ReaderToast.svelte';
   import { createReaderTextToSpeech } from '$lib/components/reader/reader-text-to-speech';
   import { createReaderBookmarkAdapter, restoreReaderScroll } from '$lib/browser/reader-bookmarks';
   import { getLocaleContext } from '$lib/stores/locale.svelte';
+  import { getThemeContext } from '$lib/stores/theme.svelte';
   import { hasEnglishReadingContent, ENGLISH_TRANSLATION_NOTICE, prepareLocalizedReadingContent, localizeChapterTitle } from '$lib/domain/library/localized-article';
-  import { isHtmlResponse } from '$lib/browser/native-api';
+  import { resolvePublicUrl } from '$lib/browser/native-api';
+  import { loadEnglishSingleArticleContent } from '$lib/browser/english-pack';
 
   interface ReaderSession {
     authenticated: boolean;
@@ -56,6 +61,10 @@
     session = { authenticated: false }
   }: Props = $props();
 
+  const themeStore = (() => {
+    try { return getThemeContext(); }
+    catch { return null; } // Standalone previews retain their provided paper.
+  })();
   const localeStore = getLocaleContext();
   const isEn = $derived(localeStore.current === 'en');
   const ritualHeadingLines = $derived.by(() => {
@@ -114,15 +123,11 @@
     singleArticleEnContent = null;
     if (curLocale === 'en' && curArticle && !curArticle.hasTableOfContents) {
       notifyEnglishContent(curArticle.id, null);
-      void fetch('/offline-data/articles-en.json', { signal: controller.signal })
-        .then((r) => r.ok && !isHtmlResponse(r) ? r.json() : null)
-        .then((map) => {
-          if (!active || !map) return;
-          const item = map[curArticle.id] || map[curArticle.id.replace(/^book_/u, '')] || map[`book_${curArticle.id}`];
-          if (typeof item?.noi_dung === 'string' && item.noi_dung.trim()) {
-            singleArticleEnContent = item.noi_dung;
-            notifyEnglishContent(curArticle.id, item.noi_dung);
-          }
+      void loadEnglishSingleArticleContent(curArticle.id, controller.signal)
+        .then((content) => {
+          if (!active || !content) return;
+          singleArticleEnContent = content;
+          notifyEnglishContent(curArticle.id, content);
         })
         .catch(() => {});
     }
@@ -134,9 +139,9 @@
       ? singleArticleEnContent
       : article.content
   );
-  const fullContentHtml = $derived(fullContent.trim() ? renderReaderContent(prepareLocalizedReadingContent(fullContent, localeStore.current)) : '');
+  const fullContentHtml = $derived(fullContent.trim() ? formatPracticeRitualHtml(renderReaderContent(prepareLocalizedReadingContent(fullContent, localeStore.current))) : '');
   const activeContentHtml = $derived(chapterContent?.content.trim()
-    ? renderReaderContent(prepareLocalizedReadingContent(chapterContent.content, localeStore.current))
+    ? formatPracticeRitualHtml(renderReaderContent(prepareLocalizedReadingContent(chapterContent.content, localeStore.current)))
     : chapters.length === 0 ? fullContentHtml : '');
 
   const activeFontCss = $derived(
@@ -147,6 +152,10 @@
   );
 
   const isReadingChapter = $derived(currentChapterIndex !== null && chapters.length > 0);
+  const orderedChapters = $derived(orderPracticeChapters(chapters, article.category));
+  const chapterPosition = $derived(orderedChapters.findIndex((chapter) => chapter.index === currentChapterIndex));
+  const previousChapter = $derived(chapterPosition > 0 ? orderedChapters[chapterPosition - 1] : null);
+  const nextChapter = $derived(chapterPosition >= 0 && chapterPosition < orderedChapters.length - 1 ? orderedChapters[chapterPosition + 1] : null);
   const isSingleTextScripture = $derived(chapters.length === 0 && !article.hasTableOfContents);
   const rawChapterTitle = $derived(
     chapterContent?.title || (currentChapterIndex !== null ? chapters[currentChapterIndex]?.title : '') || article.title
@@ -166,20 +175,13 @@
   }
 
   function getResolvedBackground(isDark: boolean, configuredBackground: string): string {
-    if (typeof localStorage === 'undefined') return isDark ? 'dark' : (configuredBackground || 'cream');
-    if (isDark) {
-      const savedDarkBg = localStorage.getItem('tutam_read_bg_dark');
-      if (savedDarkBg === 'dark' || savedDarkBg === 'cream') return savedDarkBg;
-      return 'dark';
+    if (themeStore) return themeStore.paper;
+    if (['white', 'cream', 'gray', 'dark', 'purple'].includes(configuredBackground)) return configuredBackground;
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem(isDark ? 'tutam_read_bg_dark' : 'tutam_read_bg');
+      if (saved && ['white', 'cream', 'gray', 'dark', 'purple'].includes(saved)) return saved;
     }
-    const savedLightBg = localStorage.getItem('tutam_read_bg') || configuredBackground;
-    if (savedLightBg === 'cream' || savedLightBg === 'gray' || savedLightBg === 'white') return savedLightBg;
-    return 'cream';
-  }
-
-  function normalizeBackground(value: string, isDark: boolean): string {
-    if (isDark) return value === 'cream' ? 'cream' : 'dark';
-    return value === 'cream' || value === 'gray' || value === 'white' || value === 'dark' ? value : 'cream';
+    return isDark ? 'dark' : 'cream';
   }
 
   function activePrincipal(): string {
@@ -190,15 +192,16 @@
     return createReaderBookmarkAdapter(typeof localStorage !== 'undefined' ? localStorage : ({} as Storage), activePrincipal());
   }
 
-  function persistSettings(): void {
+  function persistSettings(syncPaper = false): void {
     if (typeof localStorage === 'undefined') return;
     localStorage.setItem('tutam_read_fontsize', String(fontSize));
     localStorage.setItem('tutam_read_bold', bold ? '1' : '0');
-    const isDark = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark';
-    if (isDark) {
-      localStorage.setItem('tutam_read_bg_dark', background);
-    } else {
-      localStorage.setItem('tutam_read_bg', background);
+    // Chỉ lựa chọn giấy tường minh mới đồng bộ cả hai khóa cũ.
+    if (!themeStore) {
+      const isDark = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark';
+      const paperKey = isDark ? 'tutam_read_bg_dark' : 'tutam_read_bg';
+      localStorage.setItem(paperKey, background);
+      if (syncPaper) localStorage.setItem(paperKey === 'tutam_read_bg' ? 'tutam_read_bg_dark' : 'tutam_read_bg', background);
     }
     localStorage.setItem('tutam_read_font', fontFamily);
     localStorage.setItem('tutam_read_line_height', String(lineHeight));
@@ -246,8 +249,11 @@
   }
 
   function changeBackground(value: string): void {
+    if (value === 'auto') { if (themeStore) { themeStore.apply('auto'); onBackgroundChange(themeStore.paper); } return; }
     background = value;
-    persistSettings();
+    if (value === 'dark') themeStore?.apply('dark');
+    else if (value === 'white' || value === 'cream' || value === 'gray' || value === 'purple') themeStore?.apply('light', value);
+    persistSettings(true);
     onBackgroundChange(value);
   }
 
@@ -318,14 +324,16 @@
       if (target && bookmark.scrollTop > 0) {
         restoreReaderScroll(target, bookmark.scrollTop, requestAnimationFrame, () => true);
       }
-      notify(`📖 Tiếp tục đọc: ${bookmark.chapTitle || `Phẩm ${bookmark.chapIdx + 1}`}`);
+      notify(isEn
+        ? `📖 Continue reading: ${getLocalizedChapterTitle(bookmark.chapTitle) || `Chapter ${bookmark.chapIdx + 1}`}`
+        : `📖 Tiếp tục đọc: ${bookmark.chapTitle || `Phẩm ${bookmark.chapIdx + 1}`}`);
       return;
     }
     const target = scrollArea;
     if (target && bookmark.scrollTop > 0) {
       restoreReaderScroll(target, bookmark.scrollTop, requestAnimationFrame, () => true);
     }
-    notify('📖 Đang ở vị trí đánh dấu');
+    notify(isEn ? '📖 At saved bookmark' : '📖 Đang ở vị trí đánh dấu');
   }
 
   function stopTts(): void {
@@ -343,20 +351,24 @@
     autoScrollActive = false;
   }
 
+  function handleReaderVisibilityChange(): void {
+    if (document.visibilityState === 'hidden') stopAutoScroll();
+  }
+
   function autoScrollFrame(time: number): void {
     if (!autoScrollActive) return stopAutoScroll();
     if (isSingleTextScripture) {
       if (typeof window === 'undefined') return stopAutoScroll();
       const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
       if (window.scrollY >= maxScroll - 1) return stopAutoScroll();
-      if (autoFrameTime) window.scrollBy(0, autoScrollSpeed * ((time - autoFrameTime) / 16.667));
+      if (autoFrameTime) window.scrollBy(0, autoScrollSpeed * (Math.min(100, Math.max(0, time - autoFrameTime)) / 16.667));
       autoFrameTime = time;
       autoFrame = requestAnimationFrame(autoScrollFrame);
       return;
     }
     if (!scrollArea) return stopAutoScroll();
     if (scrollArea.scrollTop + scrollArea.clientHeight >= scrollArea.scrollHeight - 1) return stopAutoScroll();
-    if (autoFrameTime) scrollArea.scrollTop += autoScrollSpeed * ((time - autoFrameTime) / 16.667);
+    if (autoFrameTime) scrollArea.scrollTop += autoScrollSpeed * (Math.min(100, Math.max(0, time - autoFrameTime)) / 16.667);
     autoFrameTime = time;
     autoFrame = requestAnimationFrame(autoScrollFrame);
   }
@@ -394,7 +406,7 @@
 
   async function share(): Promise<void> {
     if (typeof location === 'undefined') return;
-    const shareUrl = location.href;
+    const shareUrl = resolvePublicUrl(location.pathname + location.search);
     const title = currentChapterTitle ? `${currentChapterTitle} - ${article.title}` : article.title;
     const data = { title, text: title, url: shareUrl };
     if (navigator.share) {
@@ -460,8 +472,8 @@
   function updateRouteHeader(active: boolean): void {
     document.dispatchEvent(new CustomEvent('qts:practice-header', {
       detail: active
-        ? { active: true, backLabel: isEn ? 'Back' : 'Quay lại', onBack: handlePreviewBack, title: article.title }
-        : { active: false }
+        ? { active: true, owner: 'practice-preview', backLabel: isEn ? 'Back' : 'Quay lại', onBack: handlePreviewBack, title: article.title }
+        : { active: false, owner: 'practice-preview' }
     }));
   }
 
@@ -492,7 +504,9 @@
       autoScrollSpeed = Number(localStorage.getItem('tutam_auto_scroll_speed') || 0.5) || 0.5;
     }
     updateRouteHeader(true);
+    document.addEventListener('visibilitychange', handleReaderVisibilityChange);
     return () => {
+      document.removeEventListener('visibilitychange', handleReaderVisibilityChange);
       stopTts();
       stopAutoScroll();
       ttsController.destroy();
@@ -563,10 +577,11 @@
 <svelte:window onkeydown={keydown} />
 
 <section
+  use:nativeSystemBarsSurface
   class="tt-preview practice-theme"
   data-practice={article.category}
   class:tt-preview--reading={isReadingChapter}
-  data-read-bg={isReadingChapter ? background : readBackground}
+  data-read-bg={isReadingChapter ? background : (themeStore?.paper ?? readBackground)}
   aria-label={isEn ? 'Practice Scripture Preview' : 'Xem trước bài tu tập'}
 >
   {#if !isReadingChapter}
@@ -606,13 +621,13 @@
             <small>{chapters.length} {t.chaptersUnit}</small>
           </div>
           <div class="tt-preview__toc-list">
-            {#each chapters as chapter}
+            {#each orderPracticeChapters(chapters, article.category) as chapter, position (chapter.index)}
               <button
                 class:active={chapter.index === currentChapterIndex}
                 type="button"
                 onclick={() => onChapterOpen(chapter.index)}
               >
-                <span class="tt-preview__chapter-number">{chapter.index + 1}</span>
+                <span class="tt-preview__chapter-number">{position + 1}</span>
                 <span class="tt-preview__chapter-copy">
                   <span class="tt-preview__chapter-title-row">
                     <strong>{getLocalizedChapterTitle(chapter.title)}</strong>
@@ -649,7 +664,7 @@
           <ReaderToolbar
             {fontSize}
             {bold}
-            {background}
+            background={themeStore?.mode === 'auto' ? 'auto' : background}
             {fontFamily}
             {lineHeight}
             {textAlign}
@@ -713,7 +728,7 @@
       <ReaderToolbar
         {fontSize}
         {bold}
-        {background}
+        background={themeStore?.mode === 'auto' ? 'auto' : background}
         {fontFamily}
         {lineHeight}
         {textAlign}
@@ -745,25 +760,29 @@
       {#if chapters.length > 1}
         <nav class="chapter-nav" aria-label={localeStore.current === 'en' ? 'Chapter navigation' : 'Điều hướng phẩm'}>
           <button
-            class:hidden={currentChapterIndex === null || currentChapterIndex <= 0}
+            class="chapter-nav-arrow"
+            class:hidden={!previousChapter}
             type="button"
             aria-label={localeStore.current === 'en' ? 'Previous chapter' : 'Bài trước'}
-            disabled={currentChapterIndex === null || currentChapterIndex <= 0}
-            onclick={() => currentChapterIndex !== null && onChapterOpen(currentChapterIndex - 1)}
+            title={localeStore.current === 'en' ? 'Previous chapter' : 'Bài trước'}
+            disabled={!previousChapter}
+            onclick={() => previousChapter && onChapterOpen(previousChapter.index)}
           >
-            ← {localeStore.current === 'en' ? 'Previous' : 'Bài trước'}
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
           </button>
           <span class="chapter-nav-title">
-            {currentChapterIndex !== null ? `${currentChapterIndex + 1}. ` : ''}{currentChapterTitle}
+            {chapterPosition >= 0 ? `${chapterPosition + 1}. ` : ''}{currentChapterTitle}
           </span>
           <button
-            class:hidden={currentChapterIndex === null || currentChapterIndex >= chapters.length - 1}
+            class="chapter-nav-arrow"
+            class:hidden={!nextChapter}
             type="button"
             aria-label={localeStore.current === 'en' ? 'Next chapter' : 'Bài tiếp'}
-            disabled={currentChapterIndex === null || currentChapterIndex >= chapters.length - 1}
-            onclick={() => currentChapterIndex !== null && onChapterOpen(currentChapterIndex + 1)}
+            title={localeStore.current === 'en' ? 'Next chapter' : 'Bài tiếp'}
+            disabled={!nextChapter}
+            onclick={() => nextChapter && onChapterOpen(nextChapter.index)}
           >
-            {localeStore.current === 'en' ? 'Next' : 'Bài tiếp'} →
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
           </button>
         </nav>
       {/if}
@@ -825,17 +844,17 @@
 </section>
 
 <style>
-  .tt-preview{min-height:100vh;padding-top:58px;background:var(--bg);color:var(--text);font-family:var(--font-app)}
+  .tt-preview{min-height:100vh;min-height:100dvh;padding-top:58px;background:var(--bg);color:var(--text);font-family:var(--font-app)}
   .tt-preview--reading{padding-top:58px}
   .tt-preview__wrap{max-width:720px;margin:0 auto;padding:28px 20px 120px}
-  .tt-preview__header{display:grid;justify-items:start;gap:12px;margin:0 0 16px;padding:0;background:transparent}
+  .tt-preview__header{display:grid;justify-items:center;gap:12px;margin:0 0 16px;padding:0;background:transparent;text-align:center}
   .tt-preview__category{display:inline-block;padding:3px 10px;border-radius:12px;background:var(--gold-light);color:var(--gold);font-size:11px;font-weight:700;letter-spacing:.5px;line-height:1.6}
-  .tt-preview__header h1{width:100%;margin:0;color:var(--text);font:700 clamp(20px,4vw,26px)/1.4 Lora,Georgia,serif;text-align:center}
-  .tt-preview__meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0;padding:0;color:var(--muted);font-size:12px}
+  .tt-preview__header h1{width:100%;margin:0;color:var(--text);font:700 clamp(20px,4vw,26px)/1.4 var(--font-app);text-align:center;text-transform:uppercase;text-wrap:balance;overflow-wrap:anywhere}
+  .tt-preview__meta{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 12px;margin:0;padding:0;color:var(--muted);font-size:12px}
   .tt-preview__start-card{margin:0 0 10px;padding:20px;border:1.5px solid var(--gold-muted);border-radius:18px;background:var(--gold-light);text-align:center}
-  .tt-preview__start{display:inline-flex;align-items:center;gap:10px;padding:14px 28px;border:0;border-radius:36px;background:linear-gradient(135deg,var(--gold) 0%,#b8843a 100%);box-shadow:0 4px 20px rgba(200,150,62,.4);color:#fff;cursor:pointer;font:700 16px/1.6 var(--font-app);letter-spacing:.3px;transition:transform .18s,box-shadow .18s}
+  .tt-preview__start{display:inline-flex;align-items:center;gap:10px;padding:14px 28px;border:0;border-radius:36px;background:linear-gradient(135deg,var(--gold) 0%,var(--practice-start-end,#b8843a) 100%);box-shadow:0 4px 20px color-mix(in srgb,var(--gold) 40%,transparent);color:#fff;cursor:pointer;font:700 16px/1.6 var(--font-app);letter-spacing:.3px;transition:transform .18s,box-shadow .18s}
   .tt-preview__start span{font-size:22px}
-  .tt-preview__start:hover{box-shadow:0 6px 26px rgba(200,150,62,.55);transform:translateY(-2px)}
+  .tt-preview__start:hover{box-shadow:0 6px 26px color-mix(in srgb,var(--gold) 55%,transparent);transform:translateY(-2px)}
   .tt-preview__start:focus-visible,.tt-preview__toc-list button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
   .tt-preview__start-card p{margin:12px 0 0;color:var(--muted);font-size:13px;line-height:1.6}
   .tt-preview__toc{overflow:hidden;margin-bottom:24px;border:1.5px solid var(--border2);border-radius:14px;background:var(--white)}
@@ -877,17 +896,17 @@
     to{opacity:1;transform:translateY(0) scale(1)}
   }
   .tt-reader-top-bar{display:flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-bottom:1px solid var(--border2);background:var(--bg2)}
-  .tt-reader-back-btn{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:8px 18px;border:1.5px solid var(--border);border-radius:22px;background:var(--card);color:var(--text2);cursor:pointer;font:inherit;font-size:14.5px;font-weight:700;white-space:nowrap;transition:border-color .15s,background-color .15s,color .15s,transform .12s}
+  .tt-reader-back-btn{display:inline-flex;align-items:center;gap:8px;min-height:var(--touch-target-size);padding:8px 18px;border:1.5px solid var(--border);border-radius:22px;background:var(--card);color:var(--text2);cursor:pointer;font:inherit;font-size:14.5px;font-weight:700;white-space:nowrap;transition:border-color .15s,background-color .15s,color .15s,transform .12s}
   .tt-reader-back-btn:hover{border-color:var(--gold);background:var(--gold-light);color:var(--brown);transform:translateY(-1px)}
   .tt-reader-back-btn:active{transform:scale(.97)}
   .tt-reader-back-btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
   .tt-reader-top-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:14px;font-weight:700;text-align:center}
-  .tt-reader-practice-btn{display:inline-flex;align-items:center;gap:6px;padding:8px 18px;min-height:42px;border:0;border-radius:22px;background:linear-gradient(135deg,var(--gold) 0%,#b8843a 100%);box-shadow:0 2px 8px rgba(200,150,62,.3);color:#fff;cursor:pointer;font:inherit;font-size:13.5px;font-weight:700;white-space:nowrap;transition:transform .15s,box-shadow .15s}
-  .tt-reader-practice-btn:hover{box-shadow:0 4px 14px rgba(200,150,62,.45);transform:translateY(-1px)}
+  .tt-reader-practice-btn{display:inline-flex;align-items:center;gap:6px;padding:8px 18px;min-height:var(--touch-target-size);border:0;border-radius:22px;background:linear-gradient(135deg,var(--gold) 0%,var(--practice-start-end,#b8843a) 100%);box-shadow:0 2px 8px color-mix(in srgb,var(--gold) 30%,transparent);color:#fff;cursor:pointer;font:inherit;font-size:13.5px;font-weight:700;white-space:nowrap;transition:transform .15s,box-shadow .15s}
+  .tt-reader-practice-btn:hover{box-shadow:0 4px 14px color-mix(in srgb,var(--gold) 45%,transparent);transform:translateY(-1px)}
   .tt-reader-practice-btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 
   .chapter-nav{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);flex:0 0 auto;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--border2);background:var(--bg2)}
-  .chapter-nav button{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 16px;border:2px solid var(--gold);border-radius:22px;background:transparent;color:var(--gold);cursor:pointer;font:inherit;font-size:14px;font-weight:700;white-space:nowrap;transition:background .15s,color .15s,transform .12s}
+  .chapter-nav button{display:inline-flex;align-items:center;gap:6px;min-height:var(--touch-target-size);padding:8px 16px;border:2px solid var(--gold);border-radius:22px;background:transparent;color:var(--gold);cursor:pointer;font:inherit;font-size:14px;font-weight:700;white-space:nowrap;transition:background .15s,color .15s,transform .12s}
   .chapter-nav button:hover:not(:disabled){background:var(--gold);color:#fff;transform:translateY(-1px)}
   .chapter-nav button:active:not(:disabled){transform:scale(.97)}
   .chapter-nav button:focus-visible{outline:3px solid color-mix(in srgb,var(--gold) 40%,transparent);outline-offset:2px}
@@ -913,9 +932,10 @@
   .reader-content.bold,.reader-content.bold :global(*){font-weight:700!important}
   .reader-content :global(p){margin:0 0 .38em!important;white-space:normal}
   .reader-content :global(p:empty){display:none!important}
-  .reader-content :global(h1),.reader-content :global(h2),.reader-content :global(h3){margin:1.1em 0 .4em!important}
+  .reader-content :global(h1),.reader-content :global(h2),.reader-content :global(h3){margin:1.1em 0 .4em!important;font-weight:700;text-align:center}
   .reader-content :global(strong){color:var(--brown);font-weight:700}
   .reader-content :global(em){color:var(--gold)}
+  .reader-content :global(.tt-content__paren){font-style:italic;opacity:.82}
   .reader-content :global(img){display:block;max-width:100%;height:auto;margin:12px 0;border-radius:8px;cursor:zoom-in;transition:transform .2s}
   .reader-content :global(img:hover){transform:scale(1.01)}
   .reader-content :global(img:focus-visible){outline:3px solid var(--gold);outline-offset:3px}
@@ -930,45 +950,31 @@
   .reader-content :global(.tt-content__gap){height:.38em!important}
   .reader-content :global(.tts-word.active){border-radius:2px;background:var(--gold);color:var(--bg)}
 
-  .bookmark-ribbon{position:absolute;top:0;right:40px;z-index:30;width:30px;height:58px;padding:0;border:0;background:transparent;filter:drop-shadow(0 5px 7px rgba(115,70,18,.28));cursor:pointer;animation:bookmarkRibbonDrop .4s cubic-bezier(.34,1.4,.64,1)}
+  .bookmark-ribbon{position:absolute;top:0;right:33px;z-index:30;display:inline-flex;justify-content:center;min-width:var(--touch-target-size);min-height:58px;padding:0;border:0;background:transparent;filter:drop-shadow(0 5px 7px rgba(115,70,18,.28));cursor:pointer;animation:bookmarkRibbonDrop .4s cubic-bezier(.34,1.4,.64,1)}
   .bookmark-ribbon svg{display:block}
   .bookmark-ribbon:focus-visible{outline:3px solid color-mix(in srgb,var(--gold) 48%,transparent);outline-offset:3px}
   @keyframes bookmarkRibbonDrop{from{opacity:0;transform:translateY(-32px)}to{opacity:1;transform:translateY(0)}}
 
   /* Theme variables applied to reader and preview */
-  .bg-white{--bg:#fff;--bg2:#f7f7f7;--bg3:#eee;--card:#fff;--text:#1c1a15;--text2:#333;--muted:#666;--border:#ccc;--border2:#e2e2e2;--gold:#b37d22;--gold-light:#fdfaf3;--gold-muted:#e6dac3;--brown:#2e241c;background:#fff;color:#1c1a15}
-  .bg-cream{--bg:#f4ecd8;--bg2:#eee2ca;--bg3:#e4d6bc;--card:#f7efde;--text:#33271f;--text2:#403126;--muted:#675548;--border:#9b8069;--border2:#c7b39a;--gold:#b37d22;--gold-light:#fbf3e4;--gold-muted:#e1cfad;--brown:#4a3525;background:#f4ecd8;color:#33271f}
-  .bg-gray{--bg:#e8e8e8;--bg2:#dedede;--bg3:#d2d2d2;--card:#e8e8e8;--text:#222;--text2:#333;--muted:#666;--border:#bbb;--border2:#ccc;--gold:#b37d22;--gold-light:#f0ece3;--gold-muted:#d9cfbc;--brown:#333;background:#e8e8e8;color:#222}
-  .bg-dark{--bg:#15120d;--bg2:#1c1813;--bg3:#241e17;--card:#15120d;--text:#ede8df;--text2:#cfc8be;--muted:#8e8477;--border:#3a3227;--border2:#28221a;--gold:#d4a84b;--gold-light:#221c13;--gold-muted:#3a2e1d;--brown:#f5eedf;background:#15120d;color:#ede8df}
+  .bg-white{--bg:#fff;--bg2:#f7f7f7;--bg3:#eee;--card:#fff;--text:#1c1a15;--text2:#333;--muted:#666;--border:#ccc;--border2:#e2e2e2;--gold:#b37d22;--gold-light:#fdfaf3;--gold-muted:#e6dac3;--brown:#2e241c;background:var(--reading-paper-white);color:#1c1a15}
+  .bg-cream{--bg:#f4ecd8;--bg2:#eee2ca;--bg3:#e4d6bc;--card:#f7efde;--text:#33271f;--text2:#403126;--muted:#675548;--border:#9b8069;--border2:#c7b39a;--gold:#b37d22;--gold-light:#fbf3e4;--gold-muted:#e1cfad;--brown:#4a3525;background:var(--reading-paper-reader-cream);color:#33271f}
+  .bg-gray{--bg:#e8e8e8;--bg2:#dedede;--bg3:#d2d2d2;--card:#e8e8e8;--text:#222;--text2:#333;--muted:#666;--border:#bbb;--border2:#ccc;--gold:#b37d22;--gold-light:#f0ece3;--gold-muted:#d9cfbc;--brown:#333;background:var(--reading-paper-gray);color:#222}
+  .bg-dark{--bg:#15120d;--bg2:#1c1813;--bg3:#241e17;--card:#15120d;--text:#ede8df;--text2:#cfc8be;--muted:#8e8477;--border:#3a3227;--border2:#28221a;--gold:#d4a84b;--gold-light:#221c13;--gold-muted:#3a2e1d;--brown:#f5eedf;background:var(--reading-paper-dark);color:#ede8df}
 
 
   .tt-single-bottom-practice{margin:40px 0 20px;padding:32px 20px;border:1.5px solid var(--gold-muted);border-radius:18px;background:var(--gold-light);text-align:center}
   .tt-single-bottom-practice p{margin:12px 0 0;color:var(--muted);font-size:13px;line-height:1.6}
   .tt-reader-empty{display:flex;align-items:center;justify-content:center;padding:60px 20px;color:var(--muted);font-size:15px;text-align:center}
 
-  .tt-preview[data-read-bg='white'],.tt-preview[data-read-bg='white'] .tt-preview__wrap{background:#fff}
-  .tt-preview[data-read-bg='white'] .tt-preview__header h1{color:#1c1a15}
-  .tt-preview[data-read-bg='white'] .tt-preview__meta{border-color:#ddd8cc;color:#6b5d4f}
-  .tt-preview[data-read-bg='cream'],.tt-preview[data-read-bg='cream'] .tt-preview__wrap{background:#faf6ee}
-  .tt-preview[data-read-bg='cream'] .tt-preview__header h1{color:#3a2e1a}
-  .tt-preview[data-read-bg='cream'] .tt-preview__meta{border-color:#e5dec9;color:#7a6a54}
-  .tt-preview[data-read-bg='gray'],.tt-preview[data-read-bg='gray'] .tt-preview__wrap{background:#e8e8e8}
-  .tt-preview[data-read-bg='gray'] .tt-preview__header h1{color:#1c1c1c}
-  .tt-preview[data-read-bg='gray'] .tt-preview__meta{border-color:#ccc;color:#666}
-  .tt-preview[data-read-bg='dark'],.tt-preview[data-read-bg='dark'] .tt-preview__wrap,
-  :global([data-theme='dark']) .tt-preview,:global([data-theme='dark']) .tt-preview .tt-preview__wrap{background:#15120d}
-  .tt-preview[data-read-bg='dark'],:global([data-theme='dark']) .tt-preview{color:#ede8df}
-  .tt-preview[data-read-bg='dark'] .tt-preview__header h1,:global([data-theme='dark']) .tt-preview .tt-preview__header h1{color:#ede8df}
-  .tt-preview[data-read-bg='dark'] .tt-preview__meta,:global([data-theme='dark']) .tt-preview .tt-preview__meta{border-color:#2e2820;color:#8a7b68}
-  .tt-preview[data-read-bg='dark'] .tt-preview__category,:global([data-theme='dark']) .tt-preview .tt-preview__category{background:#2a2318;color:#d4a84b}
-  .tt-preview[data-read-bg='dark'] .tt-preview__start-card,:global([data-theme='dark']) .tt-preview .tt-preview__start-card{border-color:#2e2820;background:#1c1812}
-  .tt-preview[data-read-bg='dark'] .tt-preview__start-card p,:global([data-theme='dark']) .tt-preview .tt-preview__start-card p{color:#958570}
-  .tt-preview[data-read-bg='dark'] .tt-preview__toc,:global([data-theme='dark']) .tt-preview .tt-preview__toc{border-color:#2e2820;background:#1c1812}
-  .tt-preview[data-read-bg='dark'] .tt-preview__toc-header,:global([data-theme='dark']) .tt-preview .tt-preview__toc-header{border-color:#2e2820;background:#231e16;color:#c8a87a}
-  .tt-preview[data-read-bg='dark'] .tt-preview__toc-list button,:global([data-theme='dark']) .tt-preview .tt-preview__toc-list button{border-color:#2e2820}
-  .tt-preview[data-read-bg='dark'] .tt-preview__toc-list button:hover,:global([data-theme='dark']) .tt-preview .tt-preview__toc-list button:hover{background:#231e16}
-  .tt-preview[data-read-bg='dark'] .tt-preview__chapter-copy strong,:global([data-theme='dark']) .tt-preview .tt-preview__chapter-copy strong{color:#ede8df}
-  .tt-preview[data-read-bg='dark'] .tt-preview__chapter-copy small,:global([data-theme='dark']) .tt-preview .tt-preview__chapter-copy small{color:#958570}
+  .tt-preview[data-read-bg='dark'] .tt-preview__category{background:var(--gold-light);color:var(--gold)}
+  .tt-preview[data-read-bg='dark'] .tt-preview__start-card{border-color:var(--preview-border);background:color-mix(in srgb,var(--gold) 8%,var(--preview-paper))}
+  .tt-preview[data-read-bg='dark'] .tt-preview__start-card p{color:color-mix(in srgb,var(--preview-ink) 74%,transparent)}
+  .tt-preview[data-read-bg='dark'] .tt-preview__toc{border-color:var(--preview-border);background:color-mix(in srgb,var(--preview-ink) 4%,var(--preview-paper))}
+  .tt-preview[data-read-bg='dark'] .tt-preview__toc-header{border-color:var(--preview-border);background:var(--gold-light);color:var(--gold)}
+  .tt-preview[data-read-bg='dark'] .tt-preview__toc-list button{border-color:var(--preview-border)}
+  .tt-preview[data-read-bg='dark'] .tt-preview__toc-list button:hover{background:var(--gold-light)}
+  .tt-preview[data-read-bg='dark'] .tt-preview__chapter-copy strong{color:var(--preview-ink)}
+  .tt-preview[data-read-bg='dark'] .tt-preview__chapter-copy small{color:color-mix(in srgb,var(--preview-ink) 72%,transparent)}
 
   .tt-single-reader{position:relative;margin-top:20px}
   .tt-single-reader .bookmark-ribbon{right:20px}
@@ -979,12 +985,12 @@
   @media(prefers-reduced-motion:reduce){.tt-preview__start,.bookmark-ribbon{transition:none;animation:none}}
   @media(max-width:768px){
     .tt-reader-top-bar{padding:8px 12px;gap:8px}
-    .tt-reader-back-btn{min-height:36px;padding:6px 12px;font-size:13px}
+    .tt-reader-back-btn{min-height:var(--touch-target-size);padding:6px 12px;font-size:13px}
     .tt-reader-top-title{font-size:13px}
-    .tt-reader-practice-btn{min-height:36px;padding:6px 12px;font-size:12.5px}
+    .tt-reader-practice-btn{min-height:var(--touch-target-size);padding:6px 12px;font-size:12.5px}
     .reader-body{padding:20px 16px 80px}
     .chapter-nav{padding:8px 12px;gap:8px}
-    .chapter-nav button{min-height:36px;padding:6px 12px;font-size:13px}
+    .chapter-nav button{min-height:var(--touch-target-size);padding:6px 12px;font-size:13px}
     .chapter-nav-title{font-size:12.5px}
   }
   @media(max-width:480px){
@@ -996,26 +1002,139 @@
     .chapter-nav button{padding:5px 10px;font-size:12px}
   }
 
-  .tt-preview{padding-top:var(--practice-topbar-height,calc(64px + var(--app-safe-top,env(safe-area-inset-top,0px))))}
+  .tt-preview{padding-top:var(--practice-topbar-height,12px)}
   .tt-preview__header h1.tt-ritual-heading{font-size:clamp(16px,4.6vw,24px);line-height:1.5;text-align:center}
   .tt-ritual-heading span{display:block;white-space:nowrap}
   .tt-reader-top-bar{
-    padding:calc(10px + var(--app-safe-top, max(env(safe-area-inset-top, 0px), 32px))) 16px 10px;
-    min-height:calc(56px + var(--app-safe-top, max(env(safe-area-inset-top, 0px), 32px)));
+    padding:calc(8px + var(--app-safe-top, max(env(safe-area-inset-top, 0px), 32px))) 12px 8px;
+    min-height:calc(54px + var(--app-safe-top, max(env(safe-area-inset-top, 0px), 32px)));
   }
-    .tt-reader-top-bar{
-      padding:calc(8px + var(--app-safe-top, max(env(safe-area-inset-top, 0px), 32px))) 12px 8px;
-      min-height:calc(54px + var(--app-safe-top, max(env(safe-area-inset-top, 0px), 32px)));
-    }
   .reader-content :global(.tt-content__line--fill-in){text-align:left;text-align-last:left;white-space:normal}
   .reader-content :global(.tt-content__blank){display:inline-block;max-width:min(6em,calc(100% - .4em));overflow:hidden;white-space:nowrap;vertical-align:bottom;margin-inline:.2em}
   button{min-height:44px}
 
   /* Giữ tiêu đề ở cột co giãn, hai nút chuyển phẩm ở cùng một hàng. */
+  .chapter-nav button.chapter-nav-arrow{width:44px;height:44px;min-width:44px;min-height:44px;padding:0;justify-content:center;border-radius:50%;border:1px solid var(--border);background:linear-gradient(155deg,var(--card),var(--bg2));color:var(--text2);box-shadow:inset 0 1.5px 0 color-mix(in srgb,var(--card) 88%,transparent),inset 0 -2px 0 rgba(60,40,10,.1),var(--shadow-sm)}
+  .chapter-nav button.chapter-nav-arrow:hover:not(:disabled){border-color:var(--gold);background:var(--gold-light);color:var(--brown)}
   .chapter-nav{grid-template-columns:auto minmax(0,1fr) auto}
   .chapter-nav button:first-child{grid-column:1;grid-row:1;justify-self:start}
   .chapter-nav-title{grid-column:2;grid-row:1;min-width:0;max-width:100%}
   .chapter-nav button:last-child{grid-column:3;grid-row:1;justify-self:end}
   .tt-reader-back-btn,.tt-reader-practice-btn,.chapter-nav button,.reader-tools-toggle{min-height:44px;min-width:44px}
   .tt-preview :global(.reader-tools-toggle){min-height:44px;min-width:44px}
+
+  /* The selected reading paper owns preview chrome independently of app theme. */
+  .tt-preview[data-read-bg='white']{--preview-paper:var(--reading-paper-white);--preview-ink:var(--reading-paper-white-ink);--preview-border:var(--reading-paper-white-border);--gold-muted:#e6dac3;--brown:#2e241c}
+  .tt-preview[data-read-bg='cream']{--preview-paper:var(--reading-paper-reader-cream);--preview-ink:var(--reading-paper-reader-cream-ink);--preview-border:var(--reading-paper-cream-border)}
+  .tt-preview[data-read-bg='gray']{--preview-paper:var(--reading-paper-gray);--preview-ink:var(--reading-paper-reader-gray-ink);--preview-border:var(--reading-paper-gray-border)}
+  .tt-preview[data-read-bg='dark']{--preview-paper:var(--reading-paper-dark);--preview-ink:var(--reading-paper-dark-ink);--preview-border:var(--reading-paper-dark-border);--gold:var(--reading-paper-dark-accent);--gold-light:var(--reading-paper-dark-accent-bg)}
+  .tt-preview[data-read-bg]{--bg:var(--preview-paper);--bg2:var(--preview-paper);--card:var(--preview-paper);--text:var(--preview-ink);--text2:var(--preview-ink);--muted:var(--preview-ink);--border:var(--preview-border);--border2:var(--preview-border);background:var(--preview-paper);color:var(--preview-ink)}
+  .tt-preview:not([data-read-bg='dark']){--gold:var(--reading-paper-light-accent);--gold-light:var(--reading-paper-light-accent-bg)}
+  .tt-preview[data-read-bg] .tt-preview__wrap{background:var(--preview-paper)}
+  .tt-preview[data-read-bg] .tt-preview__header h1{color:var(--preview-ink)}
+  .tt-chapter-reader[class*='bg-']{--bg2:var(--bg);--card:var(--bg);--text2:var(--text);--muted:var(--text)}
+  .tt-reader-top-bar,.chapter-nav{background:var(--bg)}
+
+  .tt-preview[data-read-bg='purple']{--preview-paper:var(--reading-paper-purple);--preview-ink:var(--reading-paper-purple-ink);--preview-border:var(--reading-paper-purple-border)}
+  .bg-purple{--bg:var(--reading-paper-purple);--bg2:var(--reading-paper-purple);--bg3:var(--reading-paper-purple);--card:var(--reading-paper-purple);--text:var(--reading-paper-purple-ink);--text2:var(--reading-paper-purple-ink);--muted:var(--reading-paper-purple-ink);--border:var(--reading-paper-purple-border);--border2:var(--reading-paper-purple-border);--gold:var(--reading-paper-light-accent);--gold-light:var(--reading-paper-light-accent-bg);--brown:var(--reading-paper-purple-ink);background:var(--bg);color:var(--text)}
+
+  .tt-preview:is([data-read-bg='gray'],[data-read-bg='purple']),
+  .tt-chapter-reader:is(.bg-gray,.bg-purple){
+    --gold:var(--text);
+    --on-gold:var(--reading-paper-white);
+    --gold-light:color-mix(in srgb,var(--text) 5%,var(--bg));
+    --gold-muted:color-mix(in srgb,var(--text) 10%,var(--bg));
+    --practice-start-end:var(--gold);
+  }
+  .tt-preview[data-read-bg] .tt-preview__toc{background:var(--card)}
+
+  /* Phong cách 3D Pha lê đồng bộ cho Tu Tập (giữ nguyên cấu trúc và mặt giấy đọc) */
+  .tt-preview .tt-preview__category{
+    border-radius:999px;
+    border:1px solid rgba(255,255,255,.78);
+    background:linear-gradient(180deg,rgba(255,255,255,.68) 0%,var(--gold-light) 100%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.88),inset 0 -1.5px 0 rgba(60,40,10,.12),0 2px 6px rgba(60,40,10,.08);
+  }
+  .tt-preview[data-read-bg='dark'] .tt-preview__category{
+    border-color:rgba(255,255,255,.16);
+    background:linear-gradient(180deg,rgba(255,255,255,.1) 0%,var(--gold-light) 100%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.16);
+  }
+  .tt-preview__start-card,
+  .tt-single-bottom-practice{
+    border-radius:var(--radius-card);
+    border:1px solid color-mix(in srgb,var(--gold) 32%,rgba(255,255,255,.82));
+    background:
+      linear-gradient(180deg,rgba(255,255,255,.7) 0%,rgba(255,255,255,.04) 48%),
+      linear-gradient(150deg,var(--gold-light) 0%,color-mix(in srgb,var(--gold-muted) 42%,var(--card)) 100%);
+    box-shadow:inset 0 1.5px 0 rgba(255,255,255,.92),inset 0 -3.5px 0 rgba(140,96,24,.15),0 10px 22px -8px rgba(140,96,24,.22);
+  }
+  .tt-preview[data-read-bg='dark'] .tt-preview__start-card,
+  .tt-preview[data-read-bg='dark'] .tt-single-bottom-practice{
+    border-color:color-mix(in srgb,var(--gold) 35%,rgba(255,255,255,.12));
+    background:
+      linear-gradient(180deg,rgba(255,255,255,.08) 0%,transparent 48%),
+      linear-gradient(150deg,color-mix(in srgb,var(--gold) 10%,var(--preview-paper)) 0%,var(--preview-paper) 100%);
+    box-shadow:inset 0 1.5px 0 rgba(255,255,255,.16),inset 0 -3.5px 0 rgba(0,0,0,.5),0 10px 24px -6px rgba(0,0,0,.55);
+  }
+  .tt-preview .tt-preview__start,
+  .tt-preview .tt-reader-practice-btn{
+    border:1px solid rgba(255,255,255,.45);
+    background:linear-gradient(145deg,#e0ad5a 0%,var(--gold) 62%,var(--practice-start-end,#9c6c1b) 100%);
+    color:var(--on-gold,#24180c);
+    box-shadow:inset 0 1.5px 0 rgba(255,255,255,.65),inset 0 -3px 0 rgba(90,56,8,.28),0 6px 16px -3px color-mix(in srgb,var(--gold) 44%,transparent);
+  }
+  .tt-preview .tt-reader-practice-btn{
+    background:linear-gradient(145deg,var(--practice-coin-gold),var(--practice-coin-amber));
+    color:var(--highlight-ink);
+  }
+  .tt-preview__toc{
+    border-radius:var(--radius-card);
+    border:1px solid color-mix(in srgb,var(--gold) 22%,rgba(255,255,255,.8));
+    background:
+      linear-gradient(180deg,rgba(255,255,255,.62) 0%,rgba(255,255,255,.04) 24%),
+      linear-gradient(160deg,var(--gold-light) 0%,color-mix(in srgb,var(--gold-muted) 26%,var(--card)) 100%);
+    box-shadow:inset 0 1.5px 0 rgba(255,255,255,.92),inset 0 -3.5px 0 rgba(120,84,32,.14),0 10px 22px -8px rgba(60,40,10,.16);
+  }
+  .tt-preview[data-read-bg='dark'] .tt-preview__toc{
+    border-color:rgba(255,255,255,.14);
+    background:
+      linear-gradient(180deg,rgba(255,255,255,.07) 0%,transparent 24%),
+      linear-gradient(160deg,color-mix(in srgb,var(--preview-ink) 5%,var(--preview-paper)) 0%,var(--preview-paper) 100%);
+    box-shadow:inset 0 1.5px 0 rgba(255,255,255,.16),inset 0 -3.5px 0 rgba(0,0,0,.52),0 10px 24px -6px rgba(0,0,0,.55);
+  }
+  .tt-preview .tt-preview__toc-header{
+    background:linear-gradient(180deg,rgba(255,255,255,.42) 0%,rgba(255,255,255,.05) 100%),var(--gold-muted);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.75);
+  }
+  .tt-preview[data-read-bg='dark'] .tt-preview__toc-header{
+    background:linear-gradient(180deg,rgba(255,255,255,.08) 0%,transparent 100%),color-mix(in srgb,var(--gold) 12%,var(--preview-paper));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.1);
+  }
+  .tt-preview .tt-preview__toc-header small{
+    border-radius:999px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.45);
+  }
+  .tt-preview .tt-preview__chapter-number{
+    box-shadow:inset 0 1.5px 0 rgba(255,255,255,.52),inset 0 -2px 0 rgba(80,48,8,.24),0 2px 6px rgba(120,80,20,.2);
+  }
+  .tt-preview .tt-reader-top-bar,
+  .tt-preview .chapter-nav{
+    background:linear-gradient(180deg,rgba(255,255,255,.42) 0%,rgba(255,255,255,0) 65%),var(--bg2);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 3px 10px -4px rgba(60,40,10,.14);
+  }
+  .tt-preview[data-read-bg='dark'] .tt-reader-top-bar,
+  .tt-preview[data-read-bg='dark'] .chapter-nav{
+    background:linear-gradient(180deg,rgba(255,255,255,.06) 0%,transparent 65%),var(--bg2);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 4px 12px rgba(0,0,0,.45);
+  }
+  .tt-preview .tt-reader-back-btn{
+    border-radius:999px;
+    border:1px solid rgba(255,255,255,.78);
+    box-shadow:inset 0 1.5px 0 rgba(255,255,255,.88),inset 0 -2px 0 rgba(60,40,10,.12),0 3px 8px -2px rgba(60,40,10,.14);
+  }
+  .tt-preview[data-read-bg='dark'] .tt-reader-back-btn{
+    border-color:rgba(255,255,255,.16);
+    box-shadow:inset 0 1.5px 0 rgba(255,255,255,.18),inset 0 -2px 0 rgba(0,0,0,.46),0 4px 10px rgba(0,0,0,.4);
+  }
 </style>

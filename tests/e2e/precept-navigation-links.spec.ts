@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { settleClient } from './runtime-helpers';
+import { deferStartupNotification, settleClient } from './runtime-helpers';
 import { translations } from '../../src/lib/i18n/translations';
 
 const tools = [
@@ -10,7 +10,7 @@ const tools = [
   { action: 'meditation', card: '.tt-mode-card--thien', surface: '.meditation-chooser' },
   { action: 'rosary', card: '.tt-mode-card--chuoi', surface: '.practice-confirm' },
   { action: 'cong-phu', card: '.tt-mode-card--tracker', surface: '.tt-tracker__card' },
-  { action: 'thoi-khoa', card: '.tt-mode-card--rec', surface: '.practice-recommendations' },
+  { action: 'thoi-khoa', card: '.tt-mode-card--rec', surface: '.routine-page' },
   { action: 'tiep-tuc-cong-phu', card: '.tt-mode-card--continue', surface: '.tt-continue-modal' },
 ] as const;
 const companionKey = 'tutam_precept_companion_v1';
@@ -21,6 +21,7 @@ async function expectAction(page: Page, action: string | null) {
 }
 
 test.beforeEach(async ({ page }) => {
+  await deferStartupNotification(page);
   await page.addInitScript(({ key, value }) => {
     localStorage.setItem('tutam_locale', 'vi');
     if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
@@ -144,7 +145,7 @@ test('category and article links preserve their existing parameters through Back
   await page.goForward();
   await expect.poll(() => new URL(page.url()).searchParams.get('muc')).toBe('kinh');
   await expect(page.locator('.tt-section-view[data-practice-route-back]')).toBeVisible();
-  await expect(page.getByRole('banner').getByRole('button', { name: 'Quay lại', exact: true })).toBeVisible();
+  await expect(page.locator('.qts-nav').getByRole('button', { name: 'Quay lại', exact: true })).toBeVisible();
   await page.locator('.tt-card-title').first().click();
   await expect(page.locator('.tt-preview')).toBeVisible();
   const articleId = new URL(page.url()).searchParams.get('article');
@@ -152,7 +153,7 @@ test('category and article links preserve their existing parameters through Back
   expect(new URL(page.url()).searchParams.get('muc')).toBe('kinh');
   await page.goBack();
   await expect(page.locator('.tt-section-view[data-practice-route-back]')).toBeVisible();
-  await expect(page.getByRole('banner').getByRole('button', { name: 'Quay lại', exact: true })).toBeVisible();
+  await expect(page.locator('.qts-nav').getByRole('button', { name: 'Quay lại', exact: true })).toBeVisible();
   await expect(page.locator('.tt-preview')).toHaveCount(0);
   await page.goForward();
   await expect(page.locator('.tt-preview')).toBeVisible();
@@ -245,7 +246,7 @@ test('reloading a tool above an article keeps its chapter and practice return co
   await expectAction(page, null);
   await expect(page.locator('.tt-practice')).toBeVisible();
   await expect(page.locator('.tt-practice .ttp-header-title')).toHaveText(title.replace(/\s+/g, ' ').toLocaleUpperCase('vi'));
-  await expect(page.locator('.tt-practice')).toContainText('Trước khi bắt đầu');
+  await expect(page.locator('.tt-practice').getByRole('heading', { name: 'Trì chú Bảo Khiếp Ấn • 21 lần', exact: true })).toBeVisible();
   expect(new URL(page.url()).searchParams.get('article')).toBe('tt_nghi_thuc_tri_chu_bao_khiep_an');
   expect(new URL(page.url()).searchParams.get('chap')).toBe('1');
   await expect(page.getByRole('dialog', { name: 'Kết Thúc Công Phu?', exact: true })).toHaveCount(0);

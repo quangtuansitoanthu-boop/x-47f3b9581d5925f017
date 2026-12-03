@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { nativeSystemBarsSurface } from '$lib/browser/native-system-bars';
   import type { Snippet } from 'svelte';
   import { RotateCcw } from '@lucide/svelte';
   import { createInterfaceTranslator } from '$lib/i18n/interface';
   import { catalogOptionsLabel, rosaryValidationCopy, rosaryPickerCopy } from '$lib/i18n/ui-copy';
   import RosarySelect from './RosarySelect.svelte';
   import { rosaryAutoCopy } from '$lib/i18n/rosary-auto-copy';
-  import { ROSARY_TARGET_COUNTS } from '$lib/domain/practice/rosary-rhythm';
+  import { ROSARY_INTERVALS, ROSARY_TARGET_COUNTS } from '$lib/domain/practice/rosary-rhythm';
   const localizeUi = createInterfaceTranslator();
   import { getLocaleContext } from '$lib/stores/locale.svelte';
   import { createRosaryBeadController } from '$lib/browser/rosary-bead-controller';
@@ -26,6 +27,7 @@
 
   interface Props {
     routineControls?: Snippet;
+    feedback?: Snippet;
     count: number;
     customPhrases?: CustomRosaryPhraseItem[];
     customText?: string;
@@ -62,6 +64,7 @@
 
   let {
     routineControls,
+    feedback,
     count,
     customPhrases = [],
     customText = '',
@@ -110,7 +113,8 @@
   const showAutomatic = $derived(automaticMode || autoInProgress);
   const manualCounting = $derived(canCount && !showAutomatic && !routinePaused);
   const autoStatus = $derived(autoBusy ? autoCopy.preparing : autoState?.error
-    ? autoState.error === 'rosary_session_too_long' ? autoCopy.tooLong : autoCopy.failed
+    ? autoState.error === 'rosary_session_too_long' ? autoCopy.tooLong
+      : autoState.error.startsWith('qa:') ? `${autoCopy.failed} (${autoState.error.slice(3)})` : autoCopy.failed
     : autoState?.completed ? autoCopy.complete : autoState?.playing ? autoCopy.playing
     : autoInProgress ? autoCopy.paused : autoCopy.ready);
   const phraseOptions = $derived([
@@ -130,8 +134,8 @@
   let water = $state<ReturnType<typeof createRosaryWater> | null>(null);
 
   $effect(() => {
-    if (!open || !swipeArea || !waterCanvas) return;
-    const renderer = createRosaryWater(swipeArea, waterCanvas);
+    if (!open || !$uiMotion.effective || !swipeArea || !waterCanvas) return;
+    const renderer = createRosaryWater(swipeArea, waterCanvas, { maxFrameRate: 30 });
     water = renderer;
     return () => { renderer.destroy(); water = null; };
   });
@@ -194,10 +198,10 @@
 
 {#if open}
   <dialog class="tt-rosary-modal" use:modalDialog aria-label={localizeUi("Lần tràng hạt")} oncancel={(event) => { event.preventDefault(); onBack(); }}>
-  <section class="tt-rosary" class:compact={!optionsOpen} aria-label={localizeUi("Chế độ lần chuỗi")}>
+  <section use:nativeSystemBarsSurface class="tt-rosary" class:compact={!optionsOpen} aria-label={localizeUi("Chế độ lần chuỗi")}>
     <header class="tt-rosary__header">
       <div class="tt-rosary__header-left">
-        <button class="tt-rosary__back tt-rosary__back-btn" type="button" aria-label={localizeUi("Quay lại tu tập")} onclick={onBack}>
+        <button class="tt-rosary__back tt-rosary__back-btn tt-back-btn tt-back-btn--icon" type="button" aria-label={localizeUi("Quay lại tu tập")} onclick={onBack}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="m15 19-7-7 7-7" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </button>
         <span class="tt-rosary__header-icon" aria-hidden="true">📿</span>
@@ -310,7 +314,7 @@
           <div class="tt-rosary__auto-settings">
             <div class="tt-rosary__auto-tempo" inert={autoBusy || Boolean(autoState?.playing)}>
             <RosarySelect label={autoCopy.speed} accessibleLabel={autoCopy.speed} value={String(autoInterval)}
-              options={[2000, 1500, 1000, 750].map((value, index) => ({ value: String(value), label: autoCopy.tempos[index] }))}
+              options={ROSARY_INTERVALS.map((value, index) => ({ value: String(value), label: autoCopy.tempos[index] }))}
               onChange={value => { if (!autoBusy && !autoState?.playing) autoInterval = Number(value); }} />
             </div>
             <div class="tt-rosary__auto-target" inert={autoInProgress}>
@@ -341,7 +345,9 @@
       <div class="tt-rosary__bead-track" aria-hidden="true">
         {#each [-3, -2, -1, 0, 1, 2, 3] as beadIndex}<div class="tt-rosary__bead" style={beadStyle(beadIndex)}><img class="tt-rosary__bead-img" src="/images/rosary/hat-kim-cang-bo-de-clean-20261023.webp" alt="" draggable="false" /></div>{/each}
       </div>
-      <canvas bind:this={waterCanvas} class="tt-rosary__water" aria-hidden="true"></canvas>
+      {#if $uiMotion.effective}
+        <canvas bind:this={waterCanvas} class="tt-rosary__water" aria-hidden="true"></canvas>
+      {/if}
       <p class="tt-rosary__hint">{#if showAutomatic}{autoCopy.automaticHint}{:else if canCount}{direction === 'down' ? localizeUi("Vuốt xuống") : localizeUi("Vuốt lên")} {localizeUi("hoặc chạm chuỗi hạt")} <span>{localizeUi("(phím")} {direction === 'down' ? '↓' : '↑'})</span>{:else}{validationCopy.blocked}{/if}</p>
     </div>
     </div>
@@ -358,8 +364,11 @@
         {#if autoInProgress}<button class="tt-rosary__auto-stop" type="button" disabled={autoBusy} onclick={onAutoStop}>{autoCopy.stop}</button>{/if}
       </div>
     {:else}
-      <button class="tt-rosary__count-button" type="button" disabled={!manualCounting} aria-describedby={!canCount ? 'tt-rosary-phrase' : undefined} onclick={() => { if (!manualCounting) return; if (beadController) beadController.roll(1); else onDelta(1); }}>{localizeUi("Niệm một hạt")}</button>
+      <button class="tt-rosary__count-button" type="button" disabled={!manualCounting} aria-describedby={!canCount ? 'tt-rosary-phrase' : undefined}
+        onkeydown={event => { if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault(); }}
+        onclick={() => { if (!manualCounting) return; if (beadController) beadController.roll(1); else onDelta(1); }}>{localizeUi("Niệm một hạt")}</button>
     {/if}
+    {@render feedback?.()}
   </section>
   </dialog>
 {/if}
@@ -380,16 +389,22 @@
   @media(max-width:430px){.tt-rosary__auto-settings{grid-template-columns:minmax(0,1fr)}}
   .tt-rosary__water{position:absolute;inset:0;width:100%;height:100%;z-index:101;pointer-events:none}
   .tt-rosary__hint{z-index:102!important}
-  .tt-rosary__options-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:calc(var(--space-page)*.5);padding:calc(var(--space-page)*.5) calc(var(--space-page)*.8);border-bottom:1px solid var(--border2)}
+  .tt-rosary__options-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:calc(var(--space-page)*.5);padding:calc(var(--space-page)*.45) calc(var(--space-page)*.8);border-bottom:1px solid color-mix(in srgb,var(--gold) 22%,var(--border2));background:color-mix(in srgb,#f9ad60 6%,var(--bg))}
+  :global([data-theme='dark']) .tt-rosary__options-bar{background:color-mix(in srgb,var(--gold) 7%,var(--bg));border-bottom-color:var(--border)}
   .tt-rosary__options-bar p{min-width:0;margin:0;color:var(--text2);font-size:var(--font-size-body);line-height:1.6;overflow-wrap:anywhere}
   .tt-rosary__options-bar button{min-width:44px;min-height:44px;padding:calc(var(--space-page)*.4) calc(var(--space-page)*.6);border:1px solid var(--border);border-radius:var(--radius-control);background:var(--gold-light);color:var(--brown);font:inherit;font-size:var(--font-size-label);font-weight:700;cursor:pointer}
   .tt-rosary__options[hidden]{display:none}
   .tt-rosary.compact .tt-rosary__swipe{min-height:clamp(180px,32dvh,320px)}
-  .tt-rosary{position:fixed;z-index:10600;inset:0;display:flex;overflow-y:auto;min-height:100dvh;flex-direction:column;background:var(--bg);color:var(--text);font-family:var(--font-app);animation:tt-rosary-fade-in .25s ease}.tt-rosary__header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border2);background:var(--bg2)}.tt-rosary__back{display:flex;min-width:0;align-items:center;gap:7px;padding:0;border:0;background:transparent;color:var(--text);cursor:pointer;font:inherit}.tt-rosary__title{overflow:hidden;font-size:17px;font-weight:800;text-overflow:ellipsis;white-space:nowrap}.tt-rosary__header-actions{display:flex;gap:7px}.tt-rosary__header-actions button{min-height:38px;padding:0 12px;border:1px solid var(--gold);border-radius:999px;background:var(--gold);color:#fff;cursor:pointer;font:700 12px/1 inherit;white-space:nowrap}.tt-rosary__header-actions .tt-rosary__reset{border-color:var(--border);background:transparent;color:var(--text2)}.tt-rosary__settings{display:grid;padding:10px 16px 4px;grid-template-columns:140px 160px minmax(220px,1fr);gap:8px}.tt-rosary__preferences{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;padding:7px 12px 0;font-size:var(--font-size-meta)}.tt-rosary__preferences label{display:flex;align-items:center;gap:4px}.tt-rosary__meta{display:grid;align-items:center;justify-content:center;padding:12px 20px 4px;grid-template-columns:92px minmax(140px,220px) 130px;gap:20px;text-align:center}.tt-rosary__meta>div>strong{display:block;color:var(--gold);font-size:52px;line-height:1}.tt-rosary__meta>div>span{display:block;margin-top:5px;color:var(--muted);font-size:var(--font-size-meta);font-weight:700}.tt-rosary__progress{position:relative;width:82px;height:82px}.tt-rosary__progress svg{width:100%;height:100%;transform:rotate(-90deg)}.tt-rosary__progress circle{fill:none;stroke:var(--border2);stroke-width:7}.tt-rosary__progress circle.value{stroke:var(--gold);stroke-dasharray:289;stroke-linecap:round;transition:stroke-dashoffset .25s ease}.tt-rosary__progress>span{position:absolute;inset:0;display:grid;place-items:center;color:var(--gold);font-size:14px;font-weight:800}.tt-rosary__cycle strong{font-size:20px!important}.tt-rosary__phrase{margin:5px 16px 0;color:var(--brown);font-size:clamp(16px,3vw,23px);font-weight:800;text-align:center}.tt-rosary__swipe{position:relative;display:flex;overflow:hidden;min-height:210px;flex:1;justify-content:center;outline:none;touch-action:none;cursor:grab}.tt-rosary__bead-track{position:relative;display:flex;width:140px;height:100%;align-items:center;justify-content:center}.tt-rosary__bead{position:absolute;z-index:2;top:50%;left:50%;width:110px;height:110px;margin-top:-55px;margin-left:-55px;border:1.5px solid #3e2723;border-radius:50%;background:radial-gradient(circle at 30% 30%,#a67c52,#5c3a21);box-shadow:inset -8px -8px 20px rgba(0,0,0,.5),inset 8px 8px 20px rgba(255,255,255,.2),0 15px 25px rgba(0,0,0,.3);will-change:transform,opacity}.tt-rosary__swipe.animating .tt-rosary__bead{transition:transform .15s ease-out,opacity .15s}.tt-rosary__hint{position:absolute;z-index:0;right:0;bottom:14px;left:0;margin:0;color:var(--muted);font-size:var(--font-size-meta);text-align:center;pointer-events:none}.tt-rosary__count-button{align-self:center;min-width:170px;min-height:44px;margin:8px auto 18px;padding:0 18px;border:0;border-radius:999px;background:var(--gold);color:var(--on-gold);cursor:pointer;font:800 13px/1 inherit}button:focus-visible{outline:3px solid color-mix(in srgb,var(--gold) 45%,transparent);outline-offset:2px}@keyframes tt-rosary-fade-in{from{opacity:0}}@media(max-width:680px){.tt-rosary__settings{grid-template-columns:1fr 1fr}.tt-rosary__settings :global(.rosary-select-field:last-child){grid-column:1/-1}.tt-rosary__meta{grid-template-columns:72px 1fr 100px;gap:8px}.tt-rosary__meta>div>strong{font-size:44px}.tt-rosary__progress{width:68px;height:68px}}@media(max-width:430px){.tt-rosary__header{padding:8px}.tt-rosary__title{font-size:14px}.tt-rosary__header-actions button{padding:0 8px;font-size:11px}.tt-rosary__preferences{gap:6px;font-size:var(--font-size-meta)}.tt-rosary__meta{padding-inline:8px}.tt-rosary__phrase{font-size:15px}.tt-rosary__swipe{min-height:180px}}@media(prefers-reduced-motion:reduce){.tt-rosary{animation:none}.tt-rosary__swipe.animating .tt-rosary__bead,.tt-rosary__progress circle.value{transition:none}}
+  .tt-rosary{position:fixed;z-index:10600;inset:0;display:flex;overflow-y:auto;min-height:100dvh;flex-direction:column;background:var(--bg);color:var(--text);font-family:var(--font-app);animation:tt-rosary-fade-in .25s ease}.tt-rosary__header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border2);background:var(--bg2)}.tt-rosary__back{display:flex;min-width:0;align-items:center;gap:7px;padding:0;border:0;background:transparent;color:var(--text);cursor:pointer;font:inherit}.tt-rosary__title{overflow:hidden;font-size:17px;font-weight:800;text-overflow:ellipsis;white-space:nowrap}.tt-rosary__header-actions{display:flex;gap:7px}.tt-rosary__header-actions button{min-height:38px;padding:0 12px;border:1px solid var(--gold);border-radius:999px;background:var(--gold);color:#fff;cursor:pointer;font:700 12px/1 inherit;white-space:nowrap}.tt-rosary__header-actions .tt-rosary__reset{border-color:var(--border);background:transparent;color:var(--text2)}.tt-rosary__settings{display:grid;padding:10px 16px 4px;grid-template-columns:140px 160px minmax(220px,1fr);gap:8px}.tt-rosary__preferences{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;padding:7px 12px 0;font-size:var(--font-size-meta)}.tt-rosary__preferences label{display:flex;align-items:center;gap:4px}.tt-rosary__meta{display:grid;align-items:center;justify-content:center;margin:10px 14px 4px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--gold) 30%,var(--border));border-radius:var(--radius-card);grid-template-columns:92px minmax(140px,220px) 130px;gap:20px;text-align:center}.tt-rosary__meta>div>strong{display:block;color:var(--gold);font-size:52px;line-height:1}.tt-rosary__meta>div>span{display:block;margin-top:5px;color:var(--muted);font-size:var(--font-size-meta);font-weight:700}.tt-rosary__progress{position:relative;width:82px;height:82px}.tt-rosary__progress svg{width:100%;height:100%;transform:rotate(-90deg)}.tt-rosary__progress circle{fill:none;stroke:var(--border2);stroke-width:7}.tt-rosary__progress circle.value{stroke:var(--gold);stroke-dasharray:289;stroke-linecap:round;transition:stroke-dashoffset .25s ease}.tt-rosary__progress>span{position:absolute;inset:0;display:grid;place-items:center;color:var(--gold);font-size:14px;font-weight:800}.tt-rosary__cycle strong{font-size:20px!important}.tt-rosary__phrase{margin:10px 16px 0;color:var(--brown);font-size:clamp(16px,3vw,23px);font-weight:800;text-align:center}.tt-rosary__swipe{position:relative;display:flex;overflow:hidden;min-height:210px;flex:1;justify-content:center;outline:none;touch-action:none;cursor:grab}.tt-rosary__bead-track{position:relative;display:flex;width:140px;height:100%;align-items:center;justify-content:center}.tt-rosary__bead{position:absolute;z-index:2;top:50%;left:50%;width:110px;height:110px;margin-top:-55px;margin-left:-55px;border:1.5px solid #3e2723;border-radius:50%;background:radial-gradient(circle at 30% 30%,#a67c52,#5c3a21);box-shadow:inset -8px -8px 20px rgba(0,0,0,.5),inset 8px 8px 20px rgba(255,255,255,.2),0 15px 25px rgba(0,0,0,.3);will-change:transform,opacity}.tt-rosary__swipe.animating .tt-rosary__bead{transition:transform .15s ease-out,opacity .15s}.tt-rosary__hint{position:absolute;z-index:0;right:0;bottom:14px;left:0;margin:0;color:var(--muted);font-size:var(--font-size-meta);text-align:center;pointer-events:none}.tt-rosary__count-button{align-self:center;min-width:170px;min-height:44px;margin:8px auto 18px;padding:0 18px;border:0;border-radius:999px;background:var(--gold);color:var(--on-gold);cursor:pointer;font:800 13px/1 inherit}button:focus-visible{outline:3px solid color-mix(in srgb,var(--gold) 45%,transparent);outline-offset:2px}@keyframes tt-rosary-fade-in{from{opacity:0}}@media(max-width:680px){.tt-rosary__settings{grid-template-columns:1fr 1fr}.tt-rosary__settings :global(.rosary-select-field:last-child){grid-column:1/-1}.tt-rosary__meta{grid-template-columns:72px 1fr 100px;gap:8px}.tt-rosary__meta>div>strong{font-size:44px}.tt-rosary__progress{width:68px;height:68px}}@media(max-width:430px){.tt-rosary__header{padding:8px}.tt-rosary__title{font-size:14px}.tt-rosary__header-actions button{padding:0 8px;font-size:11px}.tt-rosary__preferences{gap:6px;font-size:var(--font-size-meta)}.tt-rosary__meta{margin:8px 10px 4px;padding:10px 8px}.tt-rosary__phrase{font-size:15px}.tt-rosary__swipe{min-height:180px}}@media(prefers-reduced-motion:reduce){.tt-rosary{animation:none}.tt-rosary__swipe.animating .tt-rosary__bead,.tt-rosary__progress circle.value{transition:none}}
   .tt-rosary__bead{border:0;background:transparent;box-shadow:none;display:grid;place-items:center;filter:drop-shadow(0 10px 18px #0004) drop-shadow(0 2px 4px #0002)}
+  :global([data-ui-motion='off']) .tt-rosary__bead{will-change:auto;filter:none}
   .tt-rosary__bead-img{width:100%;height:100%;object-fit:contain;user-select:none;pointer-events:none;-webkit-user-drag:none}
   .tt-rosary{background:linear-gradient(color-mix(in srgb,#f9ad60 8%,var(--bg)),var(--bg) 55%)}
   .tt-rosary__header{background:linear-gradient(120deg,#f9ad60,#ffdaaa);color:#713d20;border-bottom:0;gap:10px;padding:14px 16px 12px}
+  :global([data-theme='dark']) .tt-rosary{background:linear-gradient(color-mix(in srgb,var(--gold) 8%,var(--bg)),var(--bg) 50%)}
+  :global([data-theme='dark']) .tt-rosary__header{background:linear-gradient(120deg,color-mix(in srgb,var(--gold) 18%,var(--card)),color-mix(in srgb,var(--gold) 8%,var(--card)));color:var(--text);border-bottom:1px solid var(--border)}
+  :global([data-theme='dark']) .tt-rosary__back,:global([data-theme='dark']) .tt-rosary__header-actions button,:global([data-theme='dark']) .tt-rosary__header-actions .tt-rosary__reset{border-color:var(--border);background:color-mix(in srgb,var(--text) 7%,transparent);color:var(--text)}
+  :global([data-theme='dark']) .tt-rosary__bead-desc{color:var(--gold2)}
   .tt-rosary__header-left{display:flex;align-items:center;gap:10px;min-width:0}
   .tt-rosary__back{display:grid;place-items:center;width:44px;height:44px;flex-shrink:0;border:1.5px solid #ffffff65;border-radius:50%;background:#ffffff20;color:inherit;padding:0}
   .tt-rosary__header-icon{font-size:22px;flex-shrink:0}

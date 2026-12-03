@@ -18,6 +18,23 @@ function jsonResponse(payload: unknown, status = 200): Response {
   });
 }
 
+it('persists the existing online view-count response for offline reuse without an extra request', async () => {
+  const values = new Map<string, string>();
+  vi.stubGlobal('navigator', { onLine: true });
+  vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) });
+  const views = [{ bai_viet_id: 'views-book', so_luot: 123 }];
+  const fetcher = vi.fn(async (input: RequestInfo | URL) => jsonResponse(String(input).includes('/luot_xem') ? views : [
+    { id: 'views-book', tieu_de: 'Views book', trang_thai: 'Hoàn thành', danh_muc: 'KHÁC' },
+  ]));
+  try {
+    const articles = await fetchHomepageArticles(fetcher, 'guest');
+    expect(articles[0].viewCount).toBe(123);
+    expect(JSON.parse(values.get('quangtu_views_cache')!)).toEqual(views);
+    expect(Number(values.get('quangtu_views_last_sync_time'))).toBeGreaterThan(0);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  } finally { vi.unstubAllGlobals(); }
+});
+
 describe('talk catalog session visibility', () => {
   let unregister: (() => void) | undefined;
   afterEach(() => { unregister?.(); unregister = undefined; vi.unstubAllGlobals(); });
@@ -170,6 +187,32 @@ describe('talk catalog session visibility', () => {
     await saveCachedTalkAlbums([rows[0], { ...rows[0], id: 'bundle-addition' }], scope);
     expect(localStorage.getItem('quangtu_cached_talk_catalog_v1')).toContain('private-talk');
   });
+
+  it('adds Báo Ứng Hiện Đời from the updated native bundle when the previous catalog is cached', async () => {
+    adminCatalogSession().set(GUEST_SESSION);
+    const scope = captureTalkCatalogScope(null, 'guest');
+    await saveCachedTalkAlbums([rows[0]], scope);
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'android' });
+    const offlineFetcher = vi.fn(async () => { throw new Error('offline'); });
+    const albums = await fetchTalkAlbums(offlineFetcher as typeof fetch);
+    expect(albums.find(album => album.id === 'pt_bao_ung_hien_doi')?.tracks).toHaveLength(106);
+    expect(albums.some(album => album.id === rows[0].id)).toBe(true);
+    expect(offlineFetcher).not.toHaveBeenCalled();
+  });
+
+  it('shows the bundled Niệm Phật Thập Yếu cover for an older native catalog without refetching it', async () => {
+    adminCatalogSession().set(GUEST_SESSION);
+    const scope = captureTalkCatalogScope(null, 'guest');
+    const album = { ...rows[0], id: 'pt_1781800562343',
+      anh_dai_dien: 'https://i0.wp.com/tinhtan.org/wp-content/uploads/2019/08/HT.-Th%C3%ADch-H%E1%BA%A3i-Quang.jpg?ssl=1#pos=53%25%2014%25' };
+    await saveCachedTalkAlbums([album], scope);
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'ios' });
+    const offlineFetcher = vi.fn(async () => { throw new Error('offline'); });
+    const albums = await fetchTalkAlbums(offlineFetcher as typeof fetch);
+    expect(albums.find(item => item.id === album.id)?.anh_dai_dien)
+      .toBe('covers/niem-phat-thap-yeu-phap-thoai.webp#pos=53%25%2014%25');
+    expect(offlineFetcher).not.toHaveBeenCalled();
+  });
 });
 
 describe('client content catalogs', () => {
@@ -216,6 +259,26 @@ describe('client content catalogs', () => {
     expect(albums.filter((album) => matchesTalkMetadataFilters(album, 'Thầy A', 'short')).map((album) => album.id)).toEqual(['short']);
     expect(albums.filter((album) => matchesTalkMetadataFilters(album, 'Chưa xác định', 'unknown')).map((album) => album.id)).toEqual(['legacy']);
     expect(String(fetcher.mock.calls[0][0])).toContain('dien_gia');
+  });
+
+  it('combines the format filter with other filters and includes mixed albums in both formats', async () => {
+    const audio = { title: 'Bài nghe', url: '/audio.mp3', duration_sec: 60 };
+    const video = { title: 'Bài xem', url: '/video.mp4', duration_sec: 60, media_type: 'video' };
+    const fetcher = vi.fn(async () => jsonResponse([
+      { id: 'audio', tieu_de: 'Chỉ nghe', dien_gia: 'Thầy A', tracks: [audio] },
+      { id: 'video', tieu_de: 'Chỉ xem', dien_gia: 'Thầy B', tracks: [video] },
+      { id: 'mixed', tieu_de: 'Nghe và xem', dien_gia: 'Thầy A', tracks: [audio, video] },
+    ]));
+    const albums = await fetchTalkAlbums(fetcher as typeof fetch);
+
+    expect(albums.filter(album => matchesTalkMetadataFilters(album, 'all', 'all', 'all'))).toHaveLength(3);
+    expect(albums.filter(album => matchesTalkMetadataFilters(album, 'all', 'all', 'video')).map(album => album.id).sort())
+      .toEqual(['mixed', 'video']);
+    expect(albums.filter(album => matchesTalkMetadataFilters(album, 'all', 'all', 'audio')).map(album => album.id).sort())
+      .toEqual(['audio', 'mixed']);
+    expect(albums.filter(album => matchesTalkMetadataFilters(album, 'Thầy A', 'short', 'video')).map(album => album.id))
+      .toEqual(['mixed']);
+    expect(fetcher).toHaveBeenCalledOnce();
   });
 
   it('keeps empty talk albums for the admin catalog while the public catalog hides them', async () => {

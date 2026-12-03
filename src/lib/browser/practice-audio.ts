@@ -11,6 +11,7 @@ const MEDITATION_TRACKS = [
 ] as const;
 
 export const PRACTICE_WOODEN_FISH_TRACK = '/assets/audio/tieng-mo.m4a';
+export const ROSARY_TAP_TRACK = '/assets/audio/rosary-tap.m4a';
 export type MeditationTrack = (typeof MEDITATION_TRACKS)[number];
 
 export interface MeditationTrackOption {
@@ -40,7 +41,9 @@ export interface PracticeAudioController {
   playRosaryTap(enabled: boolean): void;
   playWoodenFishBeat(enabled: boolean): void;
   resumeMeditation(): Promise<boolean>;
-  setMeditationTrack(track: MeditationTrack, options?: MeditationPlaybackOptions): Promise<boolean>;
+  setMeditationTrack(track: MeditationTrack | null, options?: MeditationPlaybackOptions): Promise<boolean>;
+  setMeditationVolume(volume: number): void;
+  getMeditationVolume(): number;
   hasNativeMeditation(): boolean;
   refreshMeditation(): Promise<void>;
   stopAll(): void;
@@ -49,6 +52,7 @@ export interface PracticeAudioController {
 }
 
 export interface MeditationPlaybackOptions {
+  autoplay?: boolean;
   remainingMs: number;
   title: string;
   onNativeState: (state: NativeAudioState) => void;
@@ -58,14 +62,17 @@ export interface MeditationPlaybackOptions {
 function createAudioElement(source: string, loop = false): HTMLAudioElement {
   const element = new Audio(source);
   element.loop = loop;
-  element.preload = 'auto';
+  element.preload = source ? 'auto' : 'none';
   return element;
 }
 
 export function createPracticeAudioController(): PracticeAudioController {
   const meditation = createAudioElement('', true);
+  let currentMeditationVolume = 0.8;
+  meditation.volume = currentMeditationVolume;
   const mo = createAudioElement(PRACTICE_WOODEN_FISH_TRACK, true);
-  const rosaryTap = createAudioElement(PRACTICE_WOODEN_FISH_TRACK);
+  mo.preload = 'none';
+  const rosaryTap = createAudioElement(ROSARY_TAP_TRACK);
   rosaryTap.volume = 0.8;
 
   let state: PracticeAudioState = {
@@ -80,7 +87,6 @@ export function createPracticeAudioController(): PracticeAudioController {
   let musicDeadline = 0;
   let pausedRemaining = 0;
   let pendingCompletion: { text: string; locale: string; onUnavailable: () => void } | null = null;
-  let rosaryTapTimer = 0;
   let meditationGeneration = 0;
   let meditationPlayRequestVersion = 0;
   let moGeneration = 0;
@@ -165,8 +171,23 @@ export function createPracticeAudioController(): PracticeAudioController {
     }
   }
 
-  async function setMeditationTrack(track: MeditationTrack, options?: MeditationPlaybackOptions): Promise<boolean> {
-    if (destroyed || !MEDITATION_TRACKS.includes(track)) return false;
+  async function setMeditationTrack(track: MeditationTrack | null, options?: MeditationPlaybackOptions): Promise<boolean> {
+    if (destroyed) return false;
+    if (track === null) {
+      meditationGeneration += 1;
+      nativeRequest?.abort();
+      nativeRequest = null;
+      const oldLease = nativeMeditation;
+      nativeMeditation = null;
+      oldLease?.stop();
+      backgroundMeditation = false;
+      musicDeadline = 0;
+      pausedRemaining = 0;
+      meditation.pause();
+      state = { ...state, meditationActive: false, selectedTrack: null };
+      return true;
+    }
+    if (!MEDITATION_TRACKS.includes(track)) return false;
     if (options && (!Number.isFinite(options.remainingMs) || options.remainingMs <= 0)) return false;
     const generation = ++meditationGeneration;
     nativeRequest?.abort();
@@ -175,8 +196,9 @@ export function createPracticeAudioController(): PracticeAudioController {
     nativeMeditation = null;
     oldLease?.stop();
     backgroundMeditation = Boolean(options);
-    musicDeadline = options ? Date.now() + options.remainingMs : 0;
-    pausedRemaining = 0;
+    const autoplay = options?.autoplay !== false;
+    musicDeadline = options && autoplay ? Date.now() + options.remainingMs : 0;
+    pausedRemaining = options && !autoplay ? options.remainingMs : 0;
     state = { ...state, selectedTrack: track };
     try {
       const playableUrl = getPlayablePracticeAudioUrl(track);
@@ -192,7 +214,7 @@ export function createPracticeAudioController(): PracticeAudioController {
         const lease = await player.beginPracticePlayback({
           id: MEDITATION_AUDIO_ALBUM_ID, title: options.title, description: '',
           tracks: [{ title: options.title, url: nativeUrl }],
-        }, Math.max(1, musicDeadline - Date.now()), (nativeState) => {
+        }, Math.max(1, autoplay ? musicDeadline - Date.now() : pausedRemaining), (nativeState) => {
           if (destroyed || generation !== meditationGeneration) return;
           state = { ...state, meditationActive: nativeState.playWhenReady && !nativeState.ended && !nativeState.error };
           options.onNativeState(nativeState);
@@ -201,17 +223,24 @@ export function createPracticeAudioController(): PracticeAudioController {
           nativeMeditation = null;
           state = { ...state, meditationActive: false };
           options.onInterrupted();
-        }, request.signal);
+        }, request.signal, { volume: currentMeditationVolume, autoplay });
         if (destroyed || generation !== meditationGeneration) { lease?.stop(); return false; }
         if (!lease) return false;
         nativeMeditation = lease;
+        lease.setVolume?.(currentMeditationVolume);
         nativeRequest = null;
         musicDeadline = 0;
-        state = { ...state, meditationActive: true };
+        state = { ...state, meditationActive: autoplay };
         return true;
       }
       meditation.src = playableUrl;
+      meditation.volume = currentMeditationVolume;
       meditation.loop = true;
+      if (!autoplay) {
+        meditation.pause();
+        state = { ...state, meditationActive: false };
+        return true;
+      }
       await meditation.play();
       if (destroyed || generation !== meditationGeneration) return false;
       state = { ...state, meditationActive: true };
@@ -314,10 +343,6 @@ export function createPracticeAudioController(): PracticeAudioController {
   }
 
   function stopTap(): void {
-    if (rosaryTapTimer) {
-      window.clearTimeout(rosaryTapTimer);
-      rosaryTapTimer = 0;
-    }
     rosaryTap.pause();
     rosaryTap.currentTime = 0;
   }
@@ -344,9 +369,8 @@ export function createPracticeAudioController(): PracticeAudioController {
 
   function playRosaryTap(enabled: boolean): void {
     if (!enabled || destroyed || state.moActive) return;
-    stopTap();
+    rosaryTap.currentTime = 0;
     void rosaryTap.play().catch(() => undefined);
-    rosaryTapTimer = window.setTimeout(stopTap, 350);
   }
 
   function playWoodenFishBeat(enabled: boolean): void {
@@ -355,6 +379,17 @@ export function createPracticeAudioController(): PracticeAudioController {
       return;
     }
     playRosaryTap(enabled);
+  }
+
+  function setMeditationVolume(volume: number): void {
+    if (!Number.isFinite(volume)) return;
+    currentMeditationVolume = Math.max(0, Math.min(1, volume));
+    meditation.volume = currentMeditationVolume;
+    nativeMeditation?.setVolume?.(currentMeditationVolume);
+  }
+
+  function getMeditationVolume(): number {
+    return currentMeditationVolume;
   }
 
   function destroy(): void {
@@ -382,6 +417,8 @@ export function createPracticeAudioController(): PracticeAudioController {
     playWoodenFishBeat,
     resumeMeditation,
     setMeditationTrack,
+    setMeditationVolume,
+    getMeditationVolume,
     hasNativeMeditation: () => nativeMeditation !== null,
     refreshMeditation: async () => { await nativeMeditation?.refresh(); },
     stopAll,

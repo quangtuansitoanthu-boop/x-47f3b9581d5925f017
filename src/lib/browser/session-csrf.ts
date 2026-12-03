@@ -91,6 +91,13 @@ async function performSessionRequest(input: RequestInfo | URL, init?: RequestIni
   }
 
   const requestInput = typeof input === 'string' ? resolveApiUrl(input) : input;
+  const isCrossOrigin = typeof requestInput === 'string' && typeof window !== 'undefined'
+    && (requestInput.startsWith('http://') || requestInput.startsWith('https://'))
+    && new URL(requestInput, window.location.origin).origin !== window.location.origin;
+  const mergedInit: RequestInit = {
+    ...init,
+    ...(isCrossOrigin && init?.credentials === undefined ? { credentials: 'include' } : {}),
+  };
 
   try {
     checkAbort();
@@ -98,17 +105,23 @@ async function performSessionRequest(input: RequestInfo | URL, init?: RequestIni
     // Chỉ đổi transport JSON/no-body; FormData và Request giữ owner hiện có.
     if (isNativeApp() && typeof input === 'string' && input.startsWith('/api/')
       && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
-      const contentType = new Headers(init?.headers).get('content-type')?.split(';')[0].trim().toLowerCase();
-      if (init?.body == null || (typeof init.body === 'string' && contentType === 'application/json')) {
-        native = await fetchNativeJsonMutation(input, init ?? {});
+      const contentType = new Headers(mergedInit.headers).get('content-type')?.split(';')[0].trim().toLowerCase();
+      if (mergedInit.body == null || (typeof mergedInit.body === 'string' && contentType === 'application/json')) {
+        native = await fetchNativeJsonMutation(input, mergedInit);
       }
     }
     checkAbort();
-    const response = native ?? await fetchWithDeadline(requestInput, init);
+    const response = native ?? await fetchWithDeadline(requestInput, mergedInit);
     checkAbort();
     if (response.status === 401) {
       await refreshBrowserSession().catch(() => undefined);
       checkAbort();
+    } else if (response.status === 403 && method !== 'GET') {
+      const payload = await response.clone().json().catch(() => null) as { error?: { code?: unknown } } | null;
+      if (payload?.error?.code === 'invalid_csrf') {
+        await refreshBrowserSession().catch(() => undefined);
+        checkAbort();
+      }
     }
     if ((response.status >= 500 || response.status === 404 || isHtmlResponse(response)) && response.status !== 401 && response.status !== 403) {
       const offlineFallback = await offlineRead();
@@ -124,7 +137,7 @@ async function performSessionRequest(input: RequestInfo | URL, init?: RequestIni
       await refreshRemoteOrigin().catch(() => undefined);
       checkAbort();
       const next = resolveApiUrl(input);
-      if (next !== requestInput) return fetchWithDeadline(next, init);
+      if (next !== requestInput) return fetchWithDeadline(next, mergedInit);
     }
     throw error;
   }

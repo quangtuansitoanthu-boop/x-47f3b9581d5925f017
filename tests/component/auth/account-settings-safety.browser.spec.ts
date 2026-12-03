@@ -7,9 +7,18 @@ import { beginNativeAuthMutation, isNativeAuthMutationActive } from '$lib/browse
 const mocks = vi.hoisted(() => ({ csrf: vi.fn(), request: vi.fn(), logout: vi.fn(), clearLocal: vi.fn(), clearBrowser: vi.fn(), google: vi.fn(), facebook: vi.fn(), apple: vi.fn(), native: vi.fn(() => false), url: new URL('http://localhost/ca-nhan?tab=account') }));
 vi.mock('$app/state', () => ({ page: { get url() { return mocks.url; } } }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('$lib/browser/session-csrf', () => ({ requireBrowserCsrf: mocks.csrf, fetchWithSessionRefresh: mocks.request }));
+vi.mock('$lib/browser/session-csrf', () => ({
+  requireBrowserCsrf: mocks.csrf,
+  fetchWithSessionRefresh: (url: RequestInfo | URL, init?: RequestInit) => url === '/api/practice/progress'
+    ? Promise.resolve(Response.json({ badges: [], streaks: { current: 0, longest: 0 } }))
+    : mocks.request(url, init),
+}));
 vi.mock('$lib/browser/native-auth', () => ({ logoutNativeAuth: mocks.logout, loginWithGoogleNative: mocks.google, loginWithFacebookNative: mocks.facebook, loginWithAppleNative: mocks.apple, authorizeAppleAccountDeletion: vi.fn() }));
 vi.mock('$lib/browser/native-platform', () => ({ isNativeApp: mocks.native, nativePlatform: () => mocks.native() ? 'ios' : 'web' }));
+vi.mock('$lib/browser/url-fallback', async original => ({
+  ...await original<typeof import('$lib/browser/url-fallback')>(),
+  verifyNativeRecoveryOrigin: vi.fn().mockResolvedValue(true),
+}));
 vi.mock('$lib/stores/session.svelte', async original => ({ ...await original<typeof import('$lib/stores/session.svelte')>(), clearLocalSession: mocks.clearLocal, clearBrowserSession: mocks.clearBrowser }));
 vi.mock('$lib/browser/app-stats', () => ({ getCachedInstallCount: () => 1230, fetchInstallCount: async () => 1230, formatInstallNumber: () => '1.230' }));
 
@@ -46,7 +55,46 @@ afterEach(async () => {
   window.removeEventListener('error', capture); vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.replaceChildren(); localStorage.clear();
 });
 
-it.each(['google', 'facebook', 'apple'] as const)('allows one pending native %s login across repeated and other-provider clicks, then restores retry with an error', async provider => {
+it('opens and dismisses native account recovery without the dialog methods on legacy iOS', async () => {
+  mocks.native.mockReturnValue(true);
+  const proto = HTMLDialogElement.prototype;
+  const methods = ['showModal', 'close'] as const;
+  const descriptors = methods.map(name => Object.getOwnPropertyDescriptor(proto, name));
+  for (const name of methods) Object.defineProperty(proto, name, { configurable: true, value: undefined });
+  try {
+    component = mount(Harness, { target: document.body });
+    await settle();
+    const opener = document.querySelector<HTMLButtonElement>('.cn-recovery button')!;
+    expect(opener).not.toBeNull();
+    opener.focus();
+    opener.click();
+    await settle();
+    const dialog = document.querySelector<HTMLDialogElement>('.cn-recovery-dialog[open]')!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.querySelector('.cn-btn-apple')).not.toBeNull();
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
+    expect(document.querySelector('.cn-recovery-dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  } finally {
+    methods.forEach((name, index) => {
+      const descriptor = descriptors[index];
+      if (descriptor) Object.defineProperty(proto, name, descriptor);
+      else Reflect.deleteProperty(proto, name);
+    });
+  }
+});
+
+it('hides Facebook sign-in in the native login dialog', async () => {
+  mocks.native.mockReturnValue(true);
+  loginComponent = mount(LoginHarness, { target: document.body }); await settle();
+  window.dispatchEvent(new Event('quangtu:login-required')); await settle();
+  expect(document.querySelector('.oauth-options .google')).not.toBeNull();
+  expect(document.querySelector('.oauth-options .facebook')).toBeNull();
+  expect(mocks.facebook).not.toHaveBeenCalled();
+});
+
+it.each(['google', 'apple'] as const)('allows one pending native %s login across repeated and other-provider clicks, then restores retry with an error', async provider => {
   mocks.native.mockReturnValue(true);
   let finish!: (result: { success: boolean; error: string }) => void;
   for (const name of ['google', 'facebook', 'apple'] as const) mocks[name].mockImplementation(() => new Promise(resolve => { finish = resolve; }));
@@ -139,6 +187,18 @@ for (const status of [false, true]) {
     expect(JSON.parse(request.body)).toEqual({ preserveSessionCookie: true });
     expect(mocks.clearBrowser).not.toHaveBeenCalled();
   });
+  it(`expires the native cookie only while the logout transaction owns its lease (topbar=${status})`, async () => {
+    mocks.native.mockReturnValue(true);
+    mocks.request.mockImplementationOnce(async (_path, request) => {
+      expect(isNativeAuthMutationActive()).toBe(true);
+      expect(JSON.parse(request.body)).toEqual({ preserveSessionCookie: false });
+      return Response.json({ error: 'unavailable' }, { status: 503 });
+    });
+    await showLogout(status); confirmLogout(); await settle();
+    expect(mocks.request).toHaveBeenCalledOnce();
+    expect(mocks.clearBrowser).not.toHaveBeenCalled();
+    expect(isNativeAuthMutationActive()).toBe(false);
+  });
   it(`does not submit logout for a replacement principal after delayed CSRF (topbar=${status})`, async () => {
     let finish!: (value: string) => void;
     mocks.csrf.mockImplementation(() => new Promise<string>(resolve => { finish = resolve; }));
@@ -195,10 +255,11 @@ it('reports a partial reading-preference write without claiming all settings wer
 it('exposes selected theme and language choices to assistive technology', async () => {
   mocks.url = new URL('http://localhost/ca-nhan?tab=settings');
   component = mount(Harness, { target: document.body }); await settle();
-  const themes = document.querySelectorAll<HTMLButtonElement>('.cn-theme-toggle-group button');
+  const white = document.querySelector('.cn-theme-toggle-group [data-palette="white"]')!.closest('button')!;
+  const dark = document.querySelector('.cn-theme-toggle-group [data-palette="dark"]')!.closest('button')!;
   const languages = document.querySelectorAll<HTMLButtonElement>('.cn-lang-toggle-group button');
-  expect(themes[0].getAttribute('aria-pressed')).toBe('true'); expect(themes[1].getAttribute('aria-pressed')).toBe('false');
-  themes[1].click(); await settle(); expect(themes[0].getAttribute('aria-pressed')).toBe('false'); expect(themes[1].getAttribute('aria-pressed')).toBe('true');
+  expect(white.getAttribute('aria-pressed')).toBe('true'); expect(dark.getAttribute('aria-pressed')).toBe('false');
+  dark.click(); await settle(); expect(white.getAttribute('aria-pressed')).toBe('false'); expect(dark.getAttribute('aria-pressed')).toBe('true');
   expect(languages[0].getAttribute('aria-pressed')).toBe('true'); languages[1].click(); await settle();
   expect(languages[0].getAttribute('aria-pressed')).toBe('false'); expect(languages[1].getAttribute('aria-pressed')).toBe('true');
 });

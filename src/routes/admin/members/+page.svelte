@@ -5,5 +5,5 @@
   let { data } = $props();
 </script>
 
-<svelte:head><title>Quản lý thành viên — Quang Từ</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
+<svelte:head><title>Quản lý thành viên — Tu Tập Phật Pháp</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
 <AdminMemberManager initialMembers={data.members} />

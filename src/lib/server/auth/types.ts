@@ -1,4 +1,4 @@
-export type SessionRole = 'user' | 'ctv' | 'admin';
+export type SessionRole = 'user' | 'admin';
 
 export interface InternalSession {
   id: string;

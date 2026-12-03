@@ -45,6 +45,8 @@ async function probe(baseUrl: string): Promise<boolean> {
     const res = await fetch(`${baseUrl}${HEALTH_PATH}`, {
       signal: controller.signal,
       cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
     });
     if (!res.ok || res.redirected || !(res.headers.get('content-type') || '').toLowerCase().includes('application/json')) return false;
     const health = await res.json();
@@ -73,6 +75,41 @@ export function getSavedActiveUrl(): string {
   } catch {
     return FALLBACK_URLS[0];
   }
+}
+
+let recoveryCheck: { origin: string; expiresAt: number; result: Promise<boolean> } | undefined;
+
+export async function verifyNativeRecoveryOrigin(): Promise<boolean> {
+  if (!browser || !isNativeApp() || !navigator.onLine || !getBrowserSessionSnapshot().authenticated) return false;
+  const origin = getSavedActiveUrl();
+  const fallback = FALLBACK_URLS[0];
+  if (origin === fallback || isNativeAuthMutationActive()) return false;
+  const ownsSelection = captureProbeOwner(origin);
+  if (recoveryCheck?.origin !== origin || recoveryCheck.expiresAt <= Date.now()) {
+    const result = (async () => !(await probe(origin)) && await probe(fallback))();
+    recoveryCheck = { origin, expiresAt: Date.now() + 30_000, result };
+  }
+  return await recoveryCheck.result && ownsSelection();
+}
+
+/** Called only inside an explicit login transaction, before sending provider credentials. */
+export async function selectNativeLoginOrigin(isCurrent: () => boolean): Promise<string | undefined> {
+  if (!browser || !isNativeApp() || !navigator.onLine || !isCurrent()) return;
+  const saved = getSavedActiveUrl();
+  const fallback = FALLBACK_URLS[0];
+  if (saved === fallback) return;
+  if (recoveryCheck?.origin === saved && recoveryCheck.expiresAt > Date.now()
+    && await recoveryCheck.result && isCurrent() && getSavedActiveUrl() === saved) return fallback;
+  if (await probe(saved)) return;
+  const available = isCurrent() && getSavedActiveUrl() === saved && await probe(fallback);
+  if (!isCurrent() || getSavedActiveUrl() !== saved || !available) {
+    throw new Error('Không kết nối được máy chủ đăng nhập. Vui lòng thử lại sau.');
+  }
+  return fallback;
+}
+
+export function commitNativeLoginOrigin(origin: string | undefined): void {
+  if (origin && FALLBACK_URLS.includes(origin)) saveActiveUrl(origin);
 }
 
 function captureProbeOwner(origin: string): () => boolean {

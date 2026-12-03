@@ -2,40 +2,26 @@ import { expect, test } from '@playwright/test';
 import { loginAsMember, settleClient } from './runtime-helpers';
 
 for (const width of [320, 375, 1440]) for (const dark of [false, true]) {
-test(`Later dismisses the sync banner without discarding queued practice ${width} dark=${dark}`, async ({ page }) => {
+test(`keeps unreadable sync data without a banner ${width} dark=${dark}`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
   const key = 'quangtu_principal_v1:anonymous:quangtu_practice_session_outbox_v1';
   await page.addInitScript(({ key, dark }) => {
     localStorage.setItem('tutam_locale', 'vi');
     localStorage.setItem('tutam_dark_mode', dark ? '1' : '0');
-    localStorage.setItem(key, JSON.stringify([{
-      id: 'start:defer', kind: 'start', clientSessionId: 'defer', queuedAt: new Date().toISOString(),
-      payload: { clientSessionId: 'defer', activityType: 'meditation', targetDurationSeconds: 60,
-        targetCount: null, sourceKind: null, sourceId: null, startedAt: new Date().toISOString(), idempotencyKey: 'defer' },
-    }]));
+    localStorage.setItem(key, '{broken');
   }, { key, dark });
   let writes = 0;
   page.on('request', request => { if (request.method() === 'POST' && request.url().includes('/api/practice/')) writes++; });
   await page.goto('/tu-tap');
   await settleClient(page);
-  const notice = page.locator('[data-practice-sync-status]');
-  await expect(notice).toBeVisible();
-  const buttons = notice.getByRole('button');
-  const first = await buttons.nth(0).boundingBox();
-  const second = await buttons.nth(1).boundingBox();
-  expect(Math.abs(first!.width - second!.width)).toBeLessThan(1);
-  expect(first!.height).toBeGreaterThanOrEqual(44);
-  expect(second!.height).toBeGreaterThanOrEqual(44);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: `.artifacts/practice-sync-banner-${width}-${dark ? 'dark' : 'light'}.png` });
-  await notice.getByRole('button', { name: 'Để sau', exact: true }).click();
-  await expect(notice).toHaveCount(0);
-  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key) || '[]').length, key)).toBe(1);
+  await expect(page.locator('[data-practice-sync-status]')).toHaveCount(0);
+  expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe('{broken');
   expect(writes).toBe(0);
 });
 }
 
-test('keeps a failed practice operation and retries through one shared owner', async ({ page }) => {
+for (const recovery of ['delay', 'online'] as const) test(`recovers a failed practice operation without a banner on ${recovery}`, async ({ page }) => {
+  await page.clock.install();
   await loginAsMember(page);
   const key = 'quangtu_principal_v1:e2e-member:quangtu_practice_session_outbox_v1';
   await page.addInitScript(({ key }) => {
@@ -55,12 +41,14 @@ test('keeps a failed practice operation and retries through one shared owner', a
   await page.goto('/');
   await settleClient(page);
   const notice = page.locator('[data-practice-sync-status]');
-  await expect(notice).toContainText('1 thao tác');
   await expect.poll(() => writes).toBe(1);
+  await expect(notice).toHaveCount(0);
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key) || '[]').length, key)).toBe(1);
   failing = false;
-  await notice.getByRole('button', { name: 'Thử lại', exact: true }).click();
+  if (recovery === 'delay') await page.clock.fastForward(31_000);
+  else await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) || '[]').length, key)).toBe(0);
   await expect(notice).toHaveCount(0);
+  await page.clock.fastForward(31_000);
   expect(writes).toBe(2);
-  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key) || '[]').length, key)).toBe(0);
 });

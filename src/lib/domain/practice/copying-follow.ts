@@ -1,5 +1,6 @@
 import { normalizeCopyText } from './scripture-copying';
-import { copySourceLines, type CopySourceLine } from './copying-formatting';
+import { copySourceLayoutLines, copySourceLines, type CopySourceLine } from './copying-formatting';
+import { copyingUppercaseParagraphs } from './copying-typed-format';
 
 /** Keep alignment and bold runs while dividing the reference into visible sentences. */
 export function copyingSentences(blocks: string[], block: number, layout?: CopySourceLine[]): CopySourceLine[] {
@@ -40,20 +41,44 @@ export function copyingSentences(blocks: string[], block: number, layout?: CopyS
   });
 }
 
+/** Build chapter-wide source sentences with strictly unique monotonic paragraph indices across all blocks. */
+export function copyingChapterSentences(blocks: string[], chapterLayouts?: ReadonlyArray<ReadonlyArray<ReadonlyArray<number>>>): CopySourceLine[] {
+  let nextParagraph = 0;
+  return blocks.flatMap((block, index) => {
+    const layout = chapterLayouts?.[index];
+    const sentences = copyingSentences(blocks, index, layout ? copySourceLayoutLines(block, layout) : undefined);
+    const localToGlobal = new Map<number, number>();
+    return sentences.map(sentence => {
+      const local = sentence.paragraph ?? 0;
+      let global = localToGlobal.get(local);
+      if (global === undefined) {
+        global = nextParagraph++;
+        localToGlobal.set(local, global);
+      }
+      return { ...sentence, paragraph: global };
+    });
+  });
+}
+
 /** Preserve every source character while exposing word anchors for long sentences. */
 export function copyingSourceWordLines(lines: CopySourceLine[]) {
   let depth = 0;
   return lines.map(line => {
     let index = 0;
-    return line.parts.flatMap(part => [...part.text.matchAll(/[\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+/gu)].map(match => {
-      const italic = depth > 0 || /[(（]/u.test(match[0]);
-      const word = !depth && /^[\p{L}\p{M}\p{N}]/u.test(match[0]) ? index++ : undefined;
-      for (const char of match[0]) {
-        if (char === '(' || char === '（') depth++;
-        else if ((char === ')' || char === '）') && depth) depth--;
-      }
-      return { text: match[0], bold: part.bold, word, italic };
-    }));
+    return line.parts.flatMap(part => {
+      const decorRanges = [...part.text.matchAll(/-{2,}o0o-{2,}/giu)].map(m => [m.index!, m.index! + m[0].length] as const);
+      return [...part.text.matchAll(/[\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+/gu)].map(match => {
+        const pos = match.index ?? 0;
+        const inDecor = decorRanges.some(([s, e]) => pos >= s && pos < e);
+        const italic = depth > 0 || /[(（]/u.test(match[0]);
+        const word = !depth && !inDecor && /^[\p{L}\p{M}\p{N}]/u.test(match[0]) ? index++ : undefined;
+        for (const char of match[0]) {
+          if (char === '(' || char === '（') depth++;
+          else if ((char === ')' || char === '）') && depth) depth--;
+        }
+        return { text: match[0], bold: part.bold, word, italic };
+      });
+    });
   });
 }
 
@@ -85,7 +110,25 @@ export function copyingCursorPosition(sentences: CopySourceLine[], typed: string
     }
     previous = row;
   }
-  const index = Math.max(0, best - 1), current = expected[index], next = expected[index + 1];
+  let index = Math.max(0, best - 1);
+  // A skipped heading can cost more than treating the next short chant as typos.
+  // Recover only at the beginning of the next paragraph, never a lone repeated word.
+  const paragraph = (position: number) => sentences[expected[position].sentence].paragraph ?? expected[position].sentence;
+  if (!bestMatch && actual.length >= 2 && copyingUppercaseParagraphs(sentences).has(paragraph(index))) {
+    const afterHeading = expected.findIndex((_, position) => position > index && paragraph(position) !== paragraph(index));
+    if (afterHeading !== -1) {
+      for (let length = Math.min(12, actual.length, expected.length - afterHeading); length >= 2; length--) {
+        if (expected[afterHeading + length - 1].sentence !== expected[afterHeading].sentence) continue;
+        const suffix = actual.slice(-length);
+        if (suffix.every((key, offset) => offset === length - 1
+          ? expected[afterHeading + offset].key.startsWith(key) : expected[afterHeading + offset].key === key)) {
+          index = afterHeading + length - 1;
+          break;
+        }
+      }
+    }
+  }
+  const current = expected[index], next = expected[index + 1];
   // A fully copied sentence points to the next required sentence, skipping notes.
   if (next && next.sentence !== current.sentence && current.key === actual[actual.length - 1]) return next;
   return current;

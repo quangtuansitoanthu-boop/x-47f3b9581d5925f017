@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { deferStartupNotification } from './runtime-helpers';
 
 for (const failure of ['server-error', 'html-response']) {
   test(`native library keeps bundled books readable when online with ${failure}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await deferStartupNotification(page);
     let catalogRequests = 0;
     await page.route('**/api/**', route => {
       if (new URL(route.request().url()).pathname === '/api/articles') {
@@ -21,10 +23,10 @@ for (const failure of ['server-error', 'html-response']) {
     catalogRequests = 0;
     await page.locator('.qts-bottom-nav').getByRole('link', { name: 'Kinh sách', exact: true }).click();
     expect(await page.evaluate(() => navigator.onLine)).toBe(true);
-    await expect(page.locator('.offline-catalog-notice')).toBeVisible();
+    await expect(page.locator('.offline-catalog-notice')).toHaveCount(0);
     await expect(page.locator('.art-card').first()).toBeVisible();
     await expect(page.locator('.state-box')).toHaveCount(0);
-    expect(catalogRequests).toBe(1);
+    expect(catalogRequests).toBe(0);
     await page.locator('.art-card').filter({ hasText: 'BÁO ỨNG HIỆN ĐỜI - Tập 7' }).locator('.art-card__open').click();
     const reader = page.locator('.reader-modal');
     await expect(reader).toBeVisible();

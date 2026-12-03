@@ -31,7 +31,8 @@ describe('navigation and route payload performance contracts', () => {
 
   it('derives the active route in the browser so the root server load is navigation-stable', () => {
     expect(layout).toContain("import { page } from '$app/state'");
-    expect(layout).toContain('currentPath={page.url.pathname}');
+    expect(layout).toContain("const currentPath = $derived(page.url.pathname || '/')");
+    expect(layout).toMatch(/<MasterShell\s+\{currentPath\}/u);
     expect(layoutServer).not.toContain('url.pathname');
     expect(layoutServer).not.toContain('currentPath');
   });

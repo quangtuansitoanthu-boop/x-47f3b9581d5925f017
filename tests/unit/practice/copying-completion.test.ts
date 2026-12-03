@@ -61,6 +61,10 @@ it('archives the completed text and opens an empty run without any cloud request
   expect(workspace.snapshot().runId).not.toBe(previous.runId);
   expect(workspace.snapshot().practiceRunId).toBe(workspace.snapshot().runId);
   expect((await workspace.readPreviousRun(previous.runId))?.texts).toEqual(previous.texts);
+  const second = workspace.snapshot();
+  await workspace.edit(0, 'A Di Đà Phật');
+  await workspace.startNewRun();
+  expect(workspace.snapshot().previousRuns).toEqual([second.runId]);
   expect(sent).toBe(0);
 });
 

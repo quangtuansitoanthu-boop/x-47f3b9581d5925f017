@@ -87,7 +87,7 @@
 
   <div class="modal-body">
     <div class="book-info">
-      <span class="book-badge">{mediaType === 'video' ? '🎬 Video' : '🖼️ Ảnh'}</span>
+      <span class="book-badge">{mediaType === 'video' ? '🎬 Video' : (isEn ? '🖼️ Image' : '🖼️ Ảnh')}</span>
       <strong class="book-title">{title}</strong>
     </div>
 
@@ -230,21 +230,21 @@
     border-bottom: 1px solid var(--border2, #f0ece1);
   }
   h2 {
-    font-size: 1.15rem;
+    font-size: var(--font-size-dialog-title);
     font-weight: 700;
     margin: 0;
     color: var(--brown, #78350f);
   }
   .close-btn {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     border: 1px solid var(--border);
     background: var(--bg2, #faf7f2);
     cursor: pointer;
     display: grid;
     place-items: center;
-    font-size: 15px;
+    font-size: var(--font-size-body);
     color: var(--text2, #57534e);
   }
   .modal-body {
@@ -262,11 +262,11 @@
     border-radius: 8px;
     background: var(--gold-light, #fef3c7);
     color: var(--brown, #78350f);
-    font-size: 11px;
+    font-size: var(--font-size-meta);
     font-weight: 700;
   }
   .book-title {
-    font-size: 0.95rem;
+    font-size: var(--font-size-card-title);
     color: var(--text);
   }
   .storage-card {
@@ -278,7 +278,7 @@
   .storage-metric {
     display: flex;
     justify-content: space-between;
-    font-size: 13px;
+    font-size: var(--font-size-body);
     margin-bottom: 8px;
     flex-wrap: wrap;
     gap: 4px;
@@ -296,7 +296,7 @@
     transition: width 0.3s ease;
   }
   .progress-label {
-    font-size: 11px;
+    font-size: var(--font-size-meta);
     color: var(--muted, #78716c);
     text-align: right;
     margin-top: 4px;
@@ -309,7 +309,7 @@
     background: var(--gold-light, #fef3c7);
     border-radius: 10px;
     color: var(--brown, #78350f);
-    font-size: 13px;
+    font-size: var(--font-size-body);
     font-weight: 500;
   }
   .spinner {
@@ -324,7 +324,7 @@
     to { transform: rotate(360deg); }
   }
   .guide-note {
-    font-size: 12.5px;
+    font-size: var(--font-size-body);
     line-height: 1.5;
     color: var(--text2, #57534e);
     margin: 0;
@@ -332,10 +332,10 @@
   .confirm-box {
     padding: 12px;
     border-radius: 10px;
-    background: #fef2f2;
-    border: 1px solid #fecaca;
-    color: #991b1b;
-    font-size: 13px;
+    background: color-mix(in srgb,var(--danger-text) 10%,var(--card));
+    border: 1px solid var(--danger-text);
+    color: var(--danger-text);
+    font-size: var(--font-size-body);
   }
   .confirm-box p {
     margin: 0 0 10px 0;
@@ -358,7 +358,7 @@
     padding: 10px 16px;
     border-radius: var(--radius-control, 12px);
     font: inherit;
-    font-size: 14px;
+    font-size: var(--font-size-label);
     font-weight: 600;
     cursor: pointer;
     transition: 0.15s;
@@ -368,12 +368,12 @@
     gap: 8px;
   }
   .btn-primary {
-    background: var(--gold, #d97706);
-    color: #fff;
+    background: var(--gold);
+    color: var(--on-gold);
     border: none;
   }
   .btn-primary:hover:not(:disabled) {
-    background: var(--brown, #b45309);
+    background: var(--gold2);
   }
   .btn-dismiss {
     background: var(--bg2, #faf7f2);
@@ -387,9 +387,9 @@
     min-height: 44px;
     padding: 10px 16px;
     border-radius: var(--radius-control, 12px);
-    background: var(--gold, #d97706);
-    color: #fff;
-    font-size: 14px;
+    background: var(--gold);
+    color: var(--on-gold);
+    font-size: var(--font-size-label);
     font-weight: 600;
     display: flex;
     align-items: center;
@@ -400,7 +400,7 @@
   .spinner-white {
     width: 18px;
     height: 18px;
-    border: 2px solid #fff;
+    border: 2px solid var(--on-gold);
     border-top-color: transparent;
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
@@ -409,9 +409,9 @@
     min-height: 44px;
     padding: 10px 16px;
     border-radius: var(--radius-control, 12px);
-    background: #ecfdf5;
-    border: 1px solid #a7f3d0;
-    color: #065f46;
+    background: color-mix(in srgb,var(--green-ok) 10%,var(--card));
+    border: 1px solid var(--border);
+    color: var(--text);
     font-size: 14px;
     font-weight: 600;
     display: flex;
@@ -432,15 +432,15 @@
     background: #dc2626;
     color: #fff;
     border: none;
-    min-height: 36px;
+    min-height: var(--touch-target-size);
     padding: 6px 14px;
     font-size: 12px;
   }
   .btn-cancel {
-    background: #fff;
-    border: 1px solid #d1d5db;
-    color: #374151;
-    min-height: 36px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text2);
+    min-height: var(--touch-target-size);
     padding: 6px 14px;
     font-size: 12px;
   }

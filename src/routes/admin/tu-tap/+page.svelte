@@ -4,5 +4,5 @@
   let { data } = $props();
 </script>
 
-<svelte:head><title>Quản lý Tu tập — Quang Từ</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
+<svelte:head><title>Quản lý Tu tập — Tu Tập Phật Pháp</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
 <AdminPracticeManager initialArticles={data.articles} role={data.role} userId={data.userId} />

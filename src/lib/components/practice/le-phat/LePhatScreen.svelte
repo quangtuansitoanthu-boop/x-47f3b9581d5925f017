@@ -17,7 +17,13 @@
     type AmbientSoundType
   } from '$lib/browser/ambient-sound';
   import { createWakeLockController } from '$lib/browser/wake-lock';
+  import { triggerHaptic } from '$lib/utils/haptics';
   import { modalDialog } from '$lib/browser/modal-dialog';
+  import {
+    PROSTRATION_PACE_SECONDS,
+    shouldStopAutoProstration,
+    type ProstrationPaceSeconds
+  } from '$lib/domain/practice/prostration-pacing';
   import buddhasData from '$lib/data/buddhas.json';
 
   export interface BuddhaInfo {
@@ -85,6 +91,11 @@
   let musicTrack = $state<MeditationTrack | 'none'>('none');
   let ambientSound = $state<AmbientSoundType>('none');
   let moLoop = $state(false);
+  let autoPaceSec = $state<ProstrationPaceSeconds>(0);
+  let autoPacePaused = $state(false);
+  let autoPaceRemaining = $state(0);
+  let autoPaceRemainingMs = 0;
+  let foreground = $state(true);
   let imgLoaded = $state(false);
   let imgError = $state(false);
   let profileBuddha = $state<BuddhaInfo | null>(null);
@@ -97,7 +108,6 @@
   let appliedRoutineId = $state<string | null>(null);
   let completedRoutineId = $state<string | null>(null);
   let mounted = $state(false);
-  let routineControlsHeight = $state(0);
   let audioPausedByRoutine = false;
   const unfinishedCounters = new Map<string | null, { count: number; selectedIdx: number; isPracticing: boolean }>();
 
@@ -124,6 +134,7 @@
 
   // Audio elements
   let musicEl: HTMLAudioElement | null = null;
+  let selectedAudioStarted = false;
   let moLoopEl: HTMLAudioElement | null = null;
   let moTapEl: HTMLAudioElement | null = null;
   const moTapStop = createAudioTapStop();
@@ -156,11 +167,13 @@
     mounted = true;
 
     function handleVisibilityChange() {
-      if (document.visibilityState === 'visible' && wakeLockWanted && open && isPracticing) {
+      foreground = document.visibilityState !== 'hidden';
+      if (foreground && wakeLockWanted && open && isPracticing) {
         void wakeLock?.request();
       }
     }
 
+    handleVisibilityChange();
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -198,6 +211,7 @@
   }
 
   function startSelectedAudio() {
+    selectedAudioStarted = true;
     if (musicTrack !== 'none' && musicEl) {
       musicEl.src = musicTrack;
       musicEl.currentTime = 0;
@@ -212,7 +226,23 @@
     }
   }
 
+  function pauseSelectedAudio() {
+    moTapStop.cancel();
+    musicEl?.pause();
+    moLoopEl?.pause();
+    moTapEl?.pause();
+    ambientCtrl.stop();
+  }
+
+  function resumeSelectedAudio() {
+    if (!selectedAudioStarted) { startSelectedAudio(); return; }
+    if (musicTrack !== 'none' && musicEl) void musicEl.play().catch(() => {});
+    if (moLoop && moLoopEl) void moLoopEl.play().catch(() => {});
+    if (ambientSound !== 'none') ambientCtrl.start(ambientSound);
+  }
+
   function stopAllAudio() {
+    selectedAudioStarted = false;
     moTapStop.cancel();
     if (musicEl) {
       musicEl.pause();
@@ -271,22 +301,50 @@
   }
 
   function handleStartPractice() {
+    autoPacePaused = false;
+    autoPaceRemaining = autoPaceSec;
+    autoPaceRemainingMs = autoPaceSec * 1000;
     isPracticing = true;
-    if (!(routineSetup && routinePaused)) startSelectedAudio();
+    if (foreground && !(routineSetup && routinePaused)) startSelectedAudio();
   }
 
+  const autoPaceActive = $derived(open && isPracticing && autoPaceSec > 0 && foreground
+    && !autoPacePaused && !showConfirmModal && !profileBuddha
+    && !(routineSetup && routinePaused) && !shouldStopAutoProstration(count, goal));
+
   $effect(() => {
-    const paused = Boolean(routineSetup && routinePaused);
+    if (!autoPaceActive) return;
+    const paceMs = autoPaceSec * 1000;
+    let nextFireAtMs = Date.now() + (autoPaceRemainingMs > 0 ? autoPaceRemainingMs : paceMs);
+    const timer = window.setInterval(() => {
+      if (!autoPaceActive) return;
+      const nowMs = Date.now();
+      if (nowMs >= nextFireAtMs) {
+        // Nhịp bị trễ chỉ phát một lần; không cộng bù các lạy người dùng chưa thực hiện.
+        nextFireAtMs = nowMs + paceMs;
+        handleProstrate();
+      }
+      autoPaceRemaining = Math.max(1, Math.ceil((nextFireAtMs - nowMs) / 1000));
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+      autoPaceRemainingMs = Math.max(0, nextFireAtMs - Date.now());
+    };
+  });
+
+  $effect(() => {
+    const paused = !foreground || Boolean(routineSetup && routinePaused);
     if (!mounted || !open || !isPracticing) {
+      if (mounted) stopAllAudio();
       audioPausedByRoutine = false;
       return;
     }
     if (paused) {
-      stopAllAudio();
+      pauseSelectedAudio();
       audioPausedByRoutine = true;
     } else if (audioPausedByRoutine) {
       audioPausedByRoutine = false;
-      startSelectedAudio();
+      resumeSelectedAudio();
     }
   });
 
@@ -331,9 +389,7 @@
   function handleProstrate() {
     if (!open || !isPracticing || showConfirmModal || profileBuddha || (routineSetup && routinePaused)) return;
     count += 1;
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      try { navigator.vibrate(55); } catch {}
-    }
+    triggerHaptic('medium');
     if (bellType === 'bell') playBell();
     else if (bellType === 'mo') playMoTap();
     completeRoutine();
@@ -430,7 +486,14 @@
   }
 
   function handleKey(e: KeyboardEvent) {
-    if (!open || e.repeat || profileBuddha) return;
+    if (!open || profileBuddha) return;
+    if (e.repeat) {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target instanceof Element
+        && e.target.closest('.lp-fullscreen-portrait-wrap, .lp-fullscreen-counter')) {
+        e.preventDefault();
+      }
+      return;
+    }
     if (showConfirmModal) {
       if (e.key === 'Escape') handleCancelConfirm();
       // Enter trên nút phải giữ hành động của nút đang được chọn.
@@ -447,11 +510,9 @@
       return;
     }
 
-    if (e.repeat && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); return; }
     const tag = (e.target as HTMLElement)?.tagName;
     if (['SELECT', 'BUTTON', 'INPUT', 'TEXTAREA'].includes(tag)) return;
 
-    if (e.repeat) return;
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
       if (isPracticing) handleProstrate();
@@ -475,26 +536,20 @@
   {#if isPracticing}
     <div
       class="lp-fullscreen-screen"
-      class:lp-fullscreen-screen--routine={Boolean(routineControls)}
-      style:--routine-controls-height={`${routineControlsHeight}px`}
       role="region"
       aria-label={isEn ? 'Fullscreen Prostration Space' : 'Không gian lễ lạy toàn màn hình'}
       ontouchstart={handleTouchStart}
       ontouchend={handleTouchEnd}
     >
-      {#if routineControls}
-        <div class="lp-routine-controls" bind:clientHeight={routineControlsHeight}>
-          {@render routineControls()}
-        </div>
-      {/if}
       <!-- Nút quay về màn hình chuẩn bị ở góc trái -->
       <button
         type="button"
-        class="lp-fullscreen-back-btn"
+        class="lp-fullscreen-back-btn tt-back-btn tt-back-btn--dark"
         onclick={handleReturnToSetup}
         aria-label={isEn ? 'Return to setup screen' : 'Quay về màn hình chuẩn bị'}
       >
-        ← {t.back}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="m15 19-7-7 7-7" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        <span>{t.back}</span>
       </button>
 
       <!-- Nút Hoàn tất ở góc phải → mở modal lưu công phu -->
@@ -543,9 +598,31 @@
             : 'Kính thỉnh quý đạo hữu an trí thiết bị nơi trang nghiêm, cao ráo và cung kính đảnh lễ như trước tôn tượng'}
         </p>
         <button type="button" class="lp-fullscreen-counter" onclick={handleProstrate} aria-label={t.tapToBow}>
-          <span aria-live="polite" aria-atomic="true">{count} {t.bowsUnit}</span>
+          <span aria-live="polite" aria-atomic="true">{count}{goal > 0 ? ` / ${goal}` : ''} {t.bowsUnit}</span>
           <span class="lp-fullscreen-counter-hint">{t.tapToBow}</span>
         </button>
+        {#if autoPaceSec > 0}
+          <div class="lp-fullscreen-pace-bar" role="status" aria-live="polite">
+            <span class="lp-fullscreen-pace-text">
+              {#if shouldStopAutoProstration(count, goal)}
+                {isEn ? '✓ Goal reached' : '✓ Đã đủ mục tiêu'}
+              {:else if autoPacePaused}
+                {isEn ? 'Auto-pace paused' : 'Đang tạm dừng nhịp lạy'}
+              {:else}
+                {isEn ? `Next bow in ${autoPaceRemaining}s` : `Nhịp lạy tự động: còn ${autoPaceRemaining}s`}
+              {/if}
+            </span>
+            {#if !shouldStopAutoProstration(count, goal)}
+              <button
+                type="button"
+                class="lp-fullscreen-pace-btn"
+                onclick={() => { autoPacePaused = !autoPacePaused; }}
+              >
+                {autoPacePaused ? (isEn ? 'Resume' : 'Tiếp tục') : (isEn ? 'Pause' : 'Tạm dừng')}
+              </button>
+            {/if}
+          </div>
+        {/if}
       </div>
     </div>
 
@@ -553,7 +630,7 @@
   <!-- 2. MÀN HÌNH CHUẨN BỊ (CHỌN PHẬT & DROPDOWN ÂM THANH GỌN GÀNG)    -->
   <!-- ════════════════════════════════════════════════════════════════ -->
   {:else}
-    <section class="lp practice-theme" data-practice="bowing" aria-label={t.bowingTitle}>
+    <section class="lp practice-theme" class:lp--routine={Boolean(routineControls)} data-practice="bowing" aria-label={t.bowingTitle}>
 
       <!-- HEADER -->
       <header class="lp__header">
@@ -564,7 +641,7 @@
             onclick={handleRequestFinish}
             title={t.exit}
           >
-            <span aria-hidden="true">←</span> {t.exit}
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg> {t.exit}
           </button>
 
           <div class="lp__title-wrap">
@@ -584,6 +661,8 @@
           </button>
         </div>
       </header>
+
+      {@render routineControls?.()}
 
       <!-- MAIN BODY -->
       <main class="lp__main">
@@ -731,7 +810,7 @@
             </div>
 
             <!-- 5. Âm thanh thiên nhiên -->
-            <div class="lp__field lp__field--full">
+            <div class="lp__field">
               <label class="lp__field-label" for="lp-ambient-select">
                 {t.ambientSelectLabel}
               </label>
@@ -746,6 +825,31 @@
                   {#if opt.id !== 'none'}
                     <option value={opt.id}>{getAmbientSoundLabel(opt.id, isEn)}</option>
                   {/if}
+                {/each}
+              </select>
+            </div>
+
+            <!-- 6. Nhịp lạy tự động -->
+            <div class="lp__field">
+              <label class="lp__field-label" for="lp-pace-select">
+                {isEn ? 'Auto-paced rhythm' : 'Nhịp lạy tự động'}
+              </label>
+              <select
+                id="lp-pace-select"
+                class="lp__select"
+                value={String(autoPaceSec)}
+                onchange={(e) => {
+                  autoPaceSec = Number((e.currentTarget as HTMLSelectElement).value) as ProstrationPaceSeconds;
+                  autoPaceRemaining = autoPaceSec;
+                  autoPaceRemainingMs = autoPaceSec * 1000;
+                }}
+              >
+                {#each PROSTRATION_PACE_SECONDS as sec}
+                  <option value={String(sec)}>
+                    {sec === 0
+                      ? (isEn ? 'Off (manual tap)' : 'Tắt (tự chạm đếm)')
+                      : (isEn ? `Every ${sec}s / bow` : `Mỗi ${sec} giây / lạy`)}
+                  </option>
                 {/each}
               </select>
             </div>
@@ -907,27 +1011,13 @@
     animation: lp-fadein .25s ease-out;
   }
 
-  .lp-routine-controls {
-    position: absolute;
-    inset: 0 0 auto;
-    z-index: 60;
-    max-height: 50dvh;
-    overflow-y: auto;
-    cursor: auto;
-    user-select: auto;
-  }
-  .lp-fullscreen-screen--routine .lp-fullscreen-back-btn,
-  .lp-fullscreen-screen--routine .lp-fullscreen-finish-btn {
-    top: calc(var(--routine-controls-height) + var(--space-page));
-  }
-
   /* Nút Quay lại ở góc trái trên cùng */
   .lp-fullscreen-back-btn {
     position: absolute;
     top: calc(16px + env(safe-area-inset-top, 0px));
     left: calc(16px + env(safe-area-inset-left, 0px));
     z-index: 50;
-    min-height: 40px;
+    min-height: var(--touch-target-size);
     padding: 0 18px;
     border-radius: 999px;
     border: 1px solid rgba(255, 255, 255, 0.25);
@@ -937,6 +1027,7 @@
     letter-spacing: .02em;
     cursor: pointer;
     backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     transition: transform .15s, background .15s;
   }
   .lp-fullscreen-back-btn:hover {
@@ -953,7 +1044,7 @@
     top: calc(16px + env(safe-area-inset-top, 0px));
     right: calc(16px + env(safe-area-inset-right, 0px));
     z-index: 50;
-    min-height: 40px;
+    min-height: var(--touch-target-size);
     padding: 0 20px;
     border-radius: 999px;
     border: 1px solid #ffd700;
@@ -964,6 +1055,7 @@
     cursor: pointer;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.7), 0 0 16px rgba(212, 175, 55, 0.4);
     backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     transition: transform .15s, box-shadow .15s;
   }
   .lp-fullscreen-finish-btn:hover {
@@ -1031,6 +1123,7 @@
     border: 1px solid rgba(255, 210, 60, 0.55);
     box-shadow: 0 0 12px rgba(255, 200, 0, 0.18), inset 0 0 8px rgba(255, 200, 0, 0.07);
     backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     font-size: clamp(12px, 3vw, 16px);
     font-weight: 500;
     color: rgba(255, 220, 80, 0.95);
@@ -1089,6 +1182,7 @@
     box-sizing: border-box;
     position: fixed; z-index: 10600; inset: 0;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr auto;
     width: 100%; height: 100dvh;
     background: radial-gradient(circle at 50% 25%, #3e2a18 0%, #1c1005 50%, #0d0702 100%);
@@ -1098,6 +1192,7 @@
     overflow: hidden;
     animation: lp-fadein .24s ease-out;
   }
+  .lp--routine { grid-template-rows: auto auto minmax(0, 1fr) auto; }
   .lp::before {
     position: absolute; z-index: -1; inset: 0;
     background-image:
@@ -1111,6 +1206,7 @@
   /* HEADER CHUẨN BỊ */
   .lp__header {
     display: flex; align-items: center; justify-content: space-between;
+    gap: var(--radius-sm);
     padding: calc(12px + env(safe-area-inset-top, 0px))
              max(16px, env(safe-area-inset-right, 0px))
              10px
@@ -1118,24 +1214,27 @@
     border-bottom: 1px solid rgba(212,175,55,.14);
     background: rgba(18, 11, 4, 0.75);
     backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     z-index: 10;
   }
   .lp__header-left {
-    display: flex; align-items: center; gap: 10px;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0;
   }
   .lp__title-wrap {
-    display: flex; align-items: center; gap: 6px;
+    display: flex; align-items: center; gap: 6px; min-width: 0;
   }
   .lp__lotus { font-size: 20px; }
   .lp__header-title {
     font: 700 15px/1.2 inherit; color: #f5e0b5;
+    overflow-wrap: anywhere;
   }
   .lp__header-actions {
-    display: flex; align-items: center; gap: 8px;
+    display: flex; align-items: center; gap: 8px; flex-shrink: 0;
   }
 
   .lp__hbtn {
     min-height: 36px; padding: 0 14px;
+    flex-shrink: 0;
     border: 1px solid rgba(255,255,255,.24); border-radius: 999px;
     background: rgba(255,255,255,.07); color: #f0e4c8;
     cursor: pointer; font: 700 12px/1 inherit;
@@ -1156,12 +1255,12 @@
   /* MAIN CHUẨN BỊ */
   .lp__main {
     display: flex; align-items: center; justify-content: center;
-    min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+    min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
     padding: 8px 14px;
   }
   .lp__setup-stage {
     display: flex; flex-direction: column; align-items: center;
-    width: 100%; max-width: 540px; text-align: center;
+    width: 100%; min-width: 0; max-width: 540px; text-align: center;
     margin: auto 0;
   }
 
@@ -1183,6 +1282,7 @@
     cursor: pointer;
     box-shadow: 0 4px 16px rgba(0,0,0,.4), 0 0 10px rgba(212,175,55,.18);
     backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     transition: transform .18s cubic-bezier(.34,1.56,.64,1), background .18s, border-color .18s;
   }
   .lp__arrow-btn:hover {
@@ -1232,6 +1332,7 @@
     background: rgba(180,130,40,.24); color: #fedda2;
     box-shadow: 0 0 20px rgba(212,175,55,.16);
     backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     max-width: 92%; text-align: center;
   }
   .lp__pulse-dot {
@@ -1243,7 +1344,7 @@
   /* DROPDOWNS PANEL */
   .lp__dropdowns-panel {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px 10px;
     width: 100%; max-width: 500px;
     padding: 10px 14px;
@@ -1251,21 +1352,19 @@
     border: 1px solid rgba(212,175,55,.2);
     border-radius: 16px;
     backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     margin-top: 2px;
     text-align: left;
   }
   .lp__field {
-    display: flex; flex-direction: column; gap: 4px;
-  }
-  .lp__field--full {
-    grid-column: 1 / -1;
+    display: flex; flex-direction: column; gap: 4px; min-width: 0;
   }
   .lp__field-label {
     font-size: 10.5px; font-weight: 700; letter-spacing: .04em;
     text-transform: uppercase; color: #bca47e;
   }
   .lp__select {
-    width: 100%; height: 38px; padding: 0 10px;
+    width: 100%; min-width: 0; max-width: 100%; height: 38px; padding: 0 10px;
     border-radius: 10px;
     border: 1px solid rgba(212,175,55,.32);
     background: rgba(35, 21, 9, 0.95);
@@ -1293,6 +1392,7 @@
     border-top: 1px solid rgba(212,175,55,.14);
     background: rgba(18, 11, 4, 0.75);
     backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     z-index: 10;
   }
   .lp__action-btn {
@@ -1325,6 +1425,7 @@
     margin: 0; border: 0; color: inherit; box-sizing: border-box;
     background: rgba(0, 0, 0, 0.78);
     backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     display: flex; align-items: center; justify-content: center;
     padding: 16px;
     animation: lp-fadein .2s ease-out;
@@ -1437,22 +1538,50 @@
 
   /* ── RESPONSIVE ── */
   @media (max-width: 520px) {
-    .lp__dropdowns-panel { grid-template-columns: 1fr; gap: 6px; padding: 8px 10px; }
-    .lp__field-label { font-size: 10px; }
-    .lp__select { height: 36px; font-size: 11.5px; }
-    .lp__arrow-btn { width: 44px; min-width: 44px; height: 38px; }
+    .lp__dropdowns-panel { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 8px 10px; }
+    .lp__field-label { font-size: 11px; }
+    .lp__select { min-height: 44px; height: 44px; font-size: 13px; }
+    .lp__arrow-btn { width: 44px; min-width: 44px; height: 44px; }
     .lp__portrait-box { width: min(44vw, 150px); }
     .lp__action-btn { min-height: 50px; font-size: 15px; }
-    .lp-fullscreen-finish-btn { min-height: 36px; padding: 0 16px; font-size: 13px; }
-    .lp-fullscreen-back-btn { min-height: 36px; padding: 0 14px; font-size: 12px; }
+    .lp-fullscreen-finish-btn { min-height: 44px; padding: 0 16px; font-size: 13px; }
+    .lp-fullscreen-back-btn { min-height: 44px; padding: 0 14px; font-size: 13px; }
   }
 
   @media (max-height: 660px) {
     .lp__portrait-box { width: min(28vw, 120px); }
     .lp__setup-meta { margin: 2px 0 3px; }
     .lp__dropdowns-panel { padding: 6px 10px; gap: 4px 8px; }
-    .lp__select { height: 32px; font-size: 11px; }
+    .lp__select { min-height: 44px; height: 44px; font-size: 12.5px; }
     .lp__action-btn { min-height: 44px; font-size: 14px; }
+  }
+
+  .lp-fullscreen-pace-bar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 6px;
+    padding: 4px 8px 4px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(212, 175, 55, 0.45);
+    background: rgba(18, 11, 4, 0.72);
+    color: #fedda2;
+    font-size: 12.5px;
+    font-weight: 600;
+    pointer-events: auto;
+  }
+  .lp-fullscreen-pace-text { font-variant-numeric: tabular-nums; }
+  .lp-fullscreen-pace-btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(212, 175, 55, 0.6);
+    background: rgba(212, 175, 55, 0.2);
+    color: #fff4bd;
+    font: 700 12px/1 inherit;
+    cursor: pointer;
   }
 
   .lp-fullscreen-back-btn {

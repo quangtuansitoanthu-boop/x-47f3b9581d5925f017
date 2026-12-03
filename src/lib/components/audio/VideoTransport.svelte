@@ -1,15 +1,20 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward } from '@lucide/svelte';
   import { getLocaleContext } from '$lib/stores/locale.svelte';
   import { talkVideoText } from '$lib/i18n/talk-video';
   import { audioPlayer, getAudioPlayer } from '$lib/stores/audio-player.svelte';
 
-  let { title }: { title: string } = $props();
+  let { title, compact = false, onErrorChange = () => {} }: { title: string; compact?: boolean; onErrorChange?: (hasError: boolean) => void } = $props();
   const localeStore = getLocaleContext();
   const text = $derived(talkVideoText[localeStore.current === 'en' ? 'en' : 'vi']);
   let commandError = $state('');
+  let disposed = false;
+  let commandVersion = 0;
+  let seekPreview = $state<number>();
+  onDestroy(() => { disposed = true; onErrorChange(false); });
   const duration = $derived(Math.max(0, $audioPlayer.duration));
-  const position = $derived(Math.min(duration, Math.max(0, $audioPlayer.currentTime)));
+  const position = $derived(Math.min(duration, Math.max(0, seekPreview ?? $audioPlayer.currentTime)));
   const trackCount = $derived($audioPlayer.album?.tracks.length ?? 0);
 
   function time(value: number): string {
@@ -18,7 +23,9 @@
   }
 
   async function control(action: 'previous' | 'next' | 'toggle' | 'rewind' | 'forward' | 'seek', seconds = 0): Promise<void> {
+    const version = ++commandVersion;
     commandError = '';
+    onErrorChange(false);
     try {
       const player = await getAudioPlayer();
       if (action === 'previous') {
@@ -30,18 +37,27 @@
         else await player.play();
       } else if (action === 'seek') player.seek(seconds);
       else player.seekBy(action === 'rewind' ? -10 : 30);
-    } catch { commandError = text.controlError; }
+    } catch {
+      if (!disposed && version === commandVersion) { commandError = text.controlError; onErrorChange(true); }
+    }
   }
 </script>
 
-<div class="video-transport" role="group" aria-label={title}>
+<div class="video-transport" class:compact role="group" aria-label={title}>
   <span class="track-count">{text.track} {$audioPlayer.trackIndex + 1} / {trackCount}</span>
   <strong>{title}</strong>
   <div class="seek-row">
     <span>{time(position)}</span>
     <input type="range" min="0" max={duration || 1} step="0.1" value={position} disabled={!duration}
       aria-label={text.seek} aria-valuetext={`${time(position)} / ${time(duration)}`}
-      oninput={(event) => void control('seek', Number(event.currentTarget.value))} />
+      oninput={(event) => { seekPreview = event.currentTarget.valueAsNumber; }}
+      onchange={(event) => {
+        const target = event.currentTarget.valueAsNumber;
+        seekPreview = undefined;
+        void control('seek', target);
+      }}
+      onpointercancel={() => { seekPreview = undefined; }}
+      onblur={() => { seekPreview = undefined; }} />
     <span>{time(duration)}</span>
   </div>
   <div class="transport-buttons">
@@ -58,6 +74,9 @@
 
 <style>
   .video-transport { display: grid; gap: .5em; padding: 2em 1em max(1em, env(safe-area-inset-bottom, 0px)); color: var(--video-ink); background: linear-gradient(transparent, var(--video-surface)); }
+  .compact { background: var(--bg); color: var(--text); padding: 0 .75em .5em; gap: 0; }
+  .compact .toggle { width: 44px; height: 44px; }
+  .compact .track-count, .compact strong { display: none; }
   .track-count { font-size: .75em; opacity: .8; }
   strong { font-size:var(--font-size-body); line-height: 1.4; overflow-wrap: anywhere; }
   .seek-row { display: flex; align-items: center; gap: .75em; font-size: .75em; font-variant-numeric: tabular-nums; }

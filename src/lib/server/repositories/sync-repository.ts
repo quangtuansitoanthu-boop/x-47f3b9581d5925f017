@@ -61,11 +61,17 @@ export function createSyncRepository(env: CloudflareEnvLike) {
       FROM player_sync_items
       WHERE owner_id = ? AND item_type IN ('favorite', 'listen_later')
       ORDER BY saved_at DESC, item_key
+      LIMIT 1000
     `).bind(ownerId).all<AudioLibrarySyncItem>();
     const items = result.results ?? [];
-    const parsedMetadata = JSON.parse(row.sync_metadata || '{}');
+    let parsedMetadata: unknown = {};
+    try {
+      parsedMetadata = JSON.parse(row.sync_metadata || '{}');
+    } catch {
+      parsedMetadata = {};
+    }
     const metadata = parsedMetadata && typeof parsedMetadata === 'object' && !Array.isArray(parsedMetadata)
-      ? parsedMetadata : {};
+      ? parsedMetadata as Record<string, unknown> : {};
     const normalized = { ...row };
     // The rollback playback bridge rematerializes snapshot metadata independently
     // of library writes. Membership and deletions therefore come from their

@@ -53,9 +53,11 @@ export function createPracticeParticipationService(context: CloudflareRequestCon
         // SQLite otherwise may scan/sort all three precept groups via the module index.
         const index = account ? null : module === 'precepts' ? 'idx_participation_precepts_recent' : module === 'all' ? 'idx_participation_recent' : 'idx_participation_module_recent';
         const indexedSelect = index ? select.replace('p JOIN',`p INDEXED BY ${index} JOIN`) : select;
-        const rows = (await db.prepare(`${indexedSelect}${clauses.length ? ` WHERE ${clauses.join(' AND ')}` : ''} ORDER BY p.last_activity_at DESC,p.owner_id DESC,p.module_key DESC LIMIT 21`).bind(...values).all<Row>()).results ?? [];
-        const page = rows.slice(0,20); const last = page.at(-1);
-        return { rows: page.map(dto), next: rows.length > 20 && last ? JSON.stringify([last.last_activity_at,last.owner_id,last.module_key]) : null };
+        const rawLimit = Number(params.get('limit'));
+        const limit = Number.isSafeInteger(rawLimit) && rawLimit > 0 ? Math.min(100, rawLimit) : 20;
+        const rows = (await db.prepare(`${indexedSelect}${clauses.length ? ` WHERE ${clauses.join(' AND ')}` : ''} ORDER BY p.last_activity_at DESC,p.owner_id DESC,p.module_key DESC LIMIT ${limit + 1}`).bind(...values).all<Row>()).results ?? [];
+        const page = rows.slice(0,limit); const last = page.at(-1);
+        return { rows: page.map(dto), next: rows.length > limit && last ? JSON.stringify([last.last_activity_at,last.owner_id,last.module_key]) : null };
       } catch (cause) { return unavailable(cause); }
     },
     async detail(owner: string) {

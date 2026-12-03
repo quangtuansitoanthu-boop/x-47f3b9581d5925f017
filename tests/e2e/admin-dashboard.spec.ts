@@ -13,9 +13,8 @@ test.describe('admin dashboard', () => {
     await expect(page.getByRole('heading', { name: 'Quản lý nội dung' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Vận hành & Hệ thống' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Chọn khoảng thời gian. Hiện tại: 28 ngày gần nhất' })).toBeVisible();
-    const liveCard = page.locator('.admin-dashboard__overview-links > a').first();
-    await expect(liveCard).toContainText('Đang online');
-    await expect(liveCard.locator('.admin-dashboard__live-dot')).toBeVisible();
+    const trafficCard = page.locator('.admin-dashboard__overview-links').getByRole('link', { name: /Lượt truy cập/u });
+    await expect(trafficCard).toHaveAttribute('href', '/admin/analytics?range=28d');
     await expect(page.locator('.admin-dashboard__overview-links').getByText('Hệ thống', { exact: true })).toBeVisible();
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -203,11 +202,15 @@ test.describe('admin dashboard', () => {
     await settleClient(page);
     await page.getByRole('button', { name: 'Chọn khoảng thời gian. Hiện tại: 28 ngày gần nhất' }).click();
     const narrowMenu = page.getByRole('menu', { name: 'Chọn khoảng thời gian' });
+    // The range sheet slides up from below the viewport on opening.
+    await expect.poll(async () => {
+      const box = await narrowMenu.boundingBox();
+      return box ? box.y + box.height : Infinity;
+    }).toBeLessThanOrEqual(700);
     const narrowMenuBox = await narrowMenu.boundingBox();
     expect(narrowMenuBox).not.toBeNull();
     expect(narrowMenuBox!.x).toBeGreaterThanOrEqual(0);
     expect(narrowMenuBox!.x + narrowMenuBox!.width).toBeLessThanOrEqual(320);
-    expect(narrowMenuBox!.y + narrowMenuBox!.height).toBeLessThanOrEqual(700);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
 
     // Các lựa chọn cuối vẫn tới được bằng bàn phím khi menu phải cuộn.
@@ -249,7 +252,7 @@ test.describe('admin dashboard', () => {
     await expect(page.getByRole('link', { name: 'Tháng này' })).toHaveAttribute('aria-current', 'page');
     await page.getByRole('link', { name: 'Năm nay' }).click();
     await settleClient(page);
-    await expect(page).toHaveURL(/\/admin\/community\?period=year$/u);
+    await expect(page).toHaveURL(/\/admin\/community\?section=ranking&period=year$/u);
     await expect(page.getByRole('link', { name: 'Năm nay' })).toHaveAttribute('aria-current', 'page');
     await page.setViewportSize({ width: 320, height: 700 });
     await expect(communityPeriods).toHaveCSS('display', 'grid');

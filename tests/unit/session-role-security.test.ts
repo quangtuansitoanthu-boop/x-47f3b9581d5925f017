@@ -6,6 +6,7 @@ it.each([
 ])('does not derive privileges from email/name %s', (email, name, role) => {
   expect(detectUserRole(email, name, role)).toBe('user');
 });
-it.each(['admin', 'ctv'] as const)('retains the server %s role', (role) => {
-  expect(detectUserRole('member@example.test', 'Member', role)).toBe(role);
+it('retains the server admin role and normalizes legacy ctv role to user', () => {
+  expect(detectUserRole('member@example.test', 'Member', 'admin')).toBe('admin');
+  expect(detectUserRole('member@example.test', 'Member', 'ctv')).toBe('user');
 });

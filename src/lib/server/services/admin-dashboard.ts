@@ -34,7 +34,7 @@ export interface AdminDashboardData {
     isOverflow: boolean;
     lastSeenAt: string;
     operatingSystem: string;
-    role: 'guest' | 'user' | 'ctv' | 'admin';
+    role: 'guest' | 'user' | 'admin';
   }>;
   range: AdminDateRange;
   system: { analyticsAvailable: boolean; mediaConfigured: boolean; presenceEnabled: boolean };
@@ -121,7 +121,7 @@ export function createAdminDashboardService(context: CloudflareRequestContext) {
 
 export function serializeOnlineVisitors(rows: OnlineVisitorRow[]): AdminDashboardData['onlineVisitors'] {
   return rows.map((row, index) => ({
-    accountType: row.role === 'admin' || row.role === 'ctv' ? 'internal' : row.role === 'user' ? 'member' : 'guest',
+    accountType: row.role === 'admin' ? 'internal' : row.role === 'user' || row.role === 'ctv' ? 'member' : 'guest',
     accountLabel: row.display_name?.trim() || (row.is_overflow ? 'Nhiều khách cùng mạng' : 'Khách'),
     browserName: row.browser_name || 'Chưa xác định',
     currentPath: row.current_path || '/',
@@ -141,8 +141,8 @@ function number(value: unknown): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
 }
 
-function role(value: unknown): 'guest' | 'user' | 'ctv' | 'admin' {
-  return value === 'admin' || value === 'ctv' || value === 'user' ? value : 'guest';
+function role(value: unknown): 'guest' | 'user' | 'admin' {
+  return value === 'admin' ? 'admin' : value === 'user' || value === 'ctv' ? 'user' : 'guest';
 }
 
 function isMissingAnalyticsSchema(error: unknown): boolean {

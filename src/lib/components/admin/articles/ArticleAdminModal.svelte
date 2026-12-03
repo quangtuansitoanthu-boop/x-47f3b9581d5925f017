@@ -22,7 +22,7 @@
   import { beforeNavigate, goto } from '$app/navigation';
   import { onMount } from 'svelte';
   import { createMutation, useQueryClient } from '@tanstack/svelte-query';
-  import { encodeMediaFileNameHeader } from '$lib/browser/media-upload';
+  import { mediaFileContentType, uploadMediaFile } from '$lib/browser/media-upload';
   import { invalidateArticleState } from '$lib/browser/server-state';
   import { fetchWithSessionRefresh, requireBrowserCsrf } from '$lib/browser/session-csrf';
   import type { ArticleCategory, LibraryArticle } from '$lib/components/library/article';
@@ -37,7 +37,7 @@
     article?: LibraryArticle | null;
     allowedCategories?: ArticleCategory[];
     defaultCategory?: ArticleCategory;
-    role: 'ctv' | 'admin';
+    role: 'admin';
     onClose: () => void;
     onSaved?: (article: LibraryArticle) => void | Promise<void>;
     onDeleted?: (article: LibraryArticle) => void | Promise<void>;
@@ -79,7 +79,7 @@
       summary: article?.summary || '', content: article?.content || '', tags: article?.tags.join(', ') || '',
       author: article?.author || 'Quang Từ', coverUrl: cover.url, coverPosition: cover.position,
       pdfUrl: article?.pdfUrl || '', externalUrl: article?.externalUrl || '', featured: article?.featured ? 1 : 0,
-      status: role === 'ctv' ? 'Chờ duyệt' : (article?.status || 'Đang cập nhật'), tocEnabled: Boolean(article?.hasTableOfContents),
+      status: article?.status || 'Đang cập nhật', tocEnabled: Boolean(article?.hasTableOfContents),
       pdfEnabled: Boolean(article?.pdfUrl), volumeCount: article?.volumeCount || 0,
       articleId: article?.id || `book_${Date.now()}_${createBrowserId().slice(0, 8)}`
     };
@@ -273,20 +273,7 @@
 
   async function upload(file: File, folder: 'covers' | 'pdfs' | 'content'): Promise<string> {
     const csrf = await requireBrowserCsrf();
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
-    const encoded = btoa(String.fromCharCode(...digest)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/u, '');
-    const response = await fetchWithSessionRefresh('/api/media', {
-      method: 'POST',
-      headers: {
-        'content-type': file.type,
-        'x-content-sha256': encoded,
-        'x-csrf-token': csrf,
-        'x-file-name': encodeMediaFileNameHeader(file.name),
-        'x-media-prefix': folder,
-        'idempotency-key': createBrowserId()
-      },
-      body: file
-    });
+    const response = await uploadMediaFile(file, folder, csrf);
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload?.error?.message || 'Tải tệp thất bại.');
     return String(payload.url || payload.objectKey || '');
@@ -294,11 +281,11 @@
 
   async function uploadSelectedFile(file: File, folder: 'covers' | 'pdfs'): Promise<void> {
     if (uploadKind) return;
-    if (folder === 'pdfs' && file.type !== 'application/pdf') {
+    if (folder === 'pdfs' && mediaFileContentType(file) !== 'application/pdf') {
       error = 'Vui lòng chọn đúng file PDF.';
       return;
     }
-    if (folder === 'covers' && !file.type.startsWith('image/')) {
+    if (folder === 'covers' && !mediaFileContentType(file).startsWith('image/')) {
       error = 'Vui lòng chọn đúng file ảnh.';
       return;
     }
@@ -437,7 +424,7 @@
       }
       rejectModalOpen = false;
       status = newStatus;
-      notice = 'Đã trả lại bài viết cho Cộng tác viên.';
+      notice = 'Đã trả lại bài viết để chỉnh sửa.';
       await onSaved(mapSaved({ ...article, trang_thai: newStatus }, article.id));
     } catch (cause) {
       error = cause instanceof Error ? cause.message : 'Không thể trả lại bài viết.';
@@ -579,19 +566,12 @@
 
         <div class="article-admin-field article-status-field">
           <label for="article-status">Trạng thái</label>
-          {#if role === 'ctv'}
-            <div class="article-status-ctv-box">
-              <span class="admin-status-badge pending">Chờ duyệt</span>
-              <small>Bài viết của Cộng tác viên sẽ được lưu ở trạng thái Chờ duyệt để Quản trị viên duyệt trước khi phát hành.</small>
-            </div>
-          {:else}
-            <select id="article-status" bind:value={status}>
-              <option>Đang cập nhật</option>
-              <option>Hoàn thành</option>
-              <option>Tạm dừng</option>
-              <option>Chờ duyệt</option>
-            </select>
-          {/if}
+          <select id="article-status" bind:value={status}>
+            <option>Đang cập nhật</option>
+            <option>Hoàn thành</option>
+            <option>Tạm dừng</option>
+            <option>Chờ duyệt</option>
+          </select>
         </div>
         <div class="article-admin-field article-cover-field">
           <label for="article-cover-url">Ảnh đại diện</label>
@@ -655,7 +635,7 @@
         {#if role === 'admin' && (status === 'Chờ duyệt' || status.startsWith('Trả lại'))}
           <button class="reject-btn" type="button" disabled={busy || chapterUploadBusy || chapterSaveBusy || Boolean(uploadKind)} onclick={() => rejectModalOpen = true}>
             <RotateCcw aria-hidden="true" size={14} strokeWidth={2} />
-            <span>Trả lại cho CTV</span>
+            <span>Yêu cầu chỉnh sửa</span>
           </button>
           <button class="approve-btn" type="button" disabled={busy || chapterUploadBusy || chapterSaveBusy || Boolean(uploadKind)} onclick={approveAndPublish}>
             <CheckCircle aria-hidden="true" size={14} strokeWidth={2} />

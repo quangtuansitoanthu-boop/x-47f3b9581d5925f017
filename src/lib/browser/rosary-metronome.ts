@@ -1,7 +1,8 @@
 import type { AudioPlayerController, PracticeAudioLease } from './audio-player-controller';
 import { cacheNativeTalk, hasNativeTalkAudio, ROSARY_AUDIO_ALBUM_ID } from './native-talk-audio';
 import { nativeAudioPrincipalRevision } from './native-audio-principal';
-import { isNativeApp } from './native-platform';
+import { isNativeApp, nativePlatform } from './native-platform';
+import { ROSARY_TAP_TRACK } from './practice-audio';
 import { createRosaryWave, planRosaryAudioChunks, rosaryChunkProgress, rosaryCountAtPosition, ROSARY_SAMPLE_RATE, validateRosaryRhythm, type RosaryInterval } from '$lib/domain/practice/rosary-rhythm';
 
 export interface RosaryMetronomeState {
@@ -13,10 +14,31 @@ export interface RosaryMetronomeOptions {
   intervalMs: RosaryInterval; target: number; title: string;
 }
 
+export function createRosaryStartupTrace() {
+  const enabled = import.meta.env.VITE_ROSARY_STARTUP_QA === '1' && nativePlatform() === 'ios';
+  let stage = 'start';
+  return {
+    step(next: string) {
+      stage = next;
+      if (enabled) console.info('[rosary-start]', next);
+    },
+    failure(cause: unknown): string {
+      if (!enabled) return '';
+      const code = typeof cause === 'object' && cause && 'code' in cause ? cause.code : undefined;
+      const name = cause instanceof Error ? cause.name : undefined;
+      const identifier = [code, name].find(value => typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_]{1,39}$/.test(value));
+      const detail = identifier ? `${stage}/${identifier}` : stage;
+      console.warn('[rosary-start] failed', detail);
+      return detail;
+    },
+  };
+}
+
 /** Audio transport owns cadence, including native sleep/background. No JS timer manufactures ticks. */
 export function createRosaryMetronome(callbacks: {
   onState: (state: RosaryMetronomeState) => void;
   onInterrupted: () => void;
+  onStartupStep?: (step: string) => void;
 }) {
   let generation = 0;
   let disposed = false;
@@ -66,14 +88,24 @@ export function createRosaryMetronome(callbacks: {
     const controller = new AbortController(); request = controller;
     const assertCurrent = () => { if (!current()) throw new DOMException('Rosary request cancelled', 'AbortError'); };
     try {
+      callbacks.onStartupStep?.('native-bridge');
       if (isNativeApp() && !hasNativeTalkAudio()) throw new Error('rosary_native_audio_unavailable');
       if (!decodedPulse) {
-        const response = await fetch('/assets/audio/tieng-mo.m4a', { signal: controller.signal });
-        if (!response.ok) throw new Error('rosary_audio_unavailable');
+        callbacks.onStartupStep?.('load-tap');
+        const response = await fetch(ROSARY_TAP_TRACK, { signal: controller.signal });
+        // Capacitor serves bundled iOS media with NSURLResponse, which has no HTTP status.
+        const localMedia = !response.ok && response.status === 0 && response.type === 'basic'
+          && nativePlatform() === 'ios' && response.url === new URL(ROSARY_TAP_TRACK, document.baseURI).href
+          && response.url.startsWith('capacitor://localhost/');
+        if (!response.ok && !localMedia) throw new Error('rosary_audio_unavailable');
         const encoded = await response.arrayBuffer(); assertCurrent();
-        const AudioContextClass = globalThis.AudioContext ?? (globalThis as typeof globalThis & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (!AudioContextClass) throw new Error('rosary_audio_unavailable');
-        const context = new AudioContextClass({ sampleRate: ROSARY_SAMPLE_RATE });
+        if (!encoded.byteLength) throw new Error('rosary_audio_unavailable');
+        callbacks.onStartupStep?.('decode-tap');
+        // Decoding needs no output device. Let the native player own the audio session.
+        const offline = globalThis.OfflineAudioContext;
+        const realtime = globalThis.AudioContext ?? (globalThis as typeof globalThis & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        const context = offline ? new offline(1, 1, 44_100) : realtime ? new realtime() : null;
+        if (!context) throw new Error('rosary_audio_unavailable');
         try {
           const decoded = await context.decodeAudioData(encoded); assertCurrent();
           const source = decoded.getChannelData(0);
@@ -82,9 +114,12 @@ export function createRosaryMetronome(callbacks: {
           const pulse = new Int16Array(Math.round(length * ROSARY_SAMPLE_RATE / decoded.sampleRate));
           for (let i = 0; i < pulse.length; i++) pulse[i] = Math.round(Math.max(-1, Math.min(1, source[Math.floor(i * decoded.sampleRate / ROSARY_SAMPLE_RATE)])) * 32767);
           decodedPulse = pulse;
-        } finally { await context.close(); }
+        } finally {
+          if ('close' in context) await context.close().catch(() => {});
+        }
       }
       assertCurrent();
+      callbacks.onStartupStep?.('generate-wav');
       const chunks = planRosaryAudioChunks(next.target - acceptedCount, next.intervalMs);
       const generated = new Map<string, Blob>();
       for (const chunk of chunks) {
@@ -95,9 +130,11 @@ export function createRosaryMetronome(callbacks: {
         const urls = new Map<string, string>();
         for (const [slot, blob] of generated) {
           const url = new URL(`/assets/audio/rosary-rhythm-v2-${slot}.wav`, document.baseURI).href;
+          callbacks.onStartupStep?.('cache-wav');
           await cacheNativeTalk(url, blob, undefined, current, { replace: true }); assertCurrent();
           urls.set(slot, url);
         }
+        callbacks.onStartupStep?.('load-player');
         const { getAudioPlayer } = await import('$lib/stores/audio-player.svelte');
         const player = await getAudioPlayer(); assertCurrent();
         const nextLease = await player.beginPracticePlayback({
@@ -114,10 +151,11 @@ export function createRosaryMetronome(callbacks: {
           if (!current()) return;
           lease = null; state = { ...state, playing: false };
           callbacks.onState({ ...state }); callbacks.onInterrupted();
-        }, controller.signal, { finite: true });
+        }, controller.signal, callbacks.onStartupStep ? { finite: true, onStartupStep: callbacks.onStartupStep } : { finite: true });
         if (!current()) { nextLease?.stop(); return; }
         if (!nextLease) throw new Error('rosary_native_audio_unavailable');
         lease = nextLease;
+        callbacks.onStartupStep?.('refresh-lease');
         await lease.refresh();
       } else {
         const { getAudioPlayer } = await import('$lib/stores/audio-player.svelte');

@@ -5,12 +5,12 @@ import { registerPwa } from '../../src/lib/browser/pwa-registration';
 import { OFFLINE_ILLUSTRATION_CACHE } from '../../src/lib/contracts/book-illustrations';
 afterEach(() => vi.unstubAllGlobals());
 
-it('keeps complete packages and offline images when native startup removes service workers', async () => {
+it('keeps downloaded books, packages and offline images when native startup removes service workers', async () => {
   const remove = vi.fn(async () => true);
   const unregister = vi.fn(async () => true);
   vi.stubGlobal('navigator', { serviceWorker: { getRegistrations: async () => [{ unregister }] } });
-  vi.stubGlobal('caches', { keys: async () => ['tutam-content-packages-v1', 'tutam-public-covers-v1', OFFLINE_ILLUSTRATION_CACHE, 'stale-shell'], delete: remove });
+  vi.stubGlobal('caches', { keys: async () => ['tutam-english-chapters-v2', 'tutam-content-packages-v1', 'tutam-public-covers-v1', OFFLINE_ILLUSTRATION_CACHE, 'stale-shell', 'quangtu-sveltekit-old'], delete: remove });
   expect(await registerPwa()).toBeNull();
   expect(unregister).toHaveBeenCalledOnce();
-  expect(remove.mock.calls.map(([name]) => name)).toEqual(['stale-shell']);
+  expect(remove.mock.calls.map(([name]) => name)).toEqual(['quangtu-sveltekit-old']);
 });

@@ -1,6 +1,6 @@
 export type AdminMemberKind = 'member';
 export type AdminAccountType = 'member' | 'admin';
-export type AdminMemberRole = 'user' | 'ctv' | 'admin';
+export type AdminMemberRole = 'user' | 'admin';
 export type AdminMemberStatus = 'active' | 'suspended';
 
 export interface AdminMember {

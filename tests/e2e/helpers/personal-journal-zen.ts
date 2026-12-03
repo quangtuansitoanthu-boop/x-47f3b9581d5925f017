@@ -1,11 +1,45 @@
-import { expect, test } from '@playwright/test';
-import { settleClient } from '../runtime-helpers';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import bundledEnglishManifest from '../../../src/lib/data/english-pack-manifest.json' with { type: 'json' };
+import { deferStartupNotification, isDataApiPath, settleClient } from '../runtime-helpers';
+
+export async function fixtureEnglishPack(page: Page) {
+  const origin = new URL(process.env.SVELTEKIT_BASE_URL || 'http://localhost:8787').origin;
+  const origins = new Set([origin, 'https://media.quangtu.vn',
+    'https://quangtu-web.quangtu-ansitoanthu.workers.dev', 'https://quangtu.vn']);
+  const manifest = readFileSync('static/offline-data/english-pack-manifest.json');
+  expect(JSON.parse(manifest.toString('utf8'))).toEqual(bundledEnglishManifest);
+  const entries = new Map(bundledEnglishManifest.entries.map(entry => [entry.file, entry]));
+  // English startup prefetches chapter bodies. Keep their real bytes and CORS local
+  // so host isolation cannot turn an unrelated journal assertion into a pageerror.
+  await page.route(url => origins.has(url.origin)
+    && /^\/(?:api\/public-media\/)?offline-data\/(?:english-pack-manifest\.json|chapters-en\/[\w-]+\.json)$/u.test(url.pathname), route => {
+    const request = route.request();
+    const pathname = new URL(request.url()).pathname.replace(/^\/api\/public-media/u, '');
+    const headers = { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true',
+      'access-control-allow-methods': 'GET,HEAD,OPTIONS',
+      'access-control-allow-headers': request.headers()['access-control-request-headers'] || 'content-type' };
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    let body = manifest;
+    if (pathname.startsWith('/offline-data/chapters-en/')) {
+      const file = pathname.slice('/offline-data/chapters-en/'.length);
+      const entry = entries.get(file);
+      expect(entry, 'English startup must request a chapter in the shipped manifest').toBeDefined();
+      body = readFileSync('static/offline-data/chapters-en/' + file);
+      expect(body.byteLength, file).toBe(entry!.bytes);
+      expect(createHash('sha256').update(body).digest('hex'), file).toBe(entry!.sha256);
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', headers, body });
+  });
+}
 
 function journalCase(width: number, dark: boolean, locale: 'vi' | 'en', fallback = false) {
   test(`journal full-screen writing preserves drafts and modality (${width}, ${dark ? 'dark' : 'light'}, ${locale}, ${fallback ? 'fallback' : 'native dialog'})`, async ({ page }, info) => {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.setViewportSize({ width, height: 900 });
+    await deferStartupNotification(page);
     await page.addInitScript(({ dark, locale, fallback }) => {
       if (fallback) {
         Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: undefined });
@@ -23,15 +57,18 @@ function journalCase(width: number, dark: boolean, locale: 'vi' | 'en', fallback
     const requests: string[] = [];
     await page.route('**/api/**', route => {
       const path = new URL(route.request().url()).pathname;
-      requests.push(path);
+      if (isDataApiPath(path)) requests.push(path);
       return route.fulfill({ json: path === '/api/session'
         ? { authenticated: false, user: null, csrfToken: null, expiresAt: null }
         : path === '/api/presence' ? { enabled: false, activeCount: 0 } : [] });
     });
-    const presence = page.waitForResponse(response => new URL(response.url()).pathname === '/api/presence');
-    await page.goto('/tu-tap', { waitUntil: 'domcontentloaded' }); await presence;
+    if (locale === 'en') await fixtureEnglishPack(page);
+    await page.goto('/tu-tap', { waitUntil: 'domcontentloaded' });
     await settleClient(page);
     await page.locator('.tt-mode-card--reflection').click();
+    const guideToggle = page.locator('.guide-toggle-button');
+    await expect(guideToggle).toHaveAttribute('aria-expanded', 'true');
+    await guideToggle.click();
     const journal = page.locator('.personal-journal');
     const opener = journal.locator('.zen-open-btn').first();
     await expect(opener).toBeVisible();
@@ -61,8 +98,9 @@ function journalCase(width: number, dark: boolean, locale: 'vi' | 'en', fallback
     }));
     expect(geometry.scrollWidth > geometry.clientWidth, JSON.stringify(geometry)).toBe(false);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-    const controls = await dialog.locator('.snippet-pill, .zen-close-btn, .zen-save-btn, .zen-done-btn').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height));
-    expect(controls.every(height => height >= 44)).toBe(true);
+    const controls = await dialog.locator('.snippet-pill, .zen-close-btn, .zen-save-btn, .zen-done-btn').evaluateAll(nodes =>
+      nodes.map(node => ({ label: node.textContent, width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height })));
+    expect(controls.filter(control => control.width < 44 || control.height < 44)).toEqual([]);
     await page.screenshot({ path: info.outputPath('journal-zen.png'), animations: 'disabled' });
     await editor.press('Escape');
     await expect(dialog).toHaveCount(0);

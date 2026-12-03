@@ -52,14 +52,16 @@ export function createAdminDashboardRepository(env: CloudflareEnvLike) {
     async memberSummary() {
       return env.DB.prepare(`
         SELECT COUNT(*) AS members,
-          SUM(CASE WHEN role = 'user' THEN 1 ELSE 0 END) AS users,
-          SUM(CASE WHEN role = 'ctv' THEN 1 ELSE 0 END) AS collaborators,
+          SUM(CASE WHEN role <> 'admin' THEN 1 ELSE 0 END) AS users,
+          0 AS collaborators,
           SUM(CASE WHEN role = 'admin' THEN 1 ELSE 0 END) AS admins
         FROM app_users
       `).first<Record<string, unknown>>();
     },
 
     async trafficSummary(today: string, monthStart: string, yearStart: string, rangeStart: string, rangeEnd: string) {
+      const minDate = [today, monthStart, yearStart, rangeStart].sort()[0];
+      const maxDate = [today, rangeEnd].sort().at(-1)!;
       return env.DB.prepare(`
         SELECT
           COUNT(DISTINCT CASE WHEN visit_date = ? THEN visitor_id_hash END) AS today,
@@ -67,7 +69,8 @@ export function createAdminDashboardRepository(env: CloudflareEnvLike) {
           COUNT(DISTINCT CASE WHEN visit_date >= ? AND visit_date <= ? THEN visitor_id_hash END) AS this_year,
           COUNT(DISTINCT CASE WHEN visit_date >= ? AND visit_date <= ? THEN visitor_id_hash END) AS range_visitors
         FROM visitor_daily_presence
-      `).bind(today, monthStart, today, yearStart, today, rangeStart, rangeEnd).first<Record<string, unknown>>();
+        WHERE visit_date >= ? AND visit_date <= ?
+      `).bind(today, monthStart, today, yearStart, today, rangeStart, rangeEnd, minDate, maxDate).first<Record<string, unknown>>();
     },
 
     async trafficSeries(startDate: string, endDate: string, interval: AdminTrafficInterval): Promise<DailyTrafficRow[]> {

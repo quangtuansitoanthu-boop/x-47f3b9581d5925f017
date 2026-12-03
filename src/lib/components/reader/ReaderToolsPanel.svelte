@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SlidersHorizontal, X } from '@lucide/svelte';
   import { onMount, tick, type Snippet } from 'svelte';
   import { readerPanelKeyboard } from '$lib/browser/reader-panel-keyboard';
   import { getLocaleContext } from '$lib/stores/locale.svelte';
@@ -59,7 +60,7 @@
         const width = trigger?.offsetWidth || 110;
         const height = trigger?.offsetHeight || 46;
         const pos = clampToolsPosition(parsed.x, parsed.y, width, height);
-        toggleStyle = `left:${pos.left}px;top:${pos.top}px;right:auto;bottom:auto`;
+        toggleStyle = `left:${pos.left}px;--reader-tools-top:${pos.top}px;right:auto;bottom:auto`;
       }
     } catch {
       // Ignore corrupt position
@@ -86,7 +87,7 @@
     const width = button.offsetWidth || 110;
     const height = button.offsetHeight || 46;
     const pos = clampToolsPosition(dragStart.left + deltaX, dragStart.top + deltaY, width, height);
-    toggleStyle = `left:${pos.left}px;top:${pos.top}px;right:auto;bottom:auto`;
+    toggleStyle = `left:${pos.left}px;--reader-tools-top:${pos.top}px;right:auto;bottom:auto`;
   }
 
   function finishDrag(event: PointerEvent) {
@@ -139,7 +140,7 @@
       if (!toggleStyle || !trigger) return;
       const rect = trigger.getBoundingClientRect();
       const pos = clampToolsPosition(rect.left, rect.top, trigger.offsetWidth, trigger.offsetHeight);
-      toggleStyle = `left:${pos.left}px;top:${pos.top}px;right:auto;bottom:auto`;
+      toggleStyle = `left:${pos.left}px;--reader-tools-top:${pos.top}px;right:auto;bottom:auto`;
     };
     onResize();
     window.addEventListener('resize', onResize);
@@ -169,10 +170,7 @@
   onclick={handleClick}
 >
   <span class="tools-toggle-icon" aria-hidden="true">
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-    </svg>
+    <SlidersHorizontal size={17} strokeWidth={2.1} />
   </span>
   <span>{isEn ? 'Tools' : 'Công cụ'}</span>
 </button>
@@ -201,14 +199,11 @@
     <div class="sheet-drag-handle" aria-hidden="true"></div>
     <div class="sheet-title-group">
       <span class="sheet-title-icon" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-        </svg>
+        <SlidersHorizontal size={18} strokeWidth={2.1} />
       </span>
       <strong>{isEn ? 'Reading Tools & Study' : 'Công cụ đọc & nghiên cứu'}</strong>
     </div>
-    <button type="button" class="sheet-close-btn" aria-label={isEn ? 'Close tools' : 'Đóng công cụ'} onclick={() => void toggle()}>✕</button>
+    <button type="button" class="sheet-close-btn" aria-label={isEn ? 'Close tools' : 'Đóng công cụ'} onclick={() => void toggle()}><X size={18} strokeWidth={2.2} aria-hidden="true" /></button>
   </header>
   <div class="reader-tools-content">
     {@render children()}
@@ -221,6 +216,7 @@
   @media(max-width:768px){
     .reader-tools-toggle{
       position:fixed;
+      top:clamp(calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 8px), var(--reader-tools-top), calc(100dvh - max(var(--bottom-nav-clearance, 0px), var(--audio-player-top, 0px)) - var(--touch-target-size) - 8px));
       z-index:1050;
       left:14px;
       bottom:calc(72px + env(safe-area-inset-bottom));
@@ -234,7 +230,7 @@
       border-radius:20px;
       background:var(--card);
       color:var(--text);
-      box-shadow:0 4px 16px rgba(0,0,0,.12),0 0 0 1px rgba(212,168,75,.2);
+      box-shadow:0 4px 16px rgba(0,0,0,.12),0 0 0 1px color-mix(in srgb,var(--gold) 18%,transparent);
       font:600 var(--font-size-label) var(--font-app);
       cursor:grab;
       touch-action:none;
@@ -332,9 +328,9 @@
     .sheet-title-group{
       display:flex;
       align-items:center;
-      gap:7px;
+      gap:8px;
       color:var(--text);
-      font:700 var(--font-size-label) var(--font-app);
+      font:700 var(--font-size-card-title) var(--font-app);
     }
     .sheet-title-icon{
       display:inline-flex;
@@ -351,9 +347,8 @@
       border:1px solid var(--border2);
       border-radius:50%;
       background:var(--bg2);
-      color:var(--muted);
+      color:var(--text2);
       cursor:pointer;
-      font-size:12px;
       transition:background .15s,color .15s,transform .15s;
     }
     .reader-tools-panel>header button.sheet-close-btn:hover{

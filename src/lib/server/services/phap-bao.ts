@@ -30,8 +30,25 @@ export async function listPublicPhapBaoItems(env: CloudflareEnvLike): Promise<Ph
     SELECT id, loai, tieu_de, mo_ta, anh_url, link_shopee, con_hang, so_thu_tu, created_at, updated_at
     FROM phap_bao_items
     ORDER BY so_thu_tu ASC, created_at ASC
+    LIMIT 200
   `).all<PhapBaoItemRecord>();
   return result.results ?? [];
+}
+
+function validateShopeeLink(raw: unknown): string {
+  const linkShopee = String(raw ?? '').trim();
+  if (!linkShopee || linkShopee.length > 2000) {
+    throw new ServerInputError(400, 'invalid_shopee_link', 'Link Shopee không hợp lệ.');
+  }
+  try {
+    const parsed = new URL(linkShopee);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('invalid-protocol');
+    }
+  } catch {
+    throw new ServerInputError(400, 'invalid_shopee_link', 'Link Shopee không hợp lệ.');
+  }
+  return linkShopee;
 }
 
 export async function createPhapBaoItem(
@@ -56,10 +73,7 @@ export async function createPhapBaoItem(
     throw new ServerInputError(400, 'invalid_title', 'Tên kinh/pháp bảo không được để trống.');
   }
 
-  const linkShopee = String(input.link_shopee ?? '').trim();
-  if (!linkShopee || linkShopee.length > 2000) {
-    throw new ServerInputError(400, 'invalid_shopee_link', 'Link Shopee không hợp lệ.');
-  }
+  const linkShopee = validateShopeeLink(input.link_shopee);
 
   const moTa = String(input.mo_ta ?? '').trim();
   const anhUrl = String(input.anh_url ?? '').trim();
@@ -116,10 +130,7 @@ export async function updatePhapBaoItem(
     throw new ServerInputError(400, 'invalid_title', 'Tên kinh/pháp bảo không được để trống.');
   }
 
-  const linkShopee = String(input.link_shopee ?? '').trim();
-  if (!linkShopee || linkShopee.length > 2000) {
-    throw new ServerInputError(400, 'invalid_shopee_link', 'Link Shopee không hợp lệ.');
-  }
+  const linkShopee = validateShopeeLink(input.link_shopee);
 
   const moTa = String(input.mo_ta ?? '').trim();
   const anhUrl = String(input.anh_url ?? '').trim();

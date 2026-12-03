@@ -10,7 +10,8 @@ import {
 } from './offline-pdf-database';
 import { isOnlineOnlyBook } from '$lib/domain/online-only-policy';
 import { isContentAvailable } from './ios-content-policy';
-import { resolveApiUrl } from './native-api';
+import { assertCompleteDownload } from './download-integrity';
+import { resolvePublicUpdateUrl } from './native-api';
 
 export const OFFLINE_PDF_MAX_BYTES = 80 * 1024 * 1024;
 export const OFFLINE_PDF_SAFE_QUOTA_RATIO = 0.9;
@@ -99,14 +100,27 @@ function declaredResponseSize(response: Response): number | null {
   return null;
 }
 
+/** Public R2 reads must not depend on the origin that owns the login cookie. */
+export function resolvePdfRequestUrl(sourceUrl: string): string {
+  const path = sourceUrl.replace(/^https?:\/\/media\.quangtu\.vn\//u, '/api/media/');
+  return path.startsWith('/api/media/') ? resolvePublicUpdateUrl(path) : sourceUrl;
+}
+
 export async function probePdfTotalBytes(
   sourceUrl: string,
   fetcher: typeof fetch = fetch,
   signal?: AbortSignal,
 ): Promise<number | null> {
+  return probePdfTotalBytesAtUrl(resolvePdfRequestUrl(sourceUrl), fetcher, signal);
+}
+
+/** Probe the transport that just succeeded; do not remap a direct fallback back to the proxy. */
+async function probePdfTotalBytesAtUrl(
+  targetUrl: string,
+  fetcher: typeof fetch,
+  signal?: AbortSignal,
+): Promise<number | null> {
   throwIfAborted(signal);
-  const mediaPath = sourceUrl.replace(/^https?:\/\/media\.quangtu\.vn\//u, '/api/media/');
-  const targetUrl = mediaPath.startsWith('/api/media/') ? resolveApiUrl(mediaPath) : sourceUrl;
   try {
     const head = await fetcher(targetUrl, { method: 'HEAD', cache: 'no-store', signal });
     throwIfAborted(signal);
@@ -199,9 +213,8 @@ async function performDownload(
   throwIfAborted(options.signal);
   if (quota.hardLimitBytes <= 0) throw new Error('offline_pdf_quota_exceeded');
 
-  const mediaPath = input.sourceUrl.replace(/^https?:\/\/media\.quangtu\.vn\//u, '/api/media/');
-  const proxyUrl = mediaPath.startsWith('/api/media/') ? resolveApiUrl(mediaPath) : '';
-  const fetchUrl = proxyUrl || input.sourceUrl;
+  const fetchUrl = resolvePdfRequestUrl(input.sourceUrl);
+  let responseUrl = fetchUrl;
 
   const fetcher = options.fetcher ?? fetch;
   let response: Response;
@@ -214,32 +227,25 @@ async function performDownload(
     if (!response.ok || response.type === 'opaque') throw new Error(`offline_pdf_fetch_failed:${response.status}`);
   } catch (err) {
     if (options.signal?.aborted) throw err;
-    if (proxyUrl && fetchUrl !== proxyUrl) {
-      response = await fetcher(proxyUrl, {
-        cache: 'no-store',
-        signal: options.signal,
-      });
-      if (!response.ok || response.type === 'opaque') throw err;
-    } else if (fetchUrl !== input.sourceUrl) {
-      response = await fetcher(input.sourceUrl, {
-        cache: 'no-store',
-        signal: options.signal,
-      });
-      if (!response.ok || response.type === 'opaque') throw err;
-    } else {
-      throw err;
-    }
+    if (fetchUrl === input.sourceUrl) throw err;
+    responseUrl = input.sourceUrl;
+    response = await fetcher(input.sourceUrl, {
+      cache: 'no-store',
+      signal: options.signal,
+    });
+    if (!response.ok || response.type === 'opaque') throw err;
   }
 
   let total = declaredResponseSize(response);
   if (total === null) {
-    total = await probePdfTotalBytes(fetchUrl, fetcher, options.signal);
+    total = await probePdfTotalBytesAtUrl(responseUrl, fetcher, options.signal);
   }
   const bytes = await readResponseWithinLimit(response, quota.hardLimitBytes, options.signal, options.onProgress, total);
   const sourceRespVersion = sourceVersion(response, bytes.byteLength);
 
   throwIfAborted(options.signal);
   if (bytes.byteLength > quota.hardLimitBytes) throw new Error('offline_pdf_too_large');
+  assertCompleteDownload(response, bytes.byteLength, 'offline_pdf_invalid_content');
   assertPdfSignature(bytes);
   const contentType = 'application/pdf';
   const blob = new Blob([bytes.buffer as ArrayBuffer], { type: contentType });
@@ -309,8 +315,7 @@ export async function probeOfflinePdfSourceVersion(
   sourceUrl: string,
   fetcher: typeof fetch = fetch,
 ): Promise<string | null> {
-  const mediaPath = sourceUrl.replace(/^https?:\/\/media\.quangtu\.vn\//u, '/api/media/');
-  const targetUrl = mediaPath.startsWith('/api/media/') ? resolveApiUrl(mediaPath) : sourceUrl;
+  const targetUrl = resolvePdfRequestUrl(sourceUrl);
   const response = await fetcher(targetUrl, {
     method: 'HEAD',
     cache: 'no-store',
@@ -326,6 +331,7 @@ export async function readPdfOfflineState(
   input: OfflinePdfDownloadInput,
   reader: typeof getOfflinePdf = getOfflinePdf,
 ): Promise<OfflinePdfRecord | null> {
+  if (!isContentAvailable({ id: input.documentId, title: input.title })) return null;
   return reader(input.principalId, input.documentId);
 }
 

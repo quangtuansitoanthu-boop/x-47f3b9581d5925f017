@@ -2,12 +2,11 @@ import type { LibraryArticle } from '$lib/components/library/article';
 import { isOnlineOnlyBook } from '$lib/domain/online-only-policy';
 import { isContentAvailable } from './ios-content-policy';
 import { isHtmlResponse, resolveApiUrl } from '$lib/browser/native-api';
-import offlineArticlesRaw from '$lib/data/offline-bundled-articles.json';
+import { storeDownloadedBookResponse } from './native-api-cache';
+import bundledBookIdsRaw from '$lib/data/bundled-book-ids.json';
 
 export const DOWNLOADED_BOOKS_STORAGE_KEY = 'tutam_downloaded_books_v1';
 export const DISMISSED_NEW_BOOKS_STORAGE_KEY = 'tutam_dismissed_new_books_v1';
-const CACHE_NAME = 'tutam-api-v1';
-const CACHE_ORIGIN = 'https://tutam-cache.local';
 
 export interface DownloadedBookInfo {
   id: string;
@@ -18,11 +17,8 @@ export interface DownloadedBookInfo {
 }
 
 // Tập hợp ID các sách đã được đóng gói sẵn trong file app tĩnh
-const bundledArticles = Array.isArray(offlineArticlesRaw) ? offlineArticlesRaw : [];
 const bundledBookIds = new Set<string>(
-  bundledArticles
-    .filter((a: any) => Boolean(a.has_muc_luc || (Number(a.so_tap || 0) > 0)))
-    .map((a: any) => String(a.id || ''))
+  Array.isArray(bundledBookIdsRaw) ? bundledBookIdsRaw.map((id) => String(id || '')).filter(Boolean) : []
 );
 
 function getStorage(): Storage | null {
@@ -117,20 +113,6 @@ export function dismissNewBooks(bookIds: string[]): void {
   } catch {}
 }
 
-async function cacheJson(path: string, payload: unknown): Promise<void> {
-  if (typeof caches === 'undefined') throw new Error('offline_book_cache_unavailable');
-  const cache = await caches.open(CACHE_NAME);
-  const key = `${CACHE_ORIGIN}${path}`;
-  const response = new Response(JSON.stringify(payload), {
-    status: 200,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'x-tutam-cached-at': new Date().toISOString()
-    }
-  });
-  await cache.put(key, response);
-}
-
 export function purgeOnlineOnlyBooksFromOfflineStorage(): void {
   const downloaded = readDownloadedBooks();
   let changed = false;
@@ -155,13 +137,14 @@ export async function downloadBookOffline(
   if (!isContentAvailable(book) || isOnlineOnlyBook(book.title, book.author, book.id)) {
     throw new Error('Sách này chỉ được đọc trực tuyến, không hỗ trợ tải về máy.');
   }
+  if (book.status !== 'Hoàn thành') throw new Error('offline_book_not_public');
 
   onProgress?.(`Đang tải mục lục sách "${book.title}"...`);
 
   // 1. Tải danh sách chương
   const chaptersEndpoint = `/api/articles/${encodeURIComponent(book.id)}/chapters?order=so_thu_tu.asc&limit=5000`;
   const chaptersUrl = resolveApiUrl(chaptersEndpoint);
-  const chaptersRes = await fetch(chaptersUrl, { headers: { accept: 'application/json' } });
+  const chaptersRes = await fetch(chaptersUrl, { credentials: 'omit', headers: { accept: 'application/json' } });
   if (!chaptersRes.ok || isHtmlResponse(chaptersRes)) {
     throw new Error('Không thể tải mục lục sách từ máy chủ.');
   }
@@ -182,7 +165,7 @@ export async function downloadBookOffline(
       }
       onProgress?.(`Đang lưu chương ${i + 1}/${total}...`);
       const singleChapPath = `/api/articles/${encodeURIComponent(book.id)}/chapters?so_thu_tu=eq.${order}&limit=5000`;
-      const chapRes = await fetch(resolveApiUrl(singleChapPath), { headers: { accept: 'application/json' } });
+      const chapRes = await fetch(resolveApiUrl(singleChapPath), { credentials: 'omit', headers: { accept: 'application/json' } });
       if (!chapRes.ok || isHtmlResponse(chapRes)) throw new Error('offline_book_chapter_download_failed');
       const chapPayload: unknown = await chapRes.json();
       const complete = Array.isArray(chapPayload) ? chapPayload.find(row => row && typeof row === 'object'
@@ -192,15 +175,21 @@ export async function downloadBookOffline(
       if (!complete) {
         throw new Error('offline_book_incomplete_chapter');
       }
-      await cacheJson(singleChapPath, [complete]);
+      await storeDownloadedBookResponse(singleChapPath, [complete]);
       chapters[i] = { ...ch, ...complete };
     }
   }
 
   // 3. Cache thông tin chi tiết bài viết
-  await cacheJson(`/api/articles/${encodeURIComponent(book.id)}`, book);
+  await storeDownloadedBookResponse(`/api/articles/${encodeURIComponent(book.id)}`, {
+    id: book.id, tieu_de: book.originalTitle ?? book.title, tom_tat: book.originalSummary ?? book.summary,
+    noi_dung: book.content, danh_muc: book.category, tags: book.tags.join(','), tac_gia: book.originalAuthor ?? book.author,
+    anh_url: book.imageUrl, noi_bat: book.featured ? 1 : 0, ngay_dang: book.publishedAt,
+    has_muc_luc: book.hasTableOfContents ? 1 : 0, so_tap: book.volumeCount, trang_thai: book.status,
+    pdf_url: book.pdfUrl, link_ngoai: book.externalUrl ?? '', created_at: book.createdAt, updated_at: book.updatedAt,
+  });
   // Chỉ thay mục lục cũ sau khi mọi chương đã đầy đủ; cache từng chương vẫn giữ để thử lại.
-  await cacheJson(chaptersEndpoint, chapters);
+  await storeDownloadedBookResponse(chaptersEndpoint, chapters);
 
   // 4. Lưu vào danh sách đã tải
   const downloaded = readDownloadedBooks();

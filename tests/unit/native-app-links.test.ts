@@ -410,3 +410,144 @@ describe('root-owned native link lifecycle', () => {
     stop();
   });
 });
+
+
+describe('native launch fallback consumption across document remounts', () => {
+  function sessionWindow() {
+    const values = new Map<string, string>();
+    const location = { pathname: '/', search: '', hash: '' };
+    const sessionStorage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      clear: () => values.clear(),
+    };
+    const windowEvents = Object.assign(new EventTarget(), { location, sessionStorage });
+    vi.stubGlobal('window', windowEvents);
+    const navigate = vi.fn((path: string) => {
+      const url = new URL(path, 'https://quangtu.vn');
+      Object.assign(location, { pathname: url.pathname, search: url.search, hash: url.hash });
+    });
+    return { values, location, sessionStorage, navigate };
+  }
+
+  it('does not replay a retained cold URL after a document remount, but accepts fresh repeated warm events', async () => {
+    const state = sessionWindow();
+    mocks.launch.mockResolvedValue({ url: 'vn.quangtu.tutam:///tu-tap?action=rosary' });
+    const stop = startNativeAppLinks(state.navigate);
+    await vi.waitFor(() => expect(state.navigate).toHaveBeenCalledWith('/tu-tap?action=rosary'));
+    const onFirstUrl = mocks.appListener.mock.calls.at(-1)![1] as (value: { url: string }) => void;
+    onFirstUrl({ url: 'vn.quangtu.tutam:///phap-thoai' });
+    expect(state.navigate).toHaveBeenLastCalledWith('/phap-thoai');
+    stop();
+    Object.assign(state.location, { pathname: '/ca-nhan', search: '', hash: '' });
+    state.navigate.mockClear();
+    const stopNext = startNativeAppLinks(state.navigate);
+    await vi.waitFor(() => expect(mocks.launch).toHaveBeenCalledTimes(2));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(state.navigate).not.toHaveBeenCalled();
+    const onUrl = mocks.appListener.mock.calls.at(-1)![1] as (value: { url: string }) => void;
+    onUrl({ url: 'vn.quangtu.tutam:///tu-tap?action=rosary' });
+    expect(state.navigate).toHaveBeenCalledWith('/tu-tap?action=rosary');
+    stopNext();
+  });
+
+  it('marks an obsolete late getter as consumed after a newer warm intent', async () => {
+    const state = sessionWindow();
+    let finish!: (value: { url: string }) => void;
+    mocks.launch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const stop = startNativeAppLinks(state.navigate);
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    const onUrl = mocks.appListener.mock.calls.at(-1)![1] as (value: { url: string }) => void;
+    onUrl({ url: 'vn.quangtu.tutam:///phap-thoai' });
+    finish({ url: 'vn.quangtu.tutam:///tu-tap?action=rosary' });
+    await vi.waitFor(() => expect(state.navigate).toHaveBeenCalledTimes(1));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    stop();
+    mocks.launch.mockResolvedValue({ url: 'vn.quangtu.tutam:///tu-tap?action=rosary' });
+    state.navigate.mockClear();
+    const next = startNativeAppLinks(state.navigate);
+    await vi.waitFor(() => expect(mocks.launch).toHaveBeenCalledTimes(2));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(state.navigate).not.toHaveBeenCalled();
+    next();
+  });
+
+  it('does not replay the last warm URL when the iOS getter retains it', async () => {
+    const state = sessionWindow();
+    const url = 'vn.quangtu.tutam:///phap-thoai';
+    const stop = startNativeAppLinks(state.navigate);
+    await vi.waitFor(() => expect(mocks.launch).toHaveBeenCalledOnce());
+    const onUrl = mocks.appListener.mock.calls.at(-1)![1] as (value: { url: string }) => void;
+    onUrl({ url });
+    expect(state.navigate).toHaveBeenCalledWith('/phap-thoai');
+    stop();
+
+    Object.assign(state.location, { pathname: '/', search: '', hash: '' });
+    state.navigate.mockClear();
+    mocks.launch.mockResolvedValue({ url });
+    const next = startNativeAppLinks(state.navigate);
+    await vi.waitFor(() => expect(mocks.launch).toHaveBeenCalledTimes(2));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(state.navigate).not.toHaveBeenCalled();
+    next();
+  });
+
+  it('remembers the Android launch URL when its warm event arrives before the getter', async () => {
+    const state = sessionWindow();
+    const url = 'vn.quangtu.tutam:///kinh-sach';
+    let finish!: (value: { url: string }) => void;
+    mocks.launch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const first = startNativeAppLinks(state.navigate);
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    const onUrl = mocks.appListener.mock.calls.at(-1)![1] as (value: { url: string }) => void;
+    onUrl({ url });
+    finish({ url });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(state.navigate).toHaveBeenCalledExactlyOnceWith('/kinh-sach');
+    onUrl({ url: 'vn.quangtu.tutam:///ca-nhan' });
+    expect(state.navigate).toHaveBeenLastCalledWith('/ca-nhan');
+    first();
+
+    mocks.launch.mockResolvedValue({ url });
+    state.navigate.mockClear();
+    const next = startNativeAppLinks(state.navigate);
+    try {
+      await vi.waitFor(() => expect(mocks.launch).toHaveBeenCalledTimes(2));
+      expect(state.navigate).not.toHaveBeenCalled();
+    } finally { next(); }
+  });
+
+  it('honors a raw launch URL stored by an earlier app version', async () => {
+    const state = sessionWindow();
+    const url = 'vn.quangtu.tutam:///kinh-sach';
+    state.sessionStorage.setItem('tutam_native_launch_consumed_url_v2', url);
+    mocks.launch.mockResolvedValue({ url });
+    const stop = startNativeAppLinks(state.navigate);
+    try {
+      await vi.waitFor(() => expect(mocks.launch).toHaveBeenCalledOnce());
+      expect(state.navigate).not.toHaveBeenCalled();
+    } finally { stop(); }
+  });
+
+  it('accepts the same cold URL in a new WebView browsing session', async () => {
+    const state = sessionWindow();
+    mocks.launch.mockResolvedValue({ url: 'vn.quangtu.tutam:///ca-nhan?tab=account' });
+    const stop = startNativeAppLinks(state.navigate);
+    await vi.waitFor(() => expect(state.navigate).toHaveBeenCalledTimes(1));
+    stop();
+    state.sessionStorage.clear();
+    Object.assign(state.location, { pathname: '/', search: '', hash: '' });
+    const next = startNativeAppLinks(state.navigate);
+    await vi.waitFor(() => expect(state.navigate).toHaveBeenCalledTimes(2));
+    next();
+  });
+
+  it('still accepts cold links when session storage is unavailable', async () => {
+    const state = sessionWindow();
+    state.sessionStorage.getItem = () => { throw new Error('storage disabled'); };
+    mocks.launch.mockResolvedValue({ url: 'vn.quangtu.tutam:///kinh-sach' });
+    const stop = startNativeAppLinks(state.navigate);
+    await vi.waitFor(() => expect(state.navigate).toHaveBeenCalledWith('/kinh-sach'));
+    stop();
+  });
+});

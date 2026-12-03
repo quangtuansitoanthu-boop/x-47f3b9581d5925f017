@@ -4,21 +4,23 @@
   import { createInfiniteQuery, createQuery, useQueryClient, type InfiniteData } from '@tanstack/svelte-query';
   import { getLocaleContext } from '$lib/stores/locale.svelte';
   import { getBrowserSessionSnapshot, SESSION_CHANGE_EVENT } from '$lib/stores/session.svelte';
-  import { mindfulCommunityCopy } from '$lib/i18n/mindful-community-copy';
+  import { mindfulCommunityCopy, mindfulReactionTemplateText } from '$lib/i18n/mindful-community-copy';
   import { personalPracticeCopy } from '$lib/i18n/personal-practice-copy';
   import { MINDFUL_REACTION_TEMPLATES, type MindfulPost, type MindfulPostPage } from '$lib/contracts/mindful-community';
   import type { MindfulNotification, MindfulNotificationPage, MindfulPostContext } from '$lib/contracts/mindful-notifications';
   import { COMMUNITY_BLOCKS_CHANGED_EVENT, type CommunityBlocksChangedDetail } from '$lib/contracts/community-moderation';
-  import { fetchMindfulPostContext, fetchMindfulPosts, sendMindfulReaction, deleteMindfulPost, MINDFUL_COMMUNITY_QUERY_POLICY } from '$lib/browser/mindful-community-client';
+  import { fetchMindfulPostContext, fetchMindfulPosts, sendMindfulReaction, deleteMindfulPost, MindfulCommunityError, MINDFUL_COMMUNITY_QUERY_POLICY } from '$lib/browser/mindful-community-client';
   import { serverStateKeys } from '$lib/browser/server-state';
   import { getVietnamIsoDate } from '$lib/domain/practice/stats';
   import { countReflectionWords } from '$lib/domain/practice/personal-practice';
   import RosarySelect from '../rosary/RosarySelect.svelte';
   import PracticeConfirmDialog from '../dialog/PracticeConfirmDialog.svelte';
   import MindfulReactions from './MindfulReactions.svelte';
-  let { principalId = null, nickname = '', active = true, targetPostId = null, targetReactionId = null, targetIntent = 0, targetOnly = false, targetVisible = true, onTargetClose = () => {} }: {
-    principalId?: string | null; nickname?: string; active?: boolean; targetPostId?: string | null;
-    targetReactionId?: string | null; targetIntent?: number; targetOnly?: boolean; targetVisible?: boolean; onTargetClose?: () => void;
+  import MindfulReviewNotice from '../personal/MindfulReviewNotice.svelte';
+  import { isMindfulPostPublic, mindfulPostPublishedAt } from '$lib/domain/practice/mindful-post-review';
+  let { principalId = null, canModerate = false, nickname = '', active = true, targetPostId = null, targetReactionId = null, targetIntent = 0, targetOnly = false, targetVisible = true, onTargetClose = () => {}, onSignIn = () => {} }: {
+    principalId?: string | null; canModerate?: boolean; nickname?: string; active?: boolean; targetPostId?: string | null;
+    targetReactionId?: string | null; targetIntent?: number; targetOnly?: boolean; targetVisible?: boolean; onTargetClose?: () => void; onSignIn?: (button: EventTarget | null) => void;
   } = $props();
   const locale = getLocaleContext();
   const isEn = $derived(locale.current === 'en');
@@ -30,12 +32,16 @@
   let today = $state(getVietnamIsoDate());
   let online = $state(browser ? navigator.onLine !== false : true);
   let message = $state('');
+  let reactionNotice = $state<{ postId: string; reason: 'guest' | 'nickname' } | null>(null);
   let selected = $state<MindfulPost | null>(null);
   let deleting = $state<MindfulPost | null>(null);
+  const withdrawing = $derived(deleting?.status === 'hidden' && deleting.reviewState === 'pending');
+  const removingRejected = $derived(deleting?.status === 'hidden' && deleting.reviewState === 'rejected');
   let viewing = $state<MindfulPost | null>(null);
   let templateId = $state('');
   let busy = $state(false);
   let expandedPosts = $state<Record<string, boolean>>({});
+  let showPolicy = $state(false);
   let controller: AbortController | null = null;
   let generation = 0;
   let midnightTimer: ReturnType<typeof setTimeout> | undefined;
@@ -67,7 +73,7 @@
       const post: MindfulPost | undefined = data?.id === targetPostId ? query.state.data as MindfulPost
         : data?.post ?? data?.pages?.flatMap(page => page.items).find(item => item.id === targetPostId);
       const focused = notification ?? (data?.notification?.id === targetReactionId ? data.notification : undefined);
-      if (post?.id === targetPostId && post.isOwn && post.status === 'published'
+      if (post?.id === targetPostId && post.isOwn && isMindfulPostPublic(post)
         && typeof post.content === 'string' && typeof post.nickname === 'string' && typeof post.viewerReacted === 'boolean'
         && ['repentance', 'good_deed'].includes(post.kind) && Number.isFinite(Date.parse(post.createdAt)) && Number.isFinite(post.reactionCount)
         && (!targetReactionId || focused)) {
@@ -87,7 +93,7 @@
     };
   });
   const targetPost = $derived(online && principalId && targetQuery.data?.post?.id === targetPostId
-    && targetQuery.data.post.isOwn && targetQuery.data.post.status === 'published' ? targetQuery.data.post : null);
+    && targetQuery.data.post.isOwn && isMindfulPostPublic(targetQuery.data.post) ? targetQuery.data.post : null);
   const targetNotification = $derived(targetPost && targetQuery.data?.notification?.id === targetReactionId
     ? targetQuery.data.notification : null);
   $effect(() => {
@@ -100,10 +106,10 @@
   });
   $effect(() => { if (!targetVisible) targetOpen = false; });
   function closeTarget() { targetOpen = false; onTargetClose(); }
-  function selectTab(value: typeof tab) { targetMode = false; targetOpen = false; tab = value; message = ''; onTargetClose(); }
+  function selectTab(value: typeof tab) { targetMode = false; targetOpen = false; tab = value; message = ''; reactionNotice = null; onTargetClose(); }
   function selectPeriod(value: string) {
     if (value !== 'all' && value !== 'today') return;
-    targetMode = false; targetOpen = false; refreshDay(); period = value; message = ''; onTargetClose();
+    targetMode = false; targetOpen = false; refreshDay(); period = value; message = ''; reactionNotice = null; onTargetClose();
   }
   const posts = createInfiniteQuery(() => {
     const selectedTab = tab, selectedPeriod = period;
@@ -116,26 +122,54 @@
     ...MINDFUL_COMMUNITY_QUERY_POLICY,
   }; });
   const items = $derived(targetMode ? (targetPost ? [targetPost] : [])
-    : [...(posts.data?.pages.flatMap(page => page.items) ?? [])].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id)));
+    : [...(posts.data?.pages.flatMap(page => page.items) ?? [])]
+      .filter(post => tab === 'mine' ? post.isOwn : isMindfulPostPublic(post))
+      .sort((a, b) => Date.parse(tab === 'mine' ? b.createdAt : mindfulPostPublishedAt(b)) - Date.parse(tab === 'mine' ? a.createdAt : mindfulPostPublishedAt(a)) || b.id.localeCompare(a.id)));
   const dateFormat = $derived(new Intl.DateTimeFormat(locale.current === 'en' ? 'en-GB' : 'vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }));
-  const templates = $derived(selected ? MINDFUL_REACTION_TEMPLATES[selected.kind].map(item => ({ value: item.id, label: item.text })) : []);
+  const templates = $derived(selected ? MINDFUL_REACTION_TEMPLATES[selected.kind].map(item => ({ value: item.id, label: mindfulReactionTemplateText(item.id, item.text, isEn) })) : []);
+  const periodOptions = $derived([
+    { value: 'all', label: t.all },
+    { value: 'today', label: t.today }
+  ]);
   const enabled = $derived(posts.data?.pages[0]?.enabled !== false);
   function updatePosts(update: (post: MindfulPost) => MindfulPost | null) {
     queryClient.setQueriesData<InfiniteData<MindfulPostPage>>({ queryKey: [...serverStateKeys.mindfulCommunity.principal(scope), 'posts'] }, data => data && ({
       ...data, pages: data.pages.map(page => ({ ...page, items: page.items.flatMap(item => { const next = update(item); return next ? [next] : []; }) })),
     }));
   }
-  function chooseReaction(post: MindfulPost) {
+  function chooseReaction(post: MindfulPost, button: EventTarget | null) {
     message = '';
-    if (!principalId) { message = t.guest; return; }
-    if (!nickname.trim()) { message = t.noNickname; return; }
-    if (post.viewerReacted || busy) return;
+    reactionNotice = null;
+    if (post.viewerReacted || busy || !online || !isMindfulPostPublic(post)) return;
+    if (!principalId) { reactionNotice = { postId: post.id, reason: 'guest' }; onSignIn(button); return; }
+    if (!nickname.trim()) { reactionNotice = { postId: post.id, reason: 'nickname' }; return; }
+
     selected = post;
     templateId = MINDFUL_REACTION_TEMPLATES[post.kind][0].id;
   }
+  function removalAction(post: MindfulPost): 'withdraw' | 'delete' | null {
+    if (!principalId || !post.isOwn) return null;
+    if (post.status === 'hidden') {
+      if (post.reviewState === 'pending') return 'withdraw';
+      if (post.reviewState === 'rejected') return 'delete';
+    }
+    return canModerate && isMindfulPostPublic(post) ? 'delete' : null;
+  }
+  function requestRemoval(post: MindfulPost) {
+    if (busy || !online) return;
+    if (!removalAction(post)) { message = t.removeUnavailable; return; }
+    message = '';
+    deleting = post;
+  }
   async function mutate(remove = false) {
-    const post = remove ? deleting : selected;
-    if (!post || !principalId || busy || !online) return;
+    if (!principalId || busy || !online) return;
+    const post = remove ? items.find(item => item.id === deleting?.id) : selected;
+    if (remove && (!post || removalAction(post) !== (withdrawing ? 'withdraw' : 'delete'))) {
+      deleting = null;
+      message = t.removeUnavailable;
+      return;
+    }
+    if (!post || (!remove && !isMindfulPostPublic(post))) return;
     const captured = principalId;
     const revision = generation;
     const operation = new AbortController(); controller = operation; busy = true; message = '';
@@ -168,11 +202,15 @@
         void queryClient.invalidateQueries({ queryKey: serverStateKeys.mindfulCommunity.reactions(scope, post.id), exact: true, refetchType: 'none' });
       }
       selected = null; deleting = null;
-    } catch {
-      if (captured === principalId && revision === generation && !operation.signal.aborted) message = t.failed;
+    } catch (error) {
+      if (captured !== principalId || revision !== generation || operation.signal.aborted) return;
+      if (remove && error instanceof MindfulCommunityError && [403, 404, 409].includes(error.status)) {
+        deleting = null;
+        message = t.removeUnavailable;
+      } else message = t.failed;
     } finally { if (captured === principalId && revision === generation) busy = false; }
   }
-  $effect(() => { scope; generation++; selected = null; deleting = null; viewing = null; message = ''; busy = false; controller?.abort(); });
+  $effect(() => { scope; generation++; reactionNotice = null; selected = null; deleting = null; viewing = null; message = ''; busy = false; controller?.abort(); });
   onMount(() => {
     let previousScope = scope;
     const network = () => { online = navigator.onLine !== false; refreshDay(); };
@@ -194,20 +232,135 @@
 </script>
 
 <section class="mindful-community" aria-labelledby="mindful-community-title" hidden={targetOnly}>
-  <h2 id="mindful-community-title">{t.title}</h2><p class="description">{t.privacy}</p>
-  <nav aria-label={t.title}>{#each [{ id: 'repentance', label: t.repentance }, { id: 'good_deed', label: t.good }, { id: 'mine', label: t.mine }] as item (item.id)}<button type="button" aria-pressed={tab === item.id} onclick={() => selectTab(item.id as typeof tab)}>{item.label}</button>{/each}</nav>
-  <div class="periods"><RosarySelect label={t.period} accessibleLabel={t.period} value={period} options={[{ value: 'all', label: t.all }, { value: 'today', label: t.today }]} onChange={selectPeriod} /></div>
-  {#if !online}<p role="status">{t.offline}</p>{/if}
-  {#if !principalId}<p>{t.guest}</p>{/if}
-  {#if message}<p class="error" role="alert">{message}</p>{/if}
-  {#if !enabled}<p>{t.disabled}</p>
-  {:else if !targetMode && posts.isPending && (tab !== 'mine' || principalId) && online}<p role="status">{t.loading}</p>
-  {:else if !targetMode && posts.isError}<p class="error" role="alert">{posts.error instanceof Error && posts.error.message === 'mindful_community_unavailable' ? t.unavailable : t.failed}</p><button type="button" disabled={!online} onclick={() => void posts.refetch()}>{t.retry}</button>
-  {:else if !items.length && (tab !== 'mine' || principalId)}<p>{t.empty}</p>{/if}
+  <div class="community-header">
+    <div class="community-title-row">
+      <div class="community-title-wrap">
+        <h2 id="mindful-community-title">
+          <span class="community-icon" aria-hidden="true">🪷</span>
+          <span>{t.title}</span>
+        </h2>
+        <p class="community-subtitle">{t.privacy}</p>
+      </div>
+      <button
+        type="button"
+        class="policy-info-btn"
+        onclick={() => showPolicy = !showPolicy}
+        aria-expanded={showPolicy}
+        aria-label={t.privacy}
+      >
+        <span aria-hidden="true">ℹ️</span>
+        <span>{isEn ? 'Rules' : 'Quy chuẩn'}</span>
+      </button>
+    </div>
+  </div>
+
+  {#if showPolicy}
+    <div class="policy-collapse">
+      <MindfulReviewNotice />
+    </div>
+  {/if}
+
+  <div class="community-controls">
+    <nav class="category-tabs" aria-label={t.title}>
+      <button
+        type="button"
+        class="category-tab category-tab--repentance"
+        class:category-tab--active={tab === 'repentance'}
+        aria-pressed={tab === 'repentance'}
+        onclick={() => selectTab('repentance')}
+      >{t.repentance}</button>
+      <button
+        type="button"
+        class="category-tab category-tab--good-deed"
+        class:category-tab--active={tab === 'good_deed'}
+        aria-pressed={tab === 'good_deed'}
+        onclick={() => selectTab('good_deed')}
+      >{t.good}</button>
+      <button
+        type="button"
+        class="category-tab category-tab--mine"
+        class:category-tab--active={tab === 'mine'}
+        aria-pressed={tab === 'mine'}
+        onclick={() => selectTab('mine')}
+      >{t.mine}</button>
+    </nav>
+
+    <div class="period-filter-row" role="group" aria-label={t.period}>
+      <span class="period-label">{t.period}</span>
+      <div class="period-pills">
+        {#each periodOptions as opt (opt.value)}
+          <button
+            type="button"
+            class="period-pill"
+            class:period-pill--active={period === opt.value}
+            aria-pressed={period === opt.value}
+            onclick={() => selectPeriod(opt.value as 'all' | 'today')}
+          >{opt.label}</button>
+        {/each}
+      </div>
+    </div>
+  </div>
+
+  {#if !online}
+    <div class="status-banner status-banner--offline" role="status">
+      <span>📡 {t.offline}</span>
+    </div>
+  {/if}
+  {#if !principalId}
+    <div class="status-banner status-banner--guest">
+      <span>🌸 {t.guest}</span>
+    </div>
+  {/if}
+  {#if message && !deleting}
+    <p class="error-banner" role="alert">{message}</p>
+  {/if}
+  {#if !enabled}
+    <p class="empty-state">{t.disabled}</p>
+  {:else if !targetMode && posts.isPending && (tab !== 'mine' || principalId) && online}
+    <div class="loading-state" role="status">
+      <span class="spinner" aria-hidden="true">⏳</span>
+      <span>{t.loading}</span>
+    </div>
+  {:else if !targetMode && posts.isError}
+    <div class="error-state">
+      <p class="error-text" role="alert">
+        {posts.error instanceof Error && posts.error.message === 'mindful_community_unavailable' ? t.unavailable : t.failed}
+      </p>
+      <button type="button" class="retry-btn" disabled={!online} onclick={() => void posts.refetch()}>{t.retry}</button>
+    </div>
+  {:else if !items.length && !posts.hasNextPage && (tab !== 'mine' || principalId)}
+    <div class="empty-state">
+      <span class="empty-icon" aria-hidden="true">🪷</span>
+      <p>{t.empty}</p>
+    </div>
+  {/if}
+
   {#each items as post (post.id)}
-    <article><header><div class="post-author"><span>{t.nickname}</span><strong>{post.nickname}</strong></div><time datetime={post.createdAt}>{dateFormat.format(new Date(post.createdAt))}</time></header>
+    {@const publicPost = isMindfulPostPublic(post)}
+    {@const action = removalAction(post)}
+    <article class="post-card post-card--{post.kind}">
+      <header class="post-header">
+        <div class="author-info">
+          <div class="author-avatar author-avatar--{post.kind}" aria-hidden="true">
+            {post.kind === 'good_deed' ? '🌸' : '🌿'}
+          </div>
+          <div class="author-details">
+            <strong class="author-name">{post.nickname}</strong>
+            <span class="author-badge">{isEn ? 'Fellow practitioner' : 'Đồng tu'}</span>
+          </div>
+        </div>
+
+        <div class="post-meta">
+          <span class="post-kind-chip post-kind-chip--{post.kind}">
+            {post.kind === 'good_deed' ? `🌸 ${t.good}` : `🌿 ${t.repentance}`}
+          </span>
+          <time class="post-time" datetime={tab === 'mine' ? post.createdAt : mindfulPostPublishedAt(post)}>
+            {dateFormat.format(new Date(tab === 'mine' ? post.createdAt : mindfulPostPublishedAt(post)))}
+          </time>
+        </div>
+      </header>
+
       <div class="post-body">
-        <span class="post-kind">{post.kind === 'good_deed' ? t.good : t.repentance}</span>
         {#if post.content.length <= 280 || expandedPosts[post.id]}
           <p class="content">{post.content}</p>
         {:else}
@@ -225,16 +378,87 @@
           </button>
         {/if}
       </div>
-      {#if post.status === 'published'}<div class="actions"><button type="button" disabled={post.viewerReacted || busy || !online || !principalId} onclick={() => chooseReaction(post)}>{post.viewerReacted ? (post.kind === 'good_deed' ? t.rejoiced : t.prayed) : (post.kind === 'good_deed' ? t.rejoice : t.pray)}</button><button type="button" disabled={!online} onclick={() => viewing = post}>{post.kind === 'good_deed' ? t.rejoices : t.prayers} · {post.reactionCount}</button></div>{:else}<p>{t.hidden}</p>{/if}
-      {#if post.isOwn}<button class="remove" type="button" disabled={busy || !online} onclick={() => deleting = post}>{t.delete}</button>{/if}
+
+      {#if post.isOwn && post.reviewState && post.reviewState !== 'legacy'}
+        <div class="post-review-slot">
+          <MindfulReviewNotice receipt={post} compact />
+        </div>
+      {/if}
+
+      {#if !publicPost && (!post.reviewState || post.reviewState === 'legacy')}
+        <p class="hidden-notice">{t.hidden}</p>
+      {/if}
+      {#if publicPost || action}
+        <footer class="post-footer actions">
+          {#if publicPost}
+            <div class="reaction-group">
+              <button
+                type="button"
+                class="react-action-btn react"
+                class:react-action-btn--reacted={post.viewerReacted}
+                disabled={post.viewerReacted || busy || !online}
+                onclick={event => chooseReaction(post, event.currentTarget)}
+              >
+                {#if post.viewerReacted}
+                  <span class="btn-icon" aria-hidden="true">✓</span>
+                  <span>{post.kind === 'good_deed' ? t.rejoiced : t.prayed}</span>
+                {:else}
+                  <span class="btn-icon" aria-hidden="true">{post.kind === 'good_deed' ? '🌸' : '🙏'}</span>
+                  <span>{post.kind === 'good_deed' ? t.rejoice : t.pray}</span>
+                {/if}
+              </button>
+
+              <button
+                type="button"
+                class="reaction-count-chip"
+                disabled={!online}
+                onclick={() => viewing = post}
+                title={post.kind === 'good_deed' ? t.rejoices : t.prayers}
+              >
+                <span class="count-icon" aria-hidden="true">💬</span>
+                <span>{post.reactionCount} {post.kind === 'good_deed' ? t.rejoices : t.prayers}</span>
+              </button>
+            </div>
+          {/if}
+
+          {#if action}
+            <button
+              class="remove-post-btn remove"
+              type="button"
+              disabled={busy || !online}
+              onclick={() => requestRemoval(post)}
+            >
+              <span class="remove-icon" aria-hidden="true">🗑️</span>
+              <span>{action === 'withdraw' ? t.withdraw : t.delete}</span>
+            </button>
+          {/if}
+        </footer>
+      {/if}
+
+      {#if reactionNotice?.postId === post.id}
+        <p class="error reaction-notice" role="alert">
+          {reactionNotice.reason === 'guest' ? t.guest : t.noNickname}
+        </p>
+      {/if}
     </article>
   {/each}
-  {#if !targetMode && posts.hasNextPage}<button class="more" type="button" disabled={posts.isFetchingNextPage || !online} onclick={() => void posts.fetchNextPage()}>{posts.isFetchingNextPage ? t.loading : t.more}</button>{/if}
+
+  {#if !targetMode && posts.hasNextPage}
+    <button class="more-btn more" type="button" disabled={posts.isFetchingNextPage || !online} onclick={() => void posts.fetchNextPage()}>
+      {posts.isFetchingNextPage ? t.loading : t.more}
+    </button>
+  {/if}
 </section>
+
 <PracticeConfirmDialog open={Boolean(selected)} title={selected?.kind === 'good_deed' ? t.rejoice : t.pray} description={t.once} cancelLabel={t.cancel} confirmLabel={t.send} {busy} onCancel={() => { if (!busy) selected = null; }} onConfirm={() => void mutate()}>
   {#snippet children()}<RosarySelect label={t.select} accessibleLabel={t.select} value={templateId} options={templates} onChange={value => { templateId = value; }} />{#if message}<p class="error" role="alert">{message}</p>{/if}{/snippet}
 </PracticeConfirmDialog>
-<PracticeConfirmDialog open={Boolean(deleting)} title={t.deleteTitle} description={t.deleteDescription} cancelLabel={t.cancel} confirmLabel={t.delete} {busy} onCancel={() => { if (!busy) deleting = null; }} onConfirm={() => void mutate(true)} />
+<PracticeConfirmDialog open={Boolean(deleting)} title={withdrawing ? t.withdrawTitle : t.deleteTitle}
+  description={withdrawing ? t.withdrawDescription : removingRejected ? t.deleteRejectedDescription : t.deleteDescription}
+  cancelLabel={t.cancel} confirmLabel={withdrawing ? t.withdraw : t.delete}
+  {busy} onCancel={() => { if (!busy) deleting = null; }} onConfirm={() => void mutate(true)}>
+  {#snippet children()}{#if message}<p class="error" role="alert">{message}</p>{/if}{/snippet}
+</PracticeConfirmDialog>
 {#if viewing}<MindfulReactions post={viewing} principalId={scope} {online} onClose={() => viewing = null} />{/if}
 {#if targetMode && targetOpen && targetPostId}
   <MindfulReactions post={targetPost} principalId={scope} requestedPostId={targetPostId} showPost={true} {online}
@@ -244,15 +468,472 @@
 {/if}
 
 <style>
-  .mindful-community{font-family:var(--font-app);color:var(--text);padding-block:var(--space-page)}h2{font-size:var(--font-size-section-title)}.description{color:var(--text2);font-size:var(--font-size-label);line-height:1.6}
-  nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(var(--space-page)/3);margin-block:var(--space-page)}
-  .periods{margin-block:calc(var(--space-page)/2)}
-  button{font:inherit;min-height:44px;min-width:44px;padding:calc(var(--space-page)/2);border:1px solid var(--border);border-radius:var(--radius-control);background:var(--bg2);color:var(--text);cursor:pointer;overflow-wrap:anywhere;box-shadow:var(--glass-button-shadow)}button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}button:disabled{opacity:.6;cursor:default}nav button{font-size:var(--font-size-label);font-weight:700}nav button[aria-pressed=true]{background:var(--gold-light);border-color:var(--gold);color:var(--brown)}
-  article{overflow:hidden;margin-block:var(--space-page);border:1px solid var(--dialog-glass-border);border-radius:var(--radius-card);background:var(--dialog-glass-background);box-shadow:var(--shadow)}
-  header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:calc(var(--space-page)/2);padding:calc(var(--space-page)*.75) var(--space-page);background:var(--bg2);border-bottom:1px solid var(--border2)}
-  .post-author{display:grid;min-width:0;flex:1;gap:calc(var(--space-page)*.2)}.post-author span{font-size:var(--font-size-meta);color:var(--text2)}header strong{font-size:var(--font-size-card-title);color:var(--brown);overflow-wrap:anywhere}time{color:var(--text2);font-size:var(--font-size-meta);white-space:nowrap}
-  .post-body{padding:var(--space-page)}.post-kind{font-size:var(--font-size-label);font-weight:700;color:var(--text2)}
-  .content{margin:calc(var(--space-page)*.5) 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--font-reader);font-size:var(--font-size-input);font-weight:400;line-height:1.75;text-align:start;color:var(--text)}
-  .expand-post-btn{min-height:44px;padding:calc(var(--space-page)*.2) 0;background:transparent;border:none;color:var(--brown,var(--gold));font-weight:700;font-size:var(--font-size-label);cursor:pointer;text-align:left;box-shadow:none;display:inline-flex;align-items:center}
-  .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(var(--space-page)/2);padding:0 var(--space-page) var(--space-page)}.actions button{font-size:var(--font-size-label)}.remove{margin:0 var(--space-page) var(--space-page);color:var(--danger-text)}.error{color:var(--danger-text);overflow-wrap:anywhere}.more{width:100%}
+  .mindful-community {
+    font-family: var(--font-app);
+    color: var(--text);
+    padding-bottom: var(--space-page);
+    min-width: 0;
+  }
+
+  /* Header cộng đồng */
+  .community-header {
+    margin-bottom: var(--space-page);
+  }
+  .community-title-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .community-title-wrap {
+    min-width: 0;
+    flex: 1;
+  }
+  .community-title-wrap h2 {
+    margin: 0;
+    font-size: var(--font-size-section-title);
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--brown, var(--text));
+  }
+  .community-icon {
+    font-size: 1.15rem;
+  }
+  .community-subtitle {
+    margin: 4px 0 0;
+    color: var(--text2);
+    font-size: var(--font-size-label);
+    line-height: 1.5;
+  }
+  .policy-info-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 6px 12px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    color: var(--text2);
+    font: 700 var(--font-size-label) var(--font-app);
+    cursor: pointer;
+    flex-shrink: 0;
+    box-shadow: var(--shadow-sm);
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .policy-info-btn:hover {
+    background: var(--gold-light);
+    border-color: var(--gold);
+    color: var(--brown);
+  }
+  .policy-collapse {
+    margin-bottom: var(--space-page);
+  }
+
+  /* Bộ điều khiển & bộ lọc 2 tầng */
+  .community-controls {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space-page) * 0.4);
+    margin-bottom: var(--space-page);
+    background: var(--card);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius-card);
+    padding: calc(var(--space-page) * 0.5);
+    box-shadow: var(--shadow-sm);
+  }
+  .category-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .category-tab {
+    min-height: 44px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    background: var(--bg);
+    color: var(--text2);
+    font: 700 var(--font-size-label)/1.3 var(--font-app);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    overflow-wrap: anywhere;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+  .category-tab--active {
+    background: var(--gold-light);
+    border-color: var(--gold);
+    color: var(--brown, var(--text));
+    font-weight: 800;
+    box-shadow: var(--shadow-sm);
+  }
+  .category-tab--repentance::before { content: '🌿 '; }
+  .category-tab--good-deed::before { content: '🌸 '; }
+  .category-tab--mine::before { content: '📿 '; }
+  .tab-icon {
+    font-size: 1.05rem;
+    flex-shrink: 0;
+  }
+  .period-filter-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--border2);
+  }
+  .period-label {
+    font-size: var(--font-size-meta);
+    font-weight: 700;
+    color: var(--text2);
+  }
+  .period-pills {
+    display: inline-flex;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .period-pill {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg2);
+    color: var(--text2);
+    font: 700 var(--font-size-meta) var(--font-app);
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+  .period-pill--active {
+    background: var(--gold);
+    border-color: var(--gold);
+    color: var(--on-gold);
+  }
+
+  /* Status banners */
+  .status-banner {
+    padding: 10px 14px;
+    border-radius: var(--radius-control);
+    margin-bottom: var(--space-page);
+    font-size: var(--font-size-label);
+    line-height: 1.5;
+  }
+  .status-banner--offline {
+    background: color-mix(in srgb, var(--danger-text, #c62828) 8%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--danger-text, #c62828) 25%, transparent);
+    color: var(--danger-text, #c62828);
+  }
+  .status-banner--guest {
+    background: var(--gold-light);
+    border: 1px solid var(--gold);
+    color: var(--brown, var(--text));
+  }
+  .error-banner {
+    padding: 10px 14px;
+    background: color-mix(in srgb, var(--danger-text, #c62828) 8%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--danger-text, #c62828) 25%, transparent);
+    border-radius: var(--radius-control);
+    color: var(--danger-text, #c62828);
+    margin-bottom: var(--space-page);
+    font-size: var(--font-size-label);
+  }
+  .loading-state,
+  .empty-state {
+    text-align: center;
+    padding: calc(var(--space-page) * 2) var(--space-page);
+    color: var(--text2);
+    font-size: var(--font-size-body);
+  }
+  .empty-icon {
+    font-size: 2.2rem;
+    display: block;
+    margin-bottom: 8px;
+  }
+  .error-state {
+    text-align: center;
+    padding: var(--space-page);
+  }
+  .error-text {
+    color: var(--danger-text, #c62828);
+    margin-bottom: 10px;
+  }
+  .retry-btn {
+    min-height: 40px;
+    padding: 6px 18px;
+    border: 1px solid var(--gold);
+    border-radius: 20px;
+    background: var(--gold);
+    color: var(--on-gold, #fff);
+    font: 700 var(--font-size-label) var(--font-app);
+    cursor: pointer;
+  }
+
+  /* Thẻ bài viết (Post Card) */
+  .post-card {
+    overflow: hidden;
+    margin-bottom: var(--space-page);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius-card);
+    background: var(--dialog-glass-background, var(--card));
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .post-card--repentance {
+    border-top: 3px solid var(--brown, #8b5e3c);
+  }
+  .post-card--good_deed {
+    border-top: 3px solid var(--gold, #dfb75c);
+  }
+
+  /* Post Header */
+  .post-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: calc(var(--space-page) * 0.6) calc(var(--space-page) * 0.75);
+    background: var(--bg2, var(--card));
+    border-bottom: 1px solid var(--border2);
+  }
+  .author-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .author-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 1.15rem;
+    background: var(--card);
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .author-avatar--repentance {
+    background: color-mix(in srgb, var(--brown, #8b5e3c) 12%, var(--card));
+    border-color: color-mix(in srgb, var(--brown, #8b5e3c) 30%, transparent);
+  }
+  .author-avatar--good_deed {
+    background: color-mix(in srgb, var(--gold, #dfb75c) 16%, var(--card));
+    border-color: color-mix(in srgb, var(--gold, #dfb75c) 40%, transparent);
+  }
+  .author-details {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .author-name {
+    font-size: var(--font-size-card-title);
+    font-weight: 700;
+    color: var(--brown, var(--text));
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+  }
+  .author-badge {
+    font-size: var(--font-size-meta);
+    color: var(--text2);
+    line-height: 1.2;
+  }
+  .post-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .post-kind-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: var(--font-size-meta);
+    font-weight: 700;
+  }
+  .post-kind-chip--repentance {
+    background: color-mix(in srgb, var(--brown, #8b5e3c) 12%, var(--card));
+    color: var(--brown, #8b5e3c);
+    border: 1px solid color-mix(in srgb, var(--brown, #8b5e3c) 25%, transparent);
+  }
+  .post-kind-chip--good_deed {
+    background: var(--gold-light);
+    color: var(--brown, #8b5e3c);
+    border: 1px solid var(--gold);
+  }
+  .post-time {
+    font-size: var(--font-size-meta);
+    color: var(--text2);
+    white-space: nowrap;
+  }
+
+  /* Post Body */
+  .post-body {
+    padding: calc(var(--space-page) * 0.75);
+  }
+  .content {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: var(--font-reader);
+    font-size: var(--font-size-input);
+    font-weight: 400;
+    line-height: 1.75;
+    text-align: justify;
+    text-align-last: left;
+    color: var(--text);
+  }
+  .expand-post-btn {
+    margin-top: 8px;
+    min-height: var(--touch-target-size);
+    padding: 4px 0;
+    background: transparent;
+    border: none;
+    color: var(--brown, var(--gold));
+    font-weight: 700;
+    font-size: var(--font-size-label);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+  }
+  .post-review-slot {
+    margin: 0 calc(var(--space-page) * 0.75) calc(var(--space-page) * 0.5);
+  }
+
+  /* Post Footer & Reactions */
+  .post-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 calc(var(--space-page) * 0.75) calc(var(--space-page) * 0.75);
+    margin-top: auto;
+  }
+  .reaction-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .react-action-btn {
+    min-height: 44px;
+    padding: 6px 14px;
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    background: var(--card);
+    color: var(--text);
+    font: 700 var(--font-size-label) var(--font-app);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: var(--shadow-sm);
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+  .react-action-btn:hover:not(:disabled) {
+    background: var(--gold-light);
+    border-color: var(--gold);
+    color: var(--brown);
+  }
+  .react-action-btn--reacted {
+    background: var(--gold-light);
+    border-color: var(--gold);
+    color: var(--brown, var(--text));
+    font-weight: 800;
+    cursor: default;
+  }
+  .react-action-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .btn-icon {
+    font-size: 1rem;
+    flex-shrink: 0;
+  }
+  .reaction-count-chip {
+    min-height: 44px;
+    padding: 6px 12px;
+    border: 1px solid var(--border2);
+    border-radius: 22px;
+    background: var(--bg);
+    color: var(--text2);
+    font: 600 var(--font-size-label) var(--font-app);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+  .reaction-count-chip:hover:not(:disabled) {
+    background: var(--card);
+    color: var(--text);
+    border-color: var(--border);
+  }
+  .count-icon {
+    font-size: 0.95rem;
+  }
+  .remove-post-btn {
+    min-height: 44px;
+    margin-inline-start: auto;
+    padding: 6px 10px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    color: var(--danger-text, #c62828);
+    font: 600 var(--font-size-meta) var(--font-app);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .remove-post-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--danger-text, #c62828) 8%, transparent);
+    border-color: color-mix(in srgb, var(--danger-text, #c62828) 20%, transparent);
+  }
+  .remove-icon {
+    font-size: 0.95rem;
+  }
+  .hidden-notice {
+    padding: 8px var(--space-page);
+    color: var(--text2);
+    font-size: var(--font-size-label);
+  }
+  .reaction-notice {
+    margin: 0 calc(var(--space-page) * 0.75) calc(var(--space-page) * 0.75);
+    color: var(--danger-text, #c62828);
+    font-size: var(--font-size-label);
+  }
+  .more-btn {
+    width: 100%;
+    min-height: 48px;
+    margin-top: var(--space-page);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    background: var(--card);
+    color: var(--text);
+    font: 700 var(--font-size-label) var(--font-app);
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .more-btn:hover:not(:disabled) {
+    background: var(--gold-light);
+    border-color: var(--gold);
+    color: var(--brown);
+  }
+  button:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
 </style>

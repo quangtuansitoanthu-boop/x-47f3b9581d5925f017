@@ -382,6 +382,10 @@ describe('server runtime services', () => {
     });
 
     await expect(service.update('admin-self', { role: 'ctv' })).rejects.toMatchObject({
+      code: 'invalid_role',
+      status: 400,
+    });
+    await expect(service.update('admin-self', { role: 'user' })).rejects.toMatchObject({
       code: 'self_role_protected',
       status: 409,
     });
@@ -416,8 +420,8 @@ describe('server runtime services', () => {
       appUserId: 'admin-root', csrfToken: 'csrf-admin-root', role: 'admin', userId: 'admin-root',
     });
 
-    await expect(service.update('member-role-change', { role: 'ctv' })).resolves.toMatchObject({
-      accountType: 'member', id: 'member-role-change', role: 'ctv',
+    await expect(service.update('member-role-change', { role: 'admin' })).resolves.toMatchObject({
+      accountType: 'admin', id: 'member-role-change', role: 'admin',
     });
     await expect(env.DB.prepare(
       "SELECT revoked_at FROM auth_sessions WHERE id = 'session-role-change'",
@@ -455,7 +459,7 @@ describe('server runtime services', () => {
     });
 
     try {
-      await expect(service.update('member-atomic', { role: 'ctv' })).rejects.toThrow('session revocation failed');
+      await expect(service.update('member-atomic', { role: 'admin' })).rejects.toThrow('session revocation failed');
       await expect(env.DB.prepare(
         "SELECT role FROM app_users WHERE id = 'member-atomic'",
       ).first()).resolves.toMatchObject({ role: 'user' });
@@ -917,7 +921,7 @@ describe('server runtime services', () => {
       talks: 2,
     });
     expect(dashboard.engagement).toEqual({ articleViews: 37, comments: 1 });
-    expect(dashboard.members).toEqual({ admins: 1, collaborators: 1, members: 3, users: 1 });
+    expect(dashboard.members).toEqual({ admins: 1, collaborators: 0, members: 3, users: 2 });
     expect(dashboard.system).toEqual({
       analyticsAvailable: true,
       mediaConfigured: true,
@@ -1377,6 +1381,26 @@ describe('server runtime services', () => {
     });
   });
 
+  it('skips a repeated player payload but stores new positions and deletion metadata', async () => {
+    const service = createSyncService(context({ appUserId: 'user-1', displayName: 'Người dùng', role: 'user' }));
+    const state = { albumId: 'a', savedAt: 100, pos: 10 };
+    const revision = async () => (await env.DB.prepare(
+      "SELECT sync_revision FROM pt_player_sync WHERE id = 'google_user-1'",
+    ).first()).sync_revision;
+    const initial = await service.putPlayerSync({ pt_player_state: state });
+    const before = await revision();
+    expect(await service.putPlayerSync({ pt_player_state: state })).toEqual(initial);
+    expect(await revision()).toBe(before);
+    await service.putPlayerSync({ pt_player_state: { ...state, savedAt: 200, pos: 20 } });
+    expect(await revision()).toBeGreaterThan(before);
+    await service.putPlayerSync({ sync_tombstones: { pt_player_state: true } });
+    expect(await service.getPlayerSync()).toMatchObject({ pt_player_state: null });
+    const deleted = await revision();
+    await service.putPlayerSync({ pt_player_state: state });
+    expect(await revision()).toBe(deleted);
+    expect(await service.getPlayerSync()).toMatchObject({ pt_player_state: null });
+  });
+
   it('hydrates the dedicated player owner from legacy aggregate state on a new device', async () => {
     await env.DB.prepare(`
       INSERT INTO user_sync_data
@@ -1763,7 +1787,7 @@ describe('server runtime services', () => {
 
   it('aborts a raw upload that exceeds its declared length without creating a media manifest', async () => {
     let stored = false;
-    const service = createMediaService(context({ userId: 'ctv-1', role: 'ctv' }, {
+    const service = createMediaService(context({ userId: 'admin-1', role: 'admin' }, {
       MEDIA: {
         delete: async () => { stored = false; },
         get: async () => null,
@@ -2137,22 +2161,24 @@ describe('server runtime services', () => {
     const guest = createTalksService(context(null, overrides));
     await expect(guest.readAlbumDownloadSize('drive-size-album')).rejects.toMatchObject({ status: 404 });
     expect(prepared).toHaveBeenCalledTimes(1);
-    const ctv = createTalksService(context({ role: 'ctv' }, overrides));
-    await expect(ctv.readAlbumDownloadSize('drive-size-album')).resolves.toEqual({
+    const legacyCtv = createTalksService(context({ role: 'ctv' }, overrides));
+    await expect(legacyCtv.readAlbumDownloadSize('drive-size-album')).rejects.toMatchObject({ status: 404 });
+    const adminReader = createTalksService(context({ role: 'admin' }, overrides));
+    await expect(adminReader.readAlbumDownloadSize('drive-size-album')).resolves.toEqual({
       albumId: 'drive-size-album',
       tracks: [
         { url: `/api/audio/drive/${FILE_ID}`, bytes: 1234567 },
         { url: '/api/audio/drive/drive-size-unknown', bytes: null },
       ],
     });
-    expect(prepared).toHaveBeenCalledTimes(2);
+    expect(prepared).toHaveBeenCalledTimes(3);
     await expect(createTalksService(context({ role: 'admin' }, {
       ...overrides, GOOGLE_DRIVE_ROOT_FOLDER_ID: 'another-root',
     })).readAlbumDownloadSize('drive-size-album')).resolves.toEqual({ albumId: 'drive-size-album', tracks: [] });
-    expect(prepared).toHaveBeenCalledTimes(3);
+    expect(prepared).toHaveBeenCalledTimes(4);
     await env.DB.prepare("UPDATE phap_thoai SET visibility = 'public' WHERE id = 'drive-size-album'").run();
     await expect(guest.readAlbumDownloadSize('drive-size-album')).resolves.toMatchObject({ tracks: [{ bytes: 1234567 }, { bytes: null }] });
-    expect(prepared).toHaveBeenCalledTimes(4);
+    expect(prepared).toHaveBeenCalledTimes(5);
     const routeEvent = method => ({
       request: new Request(`${APP_ORIGIN}/api/talks/drive-size-album/download-size`, { method }),
       locals: { env: context(null, overrides).env, migrationSealed: true },
@@ -2161,14 +2187,14 @@ describe('server runtime services', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(await response.json()).toMatchObject({ albumId: 'drive-size-album', tracks: [{ bytes: 1234567 }, { bytes: null }] });
-    expect(prepared).toHaveBeenCalledTimes(5);
+    expect(prepared).toHaveBeenCalledTimes(6);
     expect((await handleApiRequest(routeEvent('POST'))).status).toBe(405);
-    expect(prepared).toHaveBeenCalledTimes(5);
+    expect(prepared).toHaveBeenCalledTimes(6);
     await env.DB.prepare("UPDATE phap_thoai SET tieu_de = 'Muôn Kiếp Nhân Sinh' WHERE id = 'drive-size-album'").run();
     await expect(guest.readAlbumDownloadSize('drive-size-album')).rejects.toMatchObject({ status: 403, code: 'audio_online_only' });
-    expect(prepared).toHaveBeenCalledTimes(6);
+    expect(prepared).toHaveBeenCalledTimes(7);
     await expect(guest.readAlbumDownloadSize('%broken')).rejects.toMatchObject({ status: 404 });
-    expect(prepared).toHaveBeenCalledTimes(6);
+    expect(prepared).toHaveBeenCalledTimes(7);
   });
 
   it('catalog-authorizes Drive audio before the upstream request and keeps safe headers', async () => {
@@ -2207,10 +2233,10 @@ describe('server runtime services', () => {
         'Set-Cookie': 'must-not-leak=yes',
       },
     }));
-    const ctvService = createTalksService(context({ role: 'ctv' }, {
+    const adminService = createTalksService(context({ role: 'admin' }, {
       GOOGLE_DRIVE_ROOT_FOLDER_ID: ROOT_ID,
     }));
-    const response = await ctvService.getGoogleDriveAudio(
+    const response = await adminService.getGoogleDriveAudio(
       FILE_ID,
       new Request(`${APP_ORIGIN}/api/audio/drive/${FILE_ID}`, {
         headers: { Range: 'bytes=0-4' },

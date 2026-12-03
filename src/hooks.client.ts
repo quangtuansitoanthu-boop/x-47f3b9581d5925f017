@@ -11,6 +11,7 @@ import type { HandleClientError } from '@sveltejs/kit';
 import { isHtmlResponse, resolveApiUrl } from '$lib/browser/native-api';
 import { readOfflineApiResponse, storeApiResponse } from '$lib/browser/native-api-cache';
 import { availableContentResponse, blockedContentRequest } from '$lib/browser/ios-content-policy';
+import { NATIVE_BACKEND_ORIGINS } from '$lib/browser/native-backend-origin';
 
 function installNativeApiFetch(): void {
   if (typeof window === 'undefined') return;
@@ -26,7 +27,6 @@ function installNativeApiFetch(): void {
 
   const originalFetch = window.fetch.bind(window);
   const sameOrigin = window.location.origin;
-  const remoteOrigin = new URL(resolveApiUrl('/api/health')).origin;
 
   const rewrite = (url: string): string => {
     if (url.startsWith('/api/') || url === '/api') return resolveApiUrl(url);
@@ -39,8 +39,33 @@ function installNativeApiFetch(): void {
     try {
       const url = new URL(target, sameOrigin);
       if (!url.pathname.startsWith('/api/')) return null;
-      if (url.origin !== remoteOrigin && !/(^|\.)quangtu\.vn$/iu.test(url.hostname)) return null;
+      if (!NATIVE_BACKEND_ORIGINS.some(origin => origin === url.origin) && !/(^|\.)quangtu\.vn$/iu.test(url.hostname)) return null;
       return url;
+    } catch {
+      return null;
+    }
+  };
+
+  const isPublicReadPath = (pathname: string) =>
+    /^\/api\/(?:articles|talks|app-version|content-updates|public-stats|data|media|public-media)(?:\/|$)/u.test(pathname);
+
+  const tryWorkersFailover = async (
+    apiUrl: URL,
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ): Promise<Response | null> => {
+    if (apiUrl.origin !== 'https://quangtu.vn' || !isPublicReadPath(apiUrl.pathname)) return null;
+    void import('$lib/browser/url-fallback').then(({ refreshRemoteOrigin }) => refreshRemoteOrigin()).catch(() => undefined);
+    const workerTarget = `${NATIVE_BACKEND_ORIGINS[0]}${apiUrl.pathname}${apiUrl.search}`;
+    const failoverInit: RequestInit = { ...(init ?? {}), credentials: 'omit' };
+    try {
+      const response = input instanceof Request
+        ? await originalFetch(new Request(workerTarget, input), failoverInit)
+        : await originalFetch(workerTarget, failoverInit);
+      if (response.ok && !isHtmlResponse(response)) {
+        void storeApiResponse(new URL(workerTarget), response);
+      }
+      return response;
     } catch {
       return null;
     }
@@ -48,6 +73,8 @@ function installNativeApiFetch(): void {
 
   const withOfflineFallback = async (
     apiUrl: URL,
+    input: RequestInfo | URL,
+    init: RequestInit | undefined,
     run: () => Promise<Response>,
   ): Promise<Response> => {
     const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -58,14 +85,24 @@ function installNativeApiFetch(): void {
           void storeApiResponse(apiUrl, response);
           return response;
         }
-        // Lỗi server (5xx) hoặc trả HTML: thử bản đã lưu, không có thì trả response gốc.
+        // Lỗi server (5xx) hoặc trả HTML (kể cả trang đỗ tên miền): thử workers.dev rồi mới lùi về cache.
         if (response.status >= 500 || isHtmlResponse(response)) {
+          const workerRes = await tryWorkersFailover(apiUrl, input, init);
+          if (workerRes && workerRes.ok && !isHtmlResponse(workerRes)) return workerRes;
+          const fallback = await readOfflineApiResponse(apiUrl).catch(() => null);
+          if (fallback) return fallback;
+          if (workerRes) return workerRes;
+        }
+        // Quá giới hạn request (429): không gửi thêm failover, lùi thẳng về cache/gói offline.
+        if (response.status === 429) {
           const fallback = await readOfflineApiResponse(apiUrl).catch(() => null);
           if (fallback) return fallback;
         }
         return response;
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') throw error;
+        const workerRes = await tryWorkersFailover(apiUrl, input, init);
+        if (workerRes) return workerRes;
         const fallback = await readOfflineApiResponse(apiUrl).catch(() => null);
         if (fallback) return fallback;
         throw error;
@@ -90,8 +127,9 @@ function installNativeApiFetch(): void {
         return originalFetch(target, init);
       };
       const apiUrl = apiUrlOf(target);
-      if (apiUrl && method === 'GET') {
-        const response = withOfflineFallback(apiUrl, run);
+      // Session and health require a live server result, never a bundled 200.
+      if (apiUrl && method === 'GET' && !['/api/session', '/api/health'].includes(apiUrl.pathname)) {
+        const response = withOfflineFallback(apiUrl, input, init, run);
         return /^\/api\/(?:articles|talks|content-updates|data\/(?:baiviet|tap_noi_dung|phap_thoai))(?:\/|$)/u.test(apiUrl.pathname)
           ? response.then(availableContentResponse) : response;
       }

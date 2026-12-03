@@ -35,7 +35,7 @@
       <div class="reject-modal-body">
         <label for="reject-reason-input">
           <strong>Lý do trả lại / Hướng dẫn chỉnh sửa <span class="required">*</span></strong>
-          <small>Lý do này sẽ hiển thị trực tiếp cho Cộng tác viên để họ nắm được nội dung cần hoàn thiện.</small>
+          <small>Lý do này sẽ được lưu lại cùng trạng thái bài viết để theo dõi nội dung cần hoàn thiện.</small>
         </label>
         <textarea
           id="reject-reason-input"
@@ -77,6 +77,7 @@
     padding: 16px;
     background: rgba(0, 0, 0, 0.55);
     backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
     animation: reject-fade-in 0.15s ease-out;
   }
   .reject-modal-overlay::backdrop { background: transparent; }

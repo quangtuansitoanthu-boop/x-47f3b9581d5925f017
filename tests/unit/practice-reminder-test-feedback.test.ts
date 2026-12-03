@@ -33,6 +33,7 @@ it.each(['vi', 'en'])('contains a rejected OS test-notification request and disp
   const requestPermission = vi.fn();
   const send = vi.fn().mockRejectedValue(new Error('UNUserNotificationCenter.add failed'));
   const h = runInNewContext(`let testing=false; ${source}; ({click:handleTest, busy:()=>testing})`, {
+    beginNativeNotificationQA: () => undefined,
     sendTestNotification: send,
     localeStore: { current: locale },
     isEn: locale === 'en',

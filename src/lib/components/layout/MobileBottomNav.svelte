@@ -11,7 +11,7 @@
     session?: {
       authenticated: boolean;
       user?: null | {
-        role?: 'user' | 'ctv' | 'admin';
+        role?: 'user' | 'admin';
         displayName?: string;
       };
     };
@@ -28,12 +28,12 @@
   const isCurrent = (path: string) =>
     path === '/' ? currentPath === '/' : currentPath === path || currentPath.startsWith(`${path}/`);
 
-  const isAdminOrCtv = $derived(session.user?.role === 'admin' || session.user?.role === 'ctv');
+  const isAdmin = $derived(session.user?.role === 'admin');
 
   function onTabClick(event: MouseEvent, href: string) {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     triggerHaptic('selection');
-    if (typeof window !== 'undefined' && (currentPath === href || (href !== '/' && currentPath.startsWith(href)))) {
+    if (typeof window !== 'undefined' && currentPath === href) {
       event.preventDefault();
       window.scrollTo({ top: 0, behavior: uiScrollBehavior() });
       window.dispatchEvent(new CustomEvent('quangtu:tab-reset', { detail: { path: href } }));
@@ -98,10 +98,10 @@
     <span>{t.talks}</span>
   </a>
 
-  <!-- 5. Cá nhân (đồng nhất cho mọi người dùng, bên trong có lối vào Quản trị cho Admin/CTV) -->
+  <!-- 5. Cá nhân (đồng nhất cho mọi người dùng, bên trong có lối vào Quản trị cho Quản trị viên) -->
   <a
     class="qts-bottom-nav__item qts-bottom-nav__item--user"
-    class:qts-bottom-nav__item--admin={isAdminOrCtv}
+    class:qts-bottom-nav__item--admin={isAdmin}
     data-nav="user"
     href="/ca-nhan"
     aria-current={isCurrent('/ca-nhan') || isCurrent('/admin') ? 'page' : undefined}
@@ -109,8 +109,8 @@
   >
     <span class="qts-bottom-nav__icon" aria-hidden="true" style="position: relative;">
       <AppArtwork name="personal" size={24} />
-      {#if isAdminOrCtv}
-        <span class="qts-admin-badge-dot" title={session.user?.role === 'admin' ? (localeStore.current === 'en' ? 'Administrator' : 'Quản trị viên') : (localeStore.current === 'en' ? 'Contributor' : 'Cộng tác viên')}></span>
+      {#if isAdmin}
+        <span class="qts-admin-badge-dot" title={localeStore.current === 'en' ? 'Administrator' : 'Quản trị viên'}></span>
       {/if}
     </span>
     <span>{t.personal}</span>

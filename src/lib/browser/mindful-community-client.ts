@@ -1,4 +1,4 @@
-import type { MindfulPost, MindfulPostDraft, MindfulPostKind, MindfulPostPage, MindfulReactionPage, MindfulReactionResult } from '$lib/contracts/mindful-community';
+import type { MindfulPost, MindfulPostReceipt, MindfulPostDraft, MindfulPostKind, MindfulPostPage, MindfulReactionPage, MindfulReactionResult } from '$lib/contracts/mindful-community';
 import type { MindfulNotification, MindfulNotificationPage } from '$lib/contracts/mindful-notifications';
 import { getBrowserSessionSnapshot, SESSION_CHANGE_EVENT } from '$lib/stores/session.svelte';
 import { fetchWithSessionRefresh, requireBrowserCsrf } from './session-csrf';
@@ -11,6 +11,25 @@ export const MINDFUL_COMMUNITY_QUERY_POLICY = {
 } as const;
 
 export interface MindfulRequestOptions { signal?: AbortSignal; fetcher?: typeof fetch }
+
+export class MindfulCommunityError extends Error {
+  constructor(public readonly status: number, public readonly code: string, message = 'mindful_community_unavailable') {
+    super(message);
+    this.name = 'MindfulCommunityError';
+  }
+}
+
+/** UI selects trusted local copy; a server message is never used as display text. */
+export function mindfulShareFailureKey(error: unknown) {
+  if (error instanceof MindfulCommunityError) {
+    if (error.status === 401) return 'shareAuthenticationError';
+    if (error.status === 403) return 'shareForbiddenError';
+    if (error.status === 429) return 'shareDailyLimitError';
+    if (error.status >= 500 || error.code === 'mindful_community_unavailable') return 'shareUnavailableError';
+  }
+  if (error instanceof TypeError) return 'shareNetworkError';
+  return 'shareError';
+}
 
 async function request<T>(path: string, init: RequestInit, options: MindfulRequestOptions): Promise<T> {
   const fetcher = options.fetcher ?? fetchWithSessionRefresh;
@@ -36,11 +55,18 @@ async function request<T>(path: string, init: RequestInit, options: MindfulReque
   const merged = { ...init, credentials: 'include' as const, signal: options.signal, headers };
   const response = await fetcher(fetcher === fetchWithSessionRefresh ? path : target, merged);
   assertCurrent();
-  if (isHtmlResponse(response)) throw new Error('mindful_community_unavailable');
-  const payload = await response.json();
+  if (isHtmlResponse(response)) throw new MindfulCommunityError(response.status, 'mindful_community_unavailable');
+  let payload;
+  try { payload = await response.json(); }
+  catch { assertCurrent(); throw new MindfulCommunityError(response.status, 'mindful_community_unavailable'); }
   assertCurrent();
-  if (response.status === 404 && payload?.error?.code === 'not_found') throw new Error('mindful_community_unavailable');
-  if (!response.ok) throw new Error(payload?.error?.message || 'mindful_community_unavailable');
+  if (response.status === 404 && payload?.error?.code === 'not_found') throw new MindfulCommunityError(404, 'mindful_community_unavailable');
+  if (!response.ok) {
+    const code = typeof payload?.error?.code === 'string' ? payload.error.code : 'mindful_request_failed';
+    const message = typeof payload?.error?.message === 'string' && !/[<>]/u.test(payload.error.message)
+      ? payload.error.message : 'mindful_community_unavailable';
+    throw new MindfulCommunityError(response.status, code, message);
+  }
   return payload as T;
   } finally { if (typeof window !== 'undefined') window.removeEventListener(SESSION_CHANGE_EVENT, sessionChanged); }
 }
@@ -54,9 +80,12 @@ export function fetchMindfulPosts(input: { kind?: MindfulPostKind; mine?: boolea
   return request(`${ROOT}?${params}`, {}, options);
 }
 
-export async function createMindfulPost(draft: MindfulPostDraft, options: MindfulRequestOptions = {}): Promise<MindfulPost> {
-  const result = await request<{ post: MindfulPost }>(ROOT, { method: 'POST', body: JSON.stringify(draft) }, options);
-  return result.post;
+export async function createMindfulPost(draft: MindfulPostDraft, options: MindfulRequestOptions = {}): Promise<MindfulPostReceipt> {
+  const result = await request<{ post: MindfulPost; accountLocked?: boolean; accountLockReason?: string | null }>(ROOT, { method: 'POST', body: JSON.stringify(draft) }, options);
+  if (!result?.post || typeof result.post.id !== 'string' || !result.post.id) throw new MindfulCommunityError(200, 'mindful_community_unavailable');
+  if (typeof result?.accountLocked !== 'boolean') return result.post;
+  return { ...result.post, accountLocked: result.accountLocked,
+    accountLockReason: typeof result.accountLockReason === 'string' ? result.accountLockReason : null };
 }
 
 export async function fetchMindfulPost(postId: string, options: MindfulRequestOptions = {}): Promise<MindfulPost> {

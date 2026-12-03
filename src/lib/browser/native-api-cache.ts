@@ -10,8 +10,9 @@ import { isOnlineOnlyAudioAlbum, isOnlineOnlyBook } from '$lib/domain/online-onl
 import { isIosExcludedContent } from '$lib/domain/ios-content-policy';
 import { isHtmlResponse } from './native-api';
 import { resolveOfflineBundledResponse, readUpdatedBundledContentResponse } from './offline-bundled-resolver';
+import { openOfflineResponseCache, type OfflineResponseCache } from './offline-response-cache';
 
-const CACHE_NAME = 'tutam-api-v2-public';
+const PUBLIC_API_CACHE_NAME = 'tutam-api-v2-public';
 const RESTRICTED_IDS_KEY = 'tutam_online_only_ids';
 const CACHE_ORIGIN = 'https://tutam-cache.local';
 
@@ -32,7 +33,6 @@ const CACHEABLE_PATHS = [
   /^\/api\/data\/(?:baiviet|tap_noi_dung|luot_xem)$/u,
   /^\/api\/talks(?:\/[^/]+)?$/u,
   /^\/api\/phap-bao$/u,
-  /^\/api\/practice\/(?:leaderboard|campaigns)$/u,
 ];
 
 let restrictedIds: Set<string> | null = null;
@@ -91,16 +91,15 @@ export function isCacheableApiPath(pathname: string): boolean {
   return CACHEABLE_PATHS.some((pattern) => pattern.test(pathname));
 }
 
-function cacheKey(url: URL): string {
+function publicApiCacheKey(url: URL): string {
   return `${CACHE_ORIGIN}${url.pathname}${url.search}`;
 }
 
-async function openCache(): Promise<Cache | null> {
+async function openCache(): Promise<OfflineResponseCache | null> {
   try {
-    if (typeof caches === 'undefined') return null;
     // Old versions did not filter private content. Never reuse that namespace.
-    if (typeof caches.delete === 'function') void caches.delete('tutam-api-v1').catch(() => false);
-    return await caches.open(CACHE_NAME);
+    if (typeof caches !== 'undefined' && typeof caches.delete === 'function') void caches.delete('tutam-api-v1').catch(() => false);
+    return await openOfflineResponseCache(PUBLIC_API_CACHE_NAME);
   } catch {
     return null;
   }
@@ -111,6 +110,30 @@ function jsonResponse(payload: unknown, extraHeaders: Record<string, string> = {
     status: 200,
     headers: { 'Content-Type': 'application/json; charset=utf-8', ...extraHeaders },
   });
+}
+
+function legacyArticleRow(payload: unknown): unknown {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return payload;
+  const row = payload as Record<string, unknown>;
+  if (typeof row.tieu_de === 'string' || typeof row.title !== 'string') return payload;
+  return { id: row.id, tieu_de: row.originalTitle ?? row.title, tom_tat: row.originalSummary ?? row.summary ?? '',
+    noi_dung: row.content ?? '', danh_muc: row.category ?? 'KHÁC', tags: Array.isArray(row.tags) ? row.tags.join(',') : '',
+    tac_gia: row.originalAuthor ?? row.author ?? '', anh_url: row.imageUrl ?? '', noi_bat: row.featured ? 1 : 0,
+    ngay_dang: row.publishedAt ?? '', has_muc_luc: row.hasTableOfContents ? 1 : 0, so_tap: row.volumeCount ?? 0,
+    trang_thai: row.status ?? '', pdf_url: row.pdfUrl ?? '', link_ngoai: row.externalUrl ?? '',
+    created_at: row.createdAt, updated_at: row.updatedAt };
+}
+
+/** Explicit book downloads must fail if the complete public payload cannot be saved. */
+export async function storeDownloadedBookResponse(path: string, payload: unknown): Promise<void> {
+  const url = new URL(path, CACHE_ORIGIN);
+  if (!/^\/api\/articles\/[^/]+(?:\/chapters)?$/u.test(url.pathname) || urlTargetsRestricted(url)
+    || (Array.isArray(payload) ? payload.some(isRestrictedRow) : isRestrictedRow(payload))) {
+    throw new Error('offline_book_not_public');
+  }
+  const cache = await openCache();
+  if (!cache) throw new Error('offline_book_cache_unavailable');
+  await cache.put(publicApiCacheKey(url), jsonResponse(payload, { 'x-tutam-cached-at': new Date().toISOString() }));
 }
 
 /** Lưu bản sao đã lọc nội dung bản quyền. Không chặn luồng chính. */
@@ -137,9 +160,46 @@ export async function storeApiResponse(url: URL, response: Response): Promise<vo
   const cache = await openCache();
   if (!cache) return;
   try {
-    await cache.put(cacheKey(url), jsonResponse(payload, { 'x-tutam-cached-at': new Date().toISOString() }));
+    await cache.put(publicApiCacheKey(url), jsonResponse(payload, { 'x-tutam-cached-at': new Date().toISOString() }));
   } catch {
     // Hết quota: bỏ qua, lần sau thử lại.
+  }
+}
+
+async function newerBundledApiResponse(url: URL, cached: Response): Promise<Response | null> {
+  try {
+    const detail = /^\/api\/articles\/([^/]+)(\/chapters)?$/u.exec(url.pathname);
+    const legacyArticle = url.pathname === '/api/data/baiviet';
+    const legacyChapters = url.pathname === '/api/data/tap_noi_dung';
+    if (!detail && !legacyArticle && !legacyChapters) return null;
+    const id = detail ? decodeURIComponent(detail[1])
+      : (url.searchParams.get(legacyChapters ? 'bai_viet_id' : 'id') ?? '').replace(/^eq\./u, '');
+    if (!id) return null;
+    const ids = [id, id.startsWith('book_') ? id.slice(5) : `book_${id}`];
+    const chapters = Boolean(detail?.[2]) || legacyChapters;
+    const sourceDate = (payload: unknown, metadata: boolean): number | undefined => {
+      const rows: unknown[] = Array.isArray(payload) ? payload : [payload];
+      if (!rows.length || rows.some(row => !row || typeof row !== 'object' || Array.isArray(row))) return NaN;
+      const values = rows as Record<string, unknown>[];
+      if (values.some(row => metadata ? !ids.includes(String(row.id ?? ''))
+        : row.bai_viet_id != null && !ids.includes(String(row.bai_viet_id)))) return NaN;
+      if (values.every(row => row.updated_at == null && row.updatedAt == null)) return undefined;
+      const dates = values.map(row => Date.parse(String(row.updated_at ?? row.updatedAt ?? '')));
+      return dates.every(Number.isFinite) ? Math.max(...dates) : NaN;
+    };
+    const date = sourceDate(await cached.clone().json(), !chapters);
+    // Không dùng giờ ghi cache làm phiên bản; dữ liệu không rõ ngày vẫn được giữ.
+    if (typeof date !== 'number' || !Number.isFinite(date)) return null;
+    const metadata = await resolveOfflineBundledResponse(`/api/articles/${encodeURIComponent(id)}`);
+    if (!metadata?.ok) return null;
+    const bundledDate = sourceDate(await metadata.json(), true);
+    if (typeof bundledDate !== 'number' || !Number.isFinite(bundledDate) || date >= bundledDate) return null;
+    const response = await resolveOfflineBundledResponse(`${url.pathname}${url.search}`);
+    if (!response?.ok) return null;
+    const payload: unknown = await response.clone().json();
+    return payload && typeof payload === 'object' && (Array.isArray(payload) ? payload.length > 0 : Object.keys(payload).length > 0) ? response : null;
+  } catch {
+    return null;
   }
 }
 
@@ -155,8 +215,18 @@ export async function readOfflineApiResponse(url: URL): Promise<Response | null>
   if (isCacheableApiPath(url.pathname)) {
     const cache = await openCache();
     try {
-      const cached = await cache?.match(cacheKey(url));
-      if (cached) return cached;
+      const cached = await cache?.match(publicApiCacheKey(url));
+      if (cached) {
+        const newer = await newerBundledApiResponse(url, cached);
+        if (newer) return newer;
+        if (/^\/api\/articles\/[^/]+$/u.test(url.pathname)) {
+          const original: unknown = await cached.clone().json();
+          const row = legacyArticleRow(original);
+          if (isRestrictedRow(row)) return resolveOfflineBundledResponse(`${url.pathname}${url.search}`);
+          if (row !== original) return jsonResponse(row);
+        }
+        return cached;
+      }
     } catch {
       // Rơi xuống bundle.
     }

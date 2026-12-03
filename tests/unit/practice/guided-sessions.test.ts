@@ -236,15 +236,26 @@ describe('rosary session evidence', () => {
   });
 
   it.each([
-    'Diệt Định Nghiệp Chân Ngôn — Ôm Pờ Ra Ma Ni Đa Ni Xoa Ha',
-    'Tâm Chú Lăng Nghiêm — Ôm, A Na Lê, Vi Sa Đê, Vi Ra Va Chờ Ra Đa Rê, Ban Đa, Ban Đa Ni, Va Chờ Ra Ba Ni, Phạt, Hùm, Trùm, Phạt, Soa ha.',
-    'Ngũ Đại Tâm Chú Lăng Nghiêm — Che Đa Nim, A Ca La, Mơ Ri Tiu, Pa Ri, Tờ Ra Da, Na Ca Rim',
-  ])('keeps the requested mantra unchanged in Vietnamese and English: %s', (mantra) => {
+    [
+      'Diệt Định Nghiệp Chân Ngôn — Ôm Pờ Ra Ma Ni Đa Ni Xoa Ha',
+      'Mantra for Eradicating Fixed Karma — Oṃ pramardane svāhā',
+    ],
+    [
+      'Tâm Chú Lăng Nghiêm — Ôm, A Na Lê, Vi Sa Đê, Vi Ra Va Chờ Ra Đa Rê, Ban Đa, Ban Đa Ni, Va Chờ Ra Ba Ni, Phạt, Hùm, Trùm, Phạt, Soa ha.',
+      'Śūraṅgama Heart Mantra — Oṃ anale anale viśade viśade vīra vajradhare bandha bandhani vajrapāṇi phaṭ hūṃ trūṃ phaṭ svāhā.',
+    ],
+    [
+      'Ngũ Đại Tâm Chú Lăng Nghiêm — Che Đa Nim, A Ca La, Mơ Ri Tiu, Pa Ri, Tờ Ra Da, Na Ca Rim',
+      'Five Great Heart Mantras of Śūraṅgama — Chedanī akāla-mṛtyu paritrāṇa-karī',
+    ],
+  ] as const)('keeps canonical Vietnamese mantra and localizes to Sanskrit IAST in English: %s', (mantra, expectedEn) => {
     const phrase = ROSARY_PHRASES.find((value) => String(value) === mantra);
     expect(phrase).toBe(mantra);
     if (!phrase) throw new Error('missing_rosary_mantra');
     expect(displayRosaryPhrase(phrase, 'vi')).toBe(mantra);
-    expect(displayRosaryPhrase(phrase, 'en')).toBe(mantra);
+    expect(displayRosaryPhrase(phrase, 'en')).toBe(expectedEn);
+    expect(displayRosaryPhrase(phrase, 'en').split(' — ')[0]).toBe(expectedEn.split(' — ')[0]);
+    expect(getRosaryPracticeType(phrase)).toBe('Trì chú');
   });
 
   it('matches the two Shurangama mantras to the bundled Vietnamese ritual', () => {
@@ -289,9 +300,9 @@ describe('rosary session evidence', () => {
     state = result.state;
     for (let count = 1; count < 18; count += 1) {
       result = acceptRosaryInteraction(state, count * 400);
+      expect(result.completedCycle).toBe(count === 8);
       state = result.state;
     }
-    expect(result.completedCycle).toBe(true);
     expect(rosaryGoalProgress(state)).toBe(1);
   });
 });

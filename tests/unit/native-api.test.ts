@@ -10,7 +10,9 @@ describe('API routing respects the actual runtime', () => {
     vi.stubGlobal('localStorage', { getItem: () => 'https://quangtu.vn' });
     const workers = 'https://quangtu-web.quangtu-ansitoanthu.workers.dev';
     expect(resolvePublicUpdateUrl('/api/content-updates?action=catalog')).toBe(`${workers}/api/content-updates?action=catalog`);
+    expect(resolvePublicUpdateUrl('/api/app-version')).toBe(`${workers}/api/app-version`);
     expect(resolvePublicUpdateUrl('/api/media/covers/one.webp')).toBe(`${workers}/api/media/covers/one.webp`);
+    expect(resolvePublicUpdateUrl('/api/public-media/videos/sample.mp4')).toBe(`${workers}/api/public-media/videos/sample.mp4`);
     expect(resolveApiUrl('/api/session')).toBe('https://quangtu.vn/api/session');
     expect(resolvePublicUpdateUrl('/api/session')).toBe('https://quangtu.vn/api/session');
   });
@@ -29,10 +31,10 @@ describe('API routing respects the actual runtime', () => {
     vi.stubGlobal('localStorage', { getItem: () => 'https://quangtu-web.quangtu-ansitoanthu.workers.dev' });
     const articleId = 'sách & bài/1';
     const bookUrl = new URL(resolvePublicUrl(`/?article=${encodeURIComponent(articleId)}`));
-    expect(bookUrl.origin).toBe('https://quangtu.vn');
+    expect(bookUrl.origin).toBe('https://quangtu-web.quangtu-ansitoanthu.workers.dev');
     expect(bookUrl.searchParams.get('article')).toBe(articleId);
     const albumUrl = new URL(resolvePublicUrl('/phap-thoai?album=album-1'));
-    expect(albumUrl.origin).toBe('https://quangtu.vn');
+    expect(albumUrl.origin).toBe('https://quangtu-web.quangtu-ansitoanthu.workers.dev');
     expect(albumUrl.searchParams.get('album')).toBe('album-1');
   });
 

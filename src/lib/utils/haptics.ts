@@ -4,9 +4,17 @@
  * rosary bead clicks, and bell taps to create a native Flutter/Rust-like tactile sensation.
  */
 
+import { triggerRosaryHaptic } from '$lib/browser/native-haptics';
+import { isNativeApp } from '$lib/browser/native-platform';
+
 export type HapticStyle = 'selection' | 'light' | 'medium' | 'success' | 'warning';
 
 export function triggerHaptic(style: HapticStyle = 'selection'): void {
+  if (isNativeApp()) {
+    void triggerRosaryHaptic(style === 'success' || style === 'warning');
+    return;
+  }
+
   if (typeof navigator === 'undefined' || !navigator.vibrate) return;
 
   try {

@@ -39,6 +39,6 @@ export async function redeemFacebookHandoff(env: CloudflareEnvLike, code: unknow
   const session = await createSession(env, { userId: account.id, identityId: binding.identityId, authProvider: 'facebook' });
   return { cookie: session.cookie, payload: { success: true, userId: account.id,
     user: { id: account.id, email: account.email || '', displayName: account.display_name || 'Người dùng Facebook',
-      avatarUrl: account.avatar_url || '', role: account.role === 'admin' || account.role === 'ctv' ? account.role : 'user' },
+      avatarUrl: account.avatar_url || '', role: account.role === 'admin' ? 'admin' : 'user' },
     session: { csrfToken: session.csrfToken, expiresAt: session.expiresAt } } };
 }

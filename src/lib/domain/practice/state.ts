@@ -26,6 +26,8 @@ export interface PracticeArticleDetail extends PracticeArticleSummary {
 
 export interface PracticeChapterPreview {
   index: number;
+  /** Source ordinal may include a preface at -1; index remains the persisted position. */
+  sourceOrder?: number;
   title: string;
   summary: string;
 }
@@ -34,6 +36,19 @@ export interface PracticeChapterContent {
   index: number;
   title: string;
   content: string;
+}
+
+/** Display order only: retain chapter indices used by bookmarks and API requests. */
+export function orderPracticeChapters<T extends { title: string }>(chapters: T[], category: PracticeCategory): T[] {
+  if (category !== 'TRÌ CHÚ') return chapters;
+  const normalized = (title: string) => title.normalize('NFD').replace(/[\u0300-\u036f]/gu, '').replace(/đ/giu, 'd').toLowerCase();
+  const sanskrit = chapters.findIndex(row => /tieng phan|sanskrit/u.test(normalized(row.title)));
+  const vietnamese = chapters.findIndex(row => /tieng viet|han[\s–-]*viet|vietnamese|traditional(?: east.asian)? pronunciation/u.test(normalized(row.title)));
+  if (sanskrit < 0 || vietnamese <= sanskrit) return chapters;
+  const ordered = [...chapters];
+  const [row] = ordered.splice(vietnamese, 1);
+  ordered.splice(sanskrit, 0, row);
+  return ordered;
 }
 
 export interface PracticeExitDraft {
@@ -240,6 +255,22 @@ export function isLangNghiemScripture(article: { title?: string; id?: string; ta
   );
 }
 
+export function isDuocSuScripture(article: { title?: string; id?: string; tags?: string[] }): boolean {
+  const title = (article.title ?? '').normalize('NFC').toLocaleLowerCase('vi');
+  const id = (article.id ?? '').toLowerCase();
+  const tags = (article.tags ?? []).map((t) => t.normalize('NFC').toLocaleLowerCase('vi'));
+  return (
+    id.includes('kinh_duoc_su') ||
+    id.includes('kinh-duoc-su') ||
+    title.includes('kinh dược sư') ||
+    title.includes('kinh duoc su') ||
+    title.includes('dược sư lưu ly') ||
+    title.includes('dược sư bổn nguyện') ||
+    title.includes('bhaisajyaguru') ||
+    tags.some((tag) => tag.includes('kinh dược sư') || tag.includes('kinh duoc su') || tag.includes('bhaisajyaguru'))
+  );
+}
+
 export function isChuLangNghiem(article: { title?: string; id?: string; tags?: string[] }): boolean {
   const title = (article.title ?? '').normalize('NFC').toLocaleLowerCase('vi');
   const id = (article.id ?? '').toLowerCase();
@@ -271,6 +302,7 @@ export function getSutraPriorityRank(article: { title?: string; id?: string; tag
   if (isKimCangScripture(article)) return 2;
   if (isDieuPhapLienHoaScripture(article)) return 3;
   if (isLangNghiemScripture(article)) return 4;
+  if (isDuocSuScripture(article)) return 5;
   return 999;
 }
 
@@ -349,4 +381,12 @@ export function mergePracticeLogs(localLogs: PracticeLog[], cloudLogs: PracticeL
     }
   }
   return normalizePracticeLogs(Array.from(map.values()));
+}
+
+export function shouldInterceptPracticeNavigation(
+  screen: PracticeScreen,
+  hasCurrentArticle: boolean,
+  isNavigationPending: boolean
+): boolean {
+  return screen === 'practice' && hasCurrentArticle && !isNavigationPending;
 }

@@ -19,18 +19,19 @@ describe('homepage category visibility parity', () => {
     const pendingArticle = { danh_muc: 'CHUYỆN NHÂN QUẢ', trang_thai: 'Chờ duyệt' };
     expect(isHomepageArticleVisible(pendingArticle, 'guest')).toBe(false);
     expect(isHomepageArticleVisible(pendingArticle, 'user')).toBe(false);
-    expect(isHomepageArticleVisible(pendingArticle, 'ctv')).toBe(true);
+    expect(isHomepageArticleVisible(pendingArticle, 'ctv')).toBe(false);
     expect(isHomepageArticleVisible(pendingArticle, 'admin')).toBe(true);
 
     const rejectedArticle = { danh_muc: 'CHUYỆN NHÂN QUẢ', trang_thai: 'Trả lại: Cần sửa lỗi' };
     expect(isHomepageArticleVisible(rejectedArticle, 'guest')).toBe(false);
     expect(isHomepageArticleVisible(rejectedArticle, 'user')).toBe(false);
-    expect(isHomepageArticleVisible(rejectedArticle, 'ctv')).toBe(true);
+    expect(isHomepageArticleVisible(rejectedArticle, 'ctv')).toBe(false);
     expect(isHomepageArticleVisible(rejectedArticle, 'admin')).toBe(true);
 
     const draftArticle = { danh_muc: 'CHUYỆN NHÂN QUẢ', trang_thai: 'Đang cập nhật' };
     expect(isHomepageArticleVisible(draftArticle, 'guest')).toBe(false);
     expect(isHomepageArticleVisible(draftArticle, 'user')).toBe(false);
-    expect(isHomepageArticleVisible(draftArticle, 'ctv')).toBe(true);
+    expect(isHomepageArticleVisible(draftArticle, 'ctv')).toBe(false);
+    expect(isHomepageArticleVisible(draftArticle, 'admin')).toBe(true);
   });
 });

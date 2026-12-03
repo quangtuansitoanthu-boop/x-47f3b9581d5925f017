@@ -27,6 +27,33 @@ export interface PixelBounds {
   minY: number;
 }
 
+/** Neutralize uniform light paper before theme compositing; keep colors outside the paper band. */
+export function normalizePdfPaperPixels(pixels: Uint8ClampedArray, width: number, height: number): boolean {
+  if (width < 2 || height < 2 || pixels.length !== width * height * 4) return false;
+  const paper = [pixels[0], pixels[1], pixels[2]];
+  if (paper.every(value => value === 255) || paper.some(value => value < 160)
+    || paper.reduce((sum, value) => sum + value, 0) < 624 || pixels[3] !== 255) return false;
+  const corners = [(width - 1) * 4, (height - 1) * width * 4, (width * height - 1) * 4];
+  if (corners.some(offset => pixels[offset + 3] !== 255
+    || paper.some((value, channel) => Math.abs(pixels[offset + channel] - value) > 4))) return false;
+  let changed = false;
+  for (let offset = 0; offset < pixels.length; offset += 4) {
+    if (pixels[offset + 3] !== 255 || Math.abs(pixels[offset] - paper[0]) > 8
+      || Math.abs(pixels[offset + 1] - paper[1]) > 8 || Math.abs(pixels[offset + 2] - paper[2]) > 8) continue;
+    pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = 255;
+    changed = true;
+  }
+  return changed;
+}
+
+export function normalizePdfCanvasPaper(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D): void {
+  // Most PDFs already have white paper. Avoid copying their full pixel buffer.
+  const corner = context.getImageData(0, 0, 1, 1).data;
+  if (corner[0] === 255 && corner[1] === 255 && corner[2] === 255) return;
+  const image = context.getImageData(0, 0, canvas.width, canvas.height);
+  if (normalizePdfPaperPixels(image.data, canvas.width, canvas.height)) context.putImageData(image, 0, 0);
+}
+
 export function findNonWhitePixelBounds(
   pixels: Uint8ClampedArray,
   width: number,
@@ -94,11 +121,12 @@ export async function detectPdfCropBox(
 
   let cropBox: PdfCropBox | null = null;
   let timeout: ReturnType<typeof setTimeout> | null = null;
+  let canvas: HTMLCanvasElement | null = null;
   try {
     const viewport = page.getViewport({ scale: 0.35 });
     const width = Math.max(1, Math.ceil(viewport.width));
     const height = Math.max(1, Math.ceil(viewport.height));
-    const canvas = document.createElement('canvas');
+    canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext('2d', { willReadFrequently: true });
@@ -122,6 +150,7 @@ export async function detectPdfCropBox(
     cropBox = null;
   } finally {
     if (timeout) clearTimeout(timeout);
+    if (canvas) { canvas.width = 0; canvas.height = 0; }
   }
 
   cache.set(pageNumber, cropBox);

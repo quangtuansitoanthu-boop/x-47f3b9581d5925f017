@@ -189,7 +189,7 @@ export async function resolveOrCreateFacebookIdentity(
   env: CloudflareEnvLike,
   profile: FacebookProfile,
   now = new Date().toISOString(),
-): Promise<{ identity_id: string; user_id: string; role: 'user' | 'ctv' | 'admin' }> {
+): Promise<{ identity_id: string; user_id: string; role: 'user' | 'admin' }> {
   const existing = await findFacebookIdentity(env, profile.id);
   if (existing) {
     if (profile.name || profile.pictureUrl) {
@@ -257,12 +257,14 @@ export async function linkFacebookIdentity(
 }
 
 async function findFacebookIdentity(env: CloudflareEnvLike, subject: string) {
-  return env.DB.prepare(`
+  const row = await env.DB.prepare(`
     SELECT i.id AS identity_id, i.user_id, u.role
     FROM auth_identities i JOIN app_users u ON u.id = i.user_id
     WHERE i.issuer = 'https://www.facebook.com' AND i.provider = 'facebook'
       AND i.provider_subject = ? LIMIT 1
-  `).bind(subject).first<{ identity_id: string; user_id: string; role: 'user' | 'ctv' | 'admin' }>();
+  `).bind(subject).first<{ identity_id: string; user_id: string; role: string }>();
+  if (!row) return null;
+  return { ...row, role: (row.role === 'admin' ? 'admin' : 'user') as 'user' | 'admin' };
 }
 
 async function verifyActorBinding(

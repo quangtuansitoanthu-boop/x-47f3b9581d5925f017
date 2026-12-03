@@ -1,3 +1,4 @@
+import { fetchPublicMedia } from './public-media-fallback';
 /**
  * practice-audio-cache.ts
  * Nhạc thiền và tiếng mõ luôn có sẵn trong gói ứng dụng.
@@ -171,7 +172,7 @@ export async function downloadAudioTrack(
   }
   // Ưu tiên asset đóng gói; chỉ gọi R2 nếu web/bản app cũ thiếu nguồn local.
   if ((!response || !isAudioResponse(response)) && downloadUrl !== path) {
-    response = await fetch(downloadUrl, { signal, credentials: 'omit' });
+    response = await fetchPublicMedia(downloadUrl, { signal, credentials: 'omit' });
   }
   if (!response?.ok) throw new Error(`Download failed with status ${response?.status ?? 'unavailable'}`);
   // Native SPA có thể trả index.html với HTTP 200 cho asset không tồn tại.

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { copyMobileFile } from './lib/mobile-assets.mjs';
 
 // An artwork-only update does not require rebuilding the web application.
-const names = ['lotus-mark.png', 'tu-tap-logo.png'];
+const names = ['lotus-mark.png', 'tu-tap-logo.png', 'temple-favicon.png', 'temple-icon-192.png', 'temple-maskable-512.png'];
 for (const root of ['build', 'android/app/src/main/assets/public', 'ios/App/App/public']) {
   if (!fs.existsSync(path.join(root, 'index.html'))) continue;
   for (const name of names) {

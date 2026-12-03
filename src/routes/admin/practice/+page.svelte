@@ -4,7 +4,7 @@
 </script>
 
 <svelte:head>
-  <title>Chiến dịch tu tập — Quản trị Quang Từ</title>
+  <title>Chiến dịch tu tập — Quản trị Tu Tập Phật Pháp</title>
   <meta name="robots" content="noindex,nofollow" />
 </svelte:head>
 

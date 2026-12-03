@@ -28,7 +28,7 @@
   type ToolTab = 'drive' | 'archive';
 
   interface Props {
-    role: 'ctv' | 'admin';
+    role: 'admin';
     albums: TalkAlbum[];
     showTools?: boolean;
     showManualAction?: boolean;
@@ -98,7 +98,7 @@
   async function sessionToken(requireAdmin = false): Promise<string> {
     const session = await getBrowserSession();
     const sessionRole = session?.user?.role;
-    const allowed = requireAdmin ? sessionRole === 'admin' : sessionRole === 'admin' || sessionRole === 'ctv';
+    const allowed = sessionRole === 'admin';
     if (!allowed || !session.csrfToken) {
       throw new Error(requireAdmin ? 'Chỉ admin được quét Google Drive.' : 'Phiên quản trị không hợp lệ.');
     }

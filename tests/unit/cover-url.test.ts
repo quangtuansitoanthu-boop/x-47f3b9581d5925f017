@@ -1,6 +1,14 @@
 import { expect, it } from 'vitest';
 import { normalizeCoverSrc, coverRemoteFallback } from '$lib/domain/cover-url';
 
+it('keeps the bundled Nirvana cover when catalog updates still have an empty image', () => {
+  const id = 'kinh-dai-bat-niet-ban';
+  expect(normalizeCoverSrc('', id)).toBe('/covers/tu-tap-kinh-dai-bat-niet-ban-20261128.webp');
+  expect(normalizeCoverSrc(null, id)).toBe('/covers/tu-tap-kinh-dai-bat-niet-ban-20261128.webp');
+  expect(normalizeCoverSrc('https://images.example.org/new-cover.jpg', id)).toBe('https://images.example.org/new-cover.jpg');
+  expect(normalizeCoverSrc('', 'another-book')).toBe('');
+});
+
 it('keeps remote images outside the bundled covers namespace on the original host', () => {
   for (const url of [
     'https://archive.org/download/album/cover.jpg',
@@ -24,6 +32,19 @@ for (const volume of [1, 2]) {
 }
 it('does not retry absolute remote images through another CDN', () => {
   expect(coverRemoteFallback('https://media.quangtu.vn/covers/remote.webp')).toBe('');
+});
+
+it('uses the web static host for the verified covers that are absent from R2', () => {
+  for (const cover of [
+    'tu-tap-1780910773084-20261022.webp',
+    'an-sy-khuyen-nguoi-niem-phat-20261022.webp',
+    'luan-hoi-du-ky-20261022.webp',
+  ]) {
+    const path = `/covers/${cover}?v=1#pos=top`;
+    expect(coverRemoteFallback(path)).toBe(`https://quangtu.vn${path}`);
+    expect(coverRemoteFallback(`https://media.quangtu.vn${path}`)).toBe(`https://quangtu.vn${path}`);
+    expect(coverRemoteFallback(`https://quangtu.vn${path}`)).toBe('');
+  }
 });
 
 it('uses refreshed book covers for legacy catalog URLs and removes old crop positions', () => {

@@ -2,7 +2,7 @@ type Alignment = 'left' | 'center' | 'right' | 'justify';
 export interface CopySourceLine { align: Alignment; parts: { text: string; bold: boolean }[]; paragraph?: number }
 
 /** Recover canonical paragraph styling without changing stored copying blocks. */
-export function copySourceLayoutLines(block: string, layout: number[][]): CopySourceLine[] {
+export function copySourceLayoutLines(block: string, layout: ReadonlyArray<ReadonlyArray<number>>): CopySourceLine[] {
   const text = copySourceText(block), lines: CopySourceLine[] = [];
   const aligns: Alignment[] = ['left', 'center', 'right', 'justify'];
   let start = 0, previousLine = -1;

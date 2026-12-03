@@ -1,4 +1,4 @@
-name: Build signed iOS 1.0.4 (1403)
+name: Build signed iOS 1.1.0 (1404)
 
 on:
   workflow_dispatch:
@@ -27,16 +27,15 @@ jobs:
           node-version: 24
           cache: npm
       - name: Set independent build number
-        run: echo "BUILD_NUMBER=1403" >> "$GITHUB_ENV"
+        run: echo "BUILD_NUMBER=1404" >> "$GITHUB_ENV"
       - name: Verify Apple toolchain
         run: |
           set -euo pipefail
-          if [ -d "/Applications/Xcode_27.2.app/Contents/Developer" ]; then
-            export DEVELOPER_DIR="/Applications/Xcode_27.2.app/Contents/Developer"
-            echo "DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer" >> "$GITHUB_ENV"
-          elif [ -d "/Applications/Xcode_27.1.app/Contents/Developer" ]; then
-            export DEVELOPER_DIR="/Applications/Xcode_27.1.app/Contents/Developer"
-            echo "DEVELOPER_DIR=/Applications/Xcode_27.1.app/Contents/Developer" >> "$GITHUB_ENV"
+          latest_xcode="$(ls -d /Applications/Xcode*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1 || true)"
+          if [ -n "$latest_xcode" ] && [ -d "$latest_xcode/Contents/Developer" ]; then
+            export DEVELOPER_DIR="$latest_xcode/Contents/Developer"
+            echo "DEVELOPER_DIR=$latest_xcode/Contents/Developer" >> "$GITHUB_ENV"
+            echo "Selected latest stable Xcode: $latest_xcode"
           fi
           xcodebuild -version
           sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
@@ -107,9 +106,9 @@ jobs:
           import path from 'node:path';
           const root = 'ios/App/App/public';
           const raw = fs.readFileSync(path.join(root,'mobile-assets-manifest.json'));
-          if (createHash('sha256').update(raw).digest('hex') !== '53066f3bdb7d7243524a2329f984935ab4a5f161dcfc433af026a61fb0bdba0e') throw Error('Frozen manifest mismatch');
+          if (createHash('sha256').update(raw).digest('hex') !== '2e75c1d8c27b5bca35b7349da067b54046a56fe8568fc7a8b1923495b94d8a32') throw Error('Frozen manifest mismatch');
           const {version,files} = JSON.parse(raw);
-          if (version !== 1 || files.length !== 1119) throw Error('Unexpected iOS manifest');
+          if (version !== 1 || files.length !== 1124) throw Error('Unexpected iOS manifest');
           for (const file of files) {
             const data = fs.readFileSync(path.join(root,file.path));
             if (data.length !== file.bytes || createHash('sha256').update(data).digest('hex') !== file.sha256) throw Error(file.path);
@@ -146,10 +145,10 @@ jobs:
           xcodebuild -quiet -workspace ios/App/App.xcworkspace -scheme App \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/TuTap.xcarchive" \
-            MARKETING_VERSION="1.0.4" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" archive
+            MARKETING_VERSION="1.1.0" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" archive
           app="$RUNNER_TEMP/TuTap.xcarchive/Products/Applications/App.app"
           for bundle in "$app" "$app/PlugIns/CalendarWidget.appex"; do
-            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle/Info.plist")" = "1.0.4"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle/Info.plist")" = "1.1.0"
             test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$bundle/Info.plist")" = "$BUILD_NUMBER"
             sdk_name="$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" "$bundle/Info.plist")"
             sdk_version="${sdk_name#iphoneos}"

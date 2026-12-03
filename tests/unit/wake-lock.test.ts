@@ -102,4 +102,20 @@ describe('wake lock lifecycle', () => {
     expect(await controller.request()).toBe(false);
     expect(acquire).not.toHaveBeenCalled();
   });
+
+  it('uses native ScreenWakeLock bridge on native apps when Web Wake Lock is unavailable', async () => {
+    const setKeepScreenOn = vi.fn(async () => {});
+    vi.stubGlobal('navigator', {});
+    vi.stubGlobal('Capacitor', {
+      isNativePlatform: () => true,
+      getPlatform: () => 'ios',
+      Plugins: { ScreenWakeLock: { setKeepScreenOn } },
+    });
+    const controller = createWakeLockController();
+    expect(await controller.request()).toBe(true);
+    expect(setKeepScreenOn).toHaveBeenCalledWith({ enabled: true });
+    await controller.release();
+    expect(setKeepScreenOn).toHaveBeenCalledWith({ enabled: false });
+    await controller.destroy();
+  });
 });

@@ -1,5 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { choosePdfOnline, settleClient } from './runtime-helpers';
+
+async function expectUserSelect(locator: Locator, expected: 'none' | 'text'): Promise<void> {
+  await expect.poll(() => locator.evaluate(element => {
+    const style = getComputedStyle(element);
+    return style.getPropertyValue('user-select') || style.getPropertyValue('-webkit-user-select');
+  })).toBe(expected);
+}
 
 for (const width of [375, 1440]) {
   test(`chrome cannot select text while search remains editable at ${width}px`, async ({ page }) => {
@@ -8,14 +15,14 @@ for (const width of [375, 1440]) {
     await settleClient(page);
 
     const heading = page.locator('.library-title');
-    await expect(heading).toHaveCSS('user-select', 'none');
+    await expectUserSelect(heading, 'none');
     await heading.dblclick();
     expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('');
     const navLabel = page.locator('.qts-bottom-nav__item span').last();
-    if (width === 375) await expect(navLabel).toHaveCSS('user-select', 'none');
+    if (width === 375) await expectUserSelect(navLabel, 'none');
 
     const search = page.locator('.search-input');
-    await expect(search).toHaveCSS('user-select', 'text');
+    await expectUserSelect(search, 'text');
     await search.fill('Nội dung tìm kiếm');
     await search.press('ControlOrMeta+A');
     expect(await search.evaluate((element: HTMLInputElement) =>
@@ -33,10 +40,10 @@ test('book prose and its descendants retain real text selection', async ({ page 
   await expect(reader).toBeVisible();
   const prose = reader.locator('.reader-content p').first();
   await expect(prose).toBeVisible();
-  await expect(prose).toHaveCSS('user-select', 'text');
+  await expectUserSelect(prose, 'text');
   await prose.dblclick();
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString().trim() ?? '')).not.toBe('');
-  await expect(reader.locator('.reader-back')).toHaveCSS('user-select', 'none');
+  await expectUserSelect(reader.locator('.reader-back'), 'none');
 });
 
 test('PDF text remains selectable while its toolbar is not', async ({ page }) => {
@@ -45,8 +52,8 @@ test('PDF text remains selectable while its toolbar is not', async ({ page }) =>
   await choosePdfOnline(page);
   const text = page.locator('.pdf-text-layer span').first();
   await expect(text).toBeAttached();
-  await expect(text).toHaveCSS('user-select', 'text');
-  await expect(page.locator('.reader-back')).toHaveCSS('user-select', 'none');
+  await expectUserSelect(text, 'text');
+  await expectUserSelect(page.locator('.reader-back'), 'none');
 });
 
 test('failed clipboard action keeps the guide address available to select manually', async ({ page }) => {
@@ -62,7 +69,7 @@ test('failed clipboard action keeps the guide address available to select manual
   await card.getByRole('button', { name: 'Sao chép link', exact: true }).click();
   const address = card.locator('.guide-link-address');
   await expect(address).toBeVisible();
-  await expect(address).toHaveCSS('user-select', 'text');
+  await expectUserSelect(address, 'text');
   await address.dblclick();
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString().trim() ?? '')).not.toBe('');
 });

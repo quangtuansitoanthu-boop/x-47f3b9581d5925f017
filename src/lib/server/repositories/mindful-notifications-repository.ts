@@ -1,6 +1,6 @@
 import type { MindfulPostKind } from '../../contracts/mindful-community';
 import type { CloudflareEnvLike, D1ResultRow } from '../cloudflare-context';
-import type { MindfulCursor } from './mindful-community-repository';
+import { mindfulPublicPredicate, type MindfulCursor } from './mindful-community-repository';
 
 export interface MindfulInboxRow extends D1ResultRow {
   cursor_id: string; created_at: string; visible: number;
@@ -9,7 +9,7 @@ export interface MindfulInboxRow extends D1ResultRow {
 
 export function createMindfulNotificationsRepository(env: CloudflareEnvLike) {
   return {
-    async list(recipientId: string, cursor: MindfulCursor | null): Promise<MindfulInboxRow[]> {
+    async list(recipientId: string, cursor: MindfulCursor | null, now = new Date().toISOString()): Promise<MindfulInboxRow[]> {
       // Giới hạn candidate trước mọi JOIN/lọc: không quét lịch sử để lấp đầy trang.
       const rows = await env.DB.prepare(`WITH candidates AS MATERIALIZED (
         SELECT reaction_id, recipient_id, created_at FROM mindful_reaction_inbox
@@ -17,7 +17,7 @@ export function createMindfulNotificationsRepository(env: CloudflareEnvLike) {
         ORDER BY created_at DESC, reaction_id DESC LIMIT 21
       )
       SELECT n.reaction_id AS cursor_id, n.created_at, p.id AS post_id, p.kind, r.nickname, r.template_id,
-        CASE WHEN p.owner_id = n.recipient_id AND p.status = 'published'
+        CASE WHEN p.owner_id = n.recipient_id AND ${mindfulPublicPredicate()}
           AND author.status = 'active' AND reactor.status = 'active' AND r.owner_id <> n.recipient_id
           AND NOT EXISTS (SELECT 1 FROM ugc_user_blocks b
             WHERE b.blocker_id = n.recipient_id AND b.blocked_owner_id = r.owner_id)
@@ -28,7 +28,7 @@ export function createMindfulNotificationsRepository(env: CloudflareEnvLike) {
       LEFT JOIN app_users author ON author.id = p.owner_id
       LEFT JOIN app_users reactor ON reactor.id = r.owner_id
       ORDER BY n.created_at DESC, n.reaction_id DESC`)
-        .bind(recipientId, ...(cursor ? [cursor.at, cursor.id] : [])).all<MindfulInboxRow>();
+        .bind(recipientId, ...(cursor ? [cursor.at, cursor.id] : []), now).all<MindfulInboxRow>();
       return rows.results ?? [];
     },
   };

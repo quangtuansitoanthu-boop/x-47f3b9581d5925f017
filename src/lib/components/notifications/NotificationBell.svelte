@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { Bell, X } from '@lucide/svelte';
+  import { Bell, CheckCheck, X } from '@lucide/svelte';
   import AppArtwork from '$lib/components/icons/AppArtwork.svelte';
   import { notificationReadBatches, validNotificationReadId } from '$lib/contracts/notification-read-state';
   import { requestNotificationReadState } from '$lib/browser/notification-read-state';
@@ -13,8 +13,19 @@
   import { fetchWithSessionRefresh } from '$lib/browser/session-csrf';
   import { isNativeApp } from '$lib/browser/native-platform';
   import { getLunarEvent } from '$lib/components/lunar/lunar-events';
+  import { getVietnamNow } from '$lib/components/lunar/lunar-week';
   import type { AdminNotificationItem, AdminNotificationsResponse } from '$lib/server/services/admin-notifications';
   import { getLocaleContext } from '$lib/stores/locale.svelte';
+  import {
+    filterNotifications,
+    notificationCategoryForType,
+    notificationCategoryLabel,
+    notificationEmptyState,
+    notificationTabLabel,
+    notificationTabsForRole,
+    tabUnreadCount,
+    type NotificationFilterTab,
+  } from '$lib/domain/notifications/notification-filters';
 
   const localeStore = getLocaleContext();
   const t = $derived(localeStore.t.notifications);
@@ -34,7 +45,7 @@
         displayName: string;
         email?: string;
         id?: string;
-        role: 'user' | 'ctv' | 'admin';
+        role: 'user' | 'admin';
       };
     };
   }
@@ -53,9 +64,6 @@
   let mounted = $state(false);
   let requestGeneration = 0;
   let requestController: AbortController | null = null;
-  let firstOpen = true;
-  let loadedForPrincipal = false;
-  let loadedAt = 0;
   let selectedPrincipal: string | null = null;
   let previousAccountPrincipal: string | null = null;
   let pendingReadIds = new Set<string>();
@@ -64,8 +72,44 @@
   let readSyncing = $state(false);
   let readSyncQueued = false;
   let readRefreshQueued = false;
+  let readSyncIds: string | null = null;
   let bubbleTailRight = $state(20);
   let popoverTop = $state(80);
+  let popoverRight = $state(12);
+
+  function portalToBody(node: HTMLElement) {
+    if (typeof document === 'undefined' || !document.body) return;
+    document.body.appendChild(node);
+    return {
+      destroy() {
+        node.remove();
+      },
+    };
+  }
+
+  function updatePopoverPosition(): void {
+    if (typeof window === 'undefined') return;
+    const bell = bellButtonEl?.getBoundingClientRect();
+    if (!bell) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const isMobile = vw <= 640;
+    const edgeMargin = isMobile ? 10 : 12;
+    const estimatedWidth = isMobile ? Math.max(240, vw - edgeMargin * 2) : Math.min(360, vw - edgeMargin * 2);
+    const maxTop = Math.max(12, vh - 180);
+    popoverTop = Math.max(12, Math.min(Math.round(bell.bottom + 14), maxTop));
+    if (isMobile) {
+      popoverRight = edgeMargin;
+    } else {
+      const desiredRight = Math.max(edgeMargin, Math.round(vw - bell.right));
+      const maxRight = Math.max(edgeMargin, Math.round(vw - estimatedWidth - edgeMargin));
+      popoverRight = Math.min(desiredRight, maxRight);
+    }
+    const popoverRightEdge = vw - popoverRight;
+    const bellCenterX = bell.left + bell.width / 2;
+    const rawTailRight = Math.round(popoverRightEdge - bellCenterX - 13);
+    bubbleTailRight = Math.max(12, Math.min(Math.max(12, Math.round(estimatedWidth - 52)), rawTailRight));
+  }
   const accountPrincipal = $derived(mounted && sessionOwner?.initialResolutionComplete !== false && session.authenticated && session.user?.id ? session.user.id : null);
   const accountInbox = createInfiniteQuery(() => ({
     queryKey: serverStateKeys.mindfulCommunity.notifications(accountPrincipal ?? 'guest'),
@@ -112,8 +156,14 @@
   });
 
   const storageKey = $derived(`quangtu_notifications_read_${session.user?.id || 'anon'}`);
+  const isAdmin = $derived(Boolean(session.authenticated && session.user?.role === 'admin'));
+  let activeFilter = $state<NotificationFilterTab>('unread');
+  const allowedTabs = $derived(notificationTabsForRole(isAdmin));
+  const effectiveFilter = $derived<NotificationFilterTab>(allowedTabs.includes(activeFilter) ? activeFilter : 'unread');
   const unreadNotifications = $derived(notifications.filter((n) => !readIds.has(n.id)));
   const unreadCount = $derived(unreadNotifications.length);
+  const filteredNotifications = $derived(filterNotifications(notifications, effectiveFilter, readIds));
+  const emptyState = $derived(notificationEmptyState(effectiveFilter, notifications.length, isEn));
 
   const pendingStorageKey = () => `${storageKey}_pending_v1`;
   function savePendingReadState(): void {
@@ -123,10 +173,18 @@
   async function syncReadState(force = false, writeOnly = false): Promise<void> {
     const principal = accountPrincipal;
     if (!principal || document.visibilityState === 'hidden') return;
-    if (readSyncing) { readSyncQueued = true; readRefreshQueued ||= !writeOnly; return; }
+    const idsKey = notifications.map(item => item.id).join(',');
+    if (readSyncing) {
+      // Resume/focus trùng nhau dùng chung GET; chỉ nối lượt ghi hoặc tập ID mới.
+      if (writeOnly || readSyncIds !== idsKey) {
+        readSyncQueued = true;
+        readRefreshQueued ||= !writeOnly;
+      }
+      return;
+    }
     if (!writeOnly && (loading || accountInbox.isFetching)) return;
     const controller = new AbortController();
-    readController = controller; readSyncing = true;
+    readController = controller; readSyncing = true; readSyncIds = writeOnly ? null : idsKey;
     const current = () => !controller.signal.aborted && accountPrincipal === principal && readController === controller;
     try {
       const next = new Set(readIds);
@@ -155,10 +213,10 @@
       if (current()) readSyncError = true;
     } finally {
       if (readController === controller) {
-        readController = null; readSyncing = false;
+        readController = null; readSyncing = false; readSyncIds = null;
         if (readSyncQueued) {
           const refresh = readRefreshQueued; readSyncQueued = false; readRefreshQueued = false;
-          void syncReadState(refresh, !refresh);
+          void syncReadState(false, !refresh);
         }
       }
     }
@@ -208,7 +266,7 @@
   }
 
   function loadUserNotifications(): void {
-    const now = new Date();
+    const now = getVietnamNow();
     const items: NotificationBellItem[] = [];
     const dateKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
     const lunarInfo = getLunarEvent(now, localeStore.current);
@@ -289,8 +347,8 @@
         badge: isEn ? 'Abstinence Day' : 'Kiêng Hành Dâm',
         title: isEn ? '⚠️ Abstinence Day Reminder' : '⚠️ Nhắc nhở: Ngày Kiêng Hành Dâm',
         message: isEn
-          ? `Today is an abstinence day according to the Shou Kang Bao Jian calendar. Reason: "${lunarInfo.kiengDam.reason}"${lunarInfo.kiengDam.harm ? `, risk: "${lunarInfo.kiengDam.harm}"` : ''}.`
-          : `Hôm nay là ngày kiêng thủ dâm, hành dâm (kể cả vợ chồng) theo Thọ Khang Bảo Giám. Lý do: "${lunarInfo.kiengDam.reason}"${lunarInfo.kiengDam.harm ? `, tác hại: "${lunarInfo.kiengDam.harm}"` : ''}.`,
+          ? `Today is an abstinence day according to the book Shou Kang Bao Jian. Reason: "${lunarInfo.kiengDam.reason}"${lunarInfo.kiengDam.harm ? `, risk: "${lunarInfo.kiengDam.harm}"` : ''}.`
+          : `Hôm nay là ngày kiêng thủ dâm, hành dâm (kể cả vợ chồng) theo sách Thọ Khang Bảo Giám. Lý do: "${lunarInfo.kiengDam.reason}"${lunarInfo.kiengDam.harm ? `, tác hại: "${lunarInfo.kiengDam.harm}"` : ''}.`,
         timestamp: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 7, 0).toISOString(),
         level: 'warning',
         link: '/tu-tap'
@@ -341,15 +399,12 @@
     selectedPrincipal = principal;
     untrack(() => {
       requestGeneration += 1;
-      readController?.abort(); readController = null; readSyncing = false; readSyncError = false; readSyncQueued = false; readRefreshQueued = false;
+      readController?.abort(); readController = null; readSyncing = false; readSyncError = false; readSyncQueued = false; readRefreshQueued = false; readSyncIds = null;
       requestController?.abort();
       requestController = null;
       loading = false;
       isOpen = false;
       adminNotifications = [];
-      firstOpen = true;
-      loadedForPrincipal = false;
-      loadedAt = 0;
       loadReadState();
       void fetchNotifications();
     });
@@ -357,7 +412,7 @@
 
   async function fetchNotifications(): Promise<void> {
     loadUserNotifications();
-    if (!session.authenticated || (session.user?.role !== 'admin' && session.user?.role !== 'ctv')) {
+    if (!session.authenticated || session.user?.role !== 'admin') {
       adminNotifications = [];
       return;
     }
@@ -372,8 +427,6 @@
         const data: AdminNotificationsResponse = await response.json();
         if (generation !== requestGeneration || controller.signal.aborted) return;
         adminNotifications = data.notifications || [];
-        loadedForPrincipal = true;
-        loadedAt = Date.now();
       }
     } catch (e) {
       if (!controller.signal.aborted) console.warn('Failed to fetch notifications:', e);
@@ -386,17 +439,12 @@
   }
 
   function toggleOpen(): void {
-    isOpen = !isOpen;
-    if (isOpen) {
-      const bell = bellButtonEl?.getBoundingClientRect();
-      if (bell) {
-        bubbleTailRight = Math.max(0, window.innerWidth - bell.left - bell.width / 2 - 26);
-        popoverTop = bell.bottom + 16;
-      }
+    if (isOpen) closePopover();
+    else {
+      isOpen = true;
+      updatePopoverPosition();
       void syncReadState(true);
-      // Chỉ dùng lại lượt tải ban đầu trong 30 giây, không giữ thông báo cũ khi để app lâu.
-      if (!firstOpen || !loadedForPrincipal || Date.now() - loadedAt > 30_000) void fetchNotifications();
-      firstOpen = false;
+      void fetchNotifications();
       if (accountPrincipal) {
         const cached = queryClient.getQueryState(serverStateKeys.mindfulCommunity.notifications(accountPrincipal));
         if (cached?.status !== 'error' && cached?.fetchStatus !== 'fetching'
@@ -439,15 +487,18 @@
     readIds = next;
     saveReadState();
     if (accountPrincipal) { savePendingReadState(); void syncReadState(false, true); }
-    isOpen = false;
+    closePopover();
     if (item.link) {
+      const current = new URL(window.location.href);
       let destination: URL;
-      try { destination = new URL(item.link, window.location.href); }
+      try { destination = new URL(item.link, current); }
       catch { return; }
-      if (destination.protocol !== 'http:' && destination.protocol !== 'https:') return;
-      if (item.type?.startsWith('mindful_') && destination.origin === window.location.origin
+      // WebView có thể trả về origin là "null" cho giao thức riêng của ứng dụng.
+      const internal = destination.protocol === current.protocol && destination.host === current.host;
+      if (destination.protocol !== 'http:' && destination.protocol !== 'https:'
+        && !(internal && destination.protocol === 'capacitor:')) return;
+      if (item.type?.startsWith('mindful_') && internal
         && destination.pathname === '/tu-tap' && destination.searchParams.has('communityPost')) {
-        const current = new URL(window.location.href);
         if (current.pathname === '/tu-tap') {
           current.searchParams.set('communityPost', destination.searchParams.get('communityPost')!);
           if (destination.searchParams.has('communityReaction')) current.searchParams.set('communityReaction', destination.searchParams.get('communityReaction')!);
@@ -455,7 +506,7 @@
         }
       }
       // Giữ root player và session khi thông báo dẫn tới một màn trong app.
-      if (destination.origin === window.location.origin) await goto(destination.href);
+      if (internal) await goto(destination.href);
       else window.location.assign(destination.href);
     }
   }
@@ -482,20 +533,53 @@
     if ((popoverEl && path.includes(popoverEl)) || (bellButtonEl && path.includes(bellButtonEl))) return;
     const target = event.target as Node | null;
     if (popoverEl && !popoverEl.contains(target) && bellButtonEl && !bellButtonEl.contains(target)) {
-      isOpen = false;
+      closePopover();
+    }
+  }
+
+  function closePopover(): void {
+    isOpen = false;
+    if (popoverEl?.contains(document.activeElement) || document.activeElement === document.body) {
+      bellButtonEl?.focus({ preventScroll: true });
     }
   }
 
   function handleKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && isOpen) {
-      isOpen = false;
-      bellButtonEl?.focus();
+    if (!isOpen || !popoverEl || event.defaultPrevented) return;
+    const active = document.activeElement;
+    if (active?.closest('dialog[open]') && !popoverEl.contains(active)) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closePopover();
+    } else if (event.key === 'Tab') {
+      const controls = [...popoverEl.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+        .filter(button => button.tabIndex >= 0 && button.getClientRects().length);
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      const atBoundary = active === popoverEl || !popoverEl.contains(active);
+      if (atBoundary || active === (event.shiftKey ? first : last) || !first) {
+        event.preventDefault();
+        ((event.shiftKey ? last : first) ?? popoverEl).focus({ preventScroll: true });
+      }
     }
   }
 
+  $effect(() => {
+    if (!isOpen || !popoverEl) return;
+    untrack(updatePopoverPosition);
+    popoverEl.focus({ preventScroll: true });
+    const handleViewportChange = () => updatePopoverPosition();
+    window.addEventListener('resize', handleViewportChange);
+    window.addEventListener('scroll', handleViewportChange, { passive: true });
+    return () => {
+      window.removeEventListener('resize', handleViewportChange);
+      window.removeEventListener('scroll', handleViewportChange);
+    };
+  });
+
   onMount(() => {
     mounted = true;
-    const resume = () => { if (document.visibilityState !== 'hidden') void syncReadState(true); };
+    const resume = () => { if (document.visibilityState !== 'hidden') void syncReadState(); };
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('online', resume);
     return () => { requestGeneration += 1; requestController?.abort(); readController?.abort(); document.removeEventListener('visibilitychange', resume); window.removeEventListener('online', resume); };
@@ -524,20 +608,22 @@
     </button>
 
     {#if isOpen}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <div class="notification-scrim" onclick={() => isOpen = false}></div>
+      <div class="notification-portal" use:portalToBody>
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <div class="notification-scrim" onclick={closePopover}></div>
 
-      <div
-        bind:this={popoverEl}
-        class="notification-popover"
-        style:--notification-tail-right={`${bubbleTailRight}px`}
-        style:--notification-popover-top={`${popoverTop}px`}
-        role="dialog"
-        tabindex="-1"
-        aria-modal="true"
-        aria-label={t.bellPopoverTitle}
-      >
+        <div
+          bind:this={popoverEl}
+          class="notification-popover"
+          style:--notification-tail-right={`${bubbleTailRight}px`}
+          style:--notification-popover-top={`${popoverTop}px`}
+          style:--notification-popover-right={`${popoverRight}px`}
+          role="dialog"
+          tabindex="-1"
+          aria-modal="true"
+          aria-label={t.bellPopoverTitle}
+        >
         <svg class="notification-tail" viewBox="0 0 48 26" aria-hidden="true"><path d="M0 26C18 25 28 14 32 1C35 10 32 20 48 26Z" /></svg>
         <header class="notification-popover-header">
           <div class="notification-header-title">
@@ -555,19 +641,42 @@
                 aria-label={t.bellMarkAllRead}
                 onclick={markAllAsRead}
               >
-                <span class="mark-all-text">{t.bellMarkAllRead}</span>
+                <CheckCheck aria-hidden="true" size={15} strokeWidth={2.2} />
+                <span class="mark-all-text">{isEn ? 'Read all' : 'Đọc hết'}</span>
               </button>
             {/if}
             <button
               class="close-popover-btn"
               type="button"
               aria-label={t.bellClose}
-              onclick={() => isOpen = false}
+              onclick={closePopover}
             >
               <X aria-hidden="true" size={16} strokeWidth={2.2} />
             </button>
           </div>
         </header>
+
+        <div class="notification-filters">
+          <div class="seg-track" class:is-4={allowedTabs.length === 4} role="tablist" aria-label={isEn ? 'Filter notifications' : 'Lọc thông báo'}>
+            {#each allowedTabs as tab (tab)}
+              {@const count = tabUnreadCount(notifications, tab, readIds)}
+              {@const selected = effectiveFilter === tab}
+              <button
+                type="button"
+                role="tab"
+                class="seg-tab"
+                class:selected
+                aria-selected={selected}
+                onclick={() => (activeFilter = tab)}
+              >
+                <span class="seg-label">{notificationTabLabel(tab, isEn)}</span>
+                {#if count > 0}
+                  <span class="tab-ios-badge" aria-hidden="true">{count > 99 ? '99+' : count}</span>
+                {/if}
+              </button>
+            {/each}
+          </div>
+        </div>
 
         <div class="notification-list" role="feed">
           {#if readSyncError}<div class="notification-read-error" role="status">{t.readSyncError} <button type="button" disabled={readSyncing} onclick={() => void syncReadState(true)}>{t.mindfulRetry}</button></div>{/if}
@@ -579,15 +688,22 @@
               <button type="button" disabled={accountInbox.isFetching} onclick={() => accountInbox.isFetchNextPageError ? loadMoreAccountNotifications() : refreshAccountNotifications()}>{t.mindfulRetry}</button>
             </div>
           {/if}
-          {#if notifications.length === 0 && !(accountPrincipal && (accountInbox.isPending || accountInbox.isError))}
+          {#if filteredNotifications.length === 0 && !(accountPrincipal && (accountInbox.isPending || accountInbox.isError))}
             <div class="notification-empty">
-              <div class="empty-icon">🔔</div>
-              <strong>{t.bellEmptyTitle}</strong>
-              <p>{accountPrincipal ? t.mindfulEmpty : t.bellEmptyDesc}</p>
+              <div class="empty-icon">{emptyState.icon}</div>
+              <strong>{emptyState.title}</strong>
+              <p>{effectiveFilter === 'unread' && notifications.length === 0 && accountPrincipal ? t.mindfulEmpty : emptyState.description}</p>
+              {#if emptyState.showViewAll}
+                <button type="button" class="empty-history-btn" onclick={() => activeFilter = 'all'}>
+                  {isEn ? `View all (${notifications.length})` : `Xem lại tất cả (${notifications.length})`}
+                </button>
+              {/if}
             </div>
           {:else}
-            {#each notifications as item (item.id)}
+            {#each filteredNotifications as item (item.id)}
               {@const isRead = readIds.has(item.id)}
+              {@const catKey = notificationCategoryForType(item.type)}
+              {@const catLabel = notificationCategoryLabel(item.type, isEn)}
               <button
                 class="notification-item"
                 class:unread={!isRead}
@@ -601,13 +717,16 @@
               >
                 <div class="item-icon-col">
                   <span class="item-badge-pill" aria-hidden="true">
-                    <AppArtwork name={item.type === 'new_member' ? 'personal' : item.type === 'lunar_abstinence' ? 'abstinence' : item.type.includes('article') ? 'books' : item.type.startsWith('practice_') ? 'rosary' : 'practice'} size={40} />
+                    <AppArtwork name={item.type === 'new_member' ? 'personal' : item.type === 'lunar_abstinence' ? 'abstinence' : item.type.includes('article') ? 'books' : item.type.startsWith('practice_') ? 'rosary' : 'practice'} size={28} />
                   </span>
                 </div>
                 <div class="item-content-col">
+                    <div class="item-meta-row">
+                      <span class="item-cat-label cat-{catKey}">{catLabel}</span>
+                      <time class="item-time" datetime={item.timestamp}>{formatRelativeTime(item.timestamp)}</time>
+                    </div>
                     <strong class="item-title">{item.title}</strong>
                     <p class="item-message">{item.message}</p>
-                    <time class="item-time" datetime={item.timestamp}>{formatRelativeTime(item.timestamp)}</time>
                 </div>
                 {#if !isRead}
                   <span class="item-unread-dot" aria-hidden="true"></span>
@@ -618,6 +737,7 @@
           {#if accountPrincipal && accountInbox.hasNextPage}
             <button class="notification-more" type="button" disabled={accountInbox.isFetching} onclick={loadMoreAccountNotifications}>{accountInbox.isFetchingNextPage ? t.mindfulLoading : t.mindfulMore}</button>
           {/if}
+        </div>
         </div>
       </div>
     {/if}
@@ -634,7 +754,165 @@
   .mindful-item .item-title { white-space:normal;overflow-wrap:anywhere; }
   .notification-item.mindful-item.level-info .item-badge-pill { color:var(--gold);background:transparent; }
   .mindful-item .item-unread-dot { position:static;flex:none;margin-top:calc(var(--space-page)*.4);background:var(--gold); }
-  .mark-all-text { display:none; }
+  .mark-all-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--brown);
+    font-family: inherit;
+    font-size: var(--font-size-meta);
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .mark-all-btn:hover {
+    background: var(--gold-light);
+  }
+  :global([data-theme='dark']) .mark-all-btn {
+    color: var(--gold2);
+  }
+  .notification-filters {
+    padding: 8px 12px 10px;
+    border-bottom: 1px solid var(--border2);
+    background: var(--card);
+  }
+  .seg-track {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding: 3px;
+    border-radius: 11px;
+    background: var(--bg2);
+    border: 1px solid var(--border2);
+    overflow: visible;
+  }
+  .seg-tab {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    height: 32px;
+    min-height: 32px;
+    padding: 0 5px;
+    border: 0;
+    border-radius: 8.5px;
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.16s ease, box-shadow 0.16s ease, color 0.14s ease;
+  }
+  .seg-tab::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
+  }
+  .seg-track.is-4 .seg-tab {
+    font-size: 11px;
+    padding: 0 4px;
+  }
+  .seg-tab.selected {
+    background: linear-gradient(180deg, var(--card) 0%, color-mix(in srgb, var(--bg) 55%, var(--card)) 100%);
+    color: var(--text);
+    font-weight: 700;
+    box-shadow:
+      0 1px 3px rgba(28, 20, 10, 0.10),
+      0 0 0 1px color-mix(in srgb, var(--gold) 32%, var(--border)),
+      inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  }
+  :global([data-theme='dark']) .seg-tab.selected,
+  :global(.dark) .seg-tab.selected {
+    background: color-mix(in srgb, var(--gold) 18%, var(--card));
+    box-shadow:
+      0 1px 4px rgba(0, 0, 0, 0.35),
+      0 0 0 1px color-mix(in srgb, var(--gold) 45%, var(--border)),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+  .seg-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tab-ios-badge {
+    position: absolute;
+    top: -6px;
+    right: 1px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4.5px;
+    border-radius: 999px;
+    background: #ff3b30;
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid var(--bg2);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+    pointer-events: none;
+    z-index: 2;
+  }
+  :global([data-theme='dark']) .tab-ios-badge,
+  :global(.dark) .tab-ios-badge {
+    background: #ff453a;
+  }
+  .empty-history-btn {
+    margin-top: 10px;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    background: var(--bg2);
+    color: var(--text);
+    font-family: inherit;
+    font-size: var(--font-size-meta);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .item-meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .item-cat-label {
+    font-size: var(--font-size-meta);
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: var(--brown);
+  }
+  .item-cat-label.cat-member { color: #2e5d88; }
+  .item-cat-label.cat-approval { color: #ab6214; }
+  .item-cat-label.cat-reminder { color: #2e6e49; }
+  .item-cat-label.cat-community { color: var(--brown); }
+  :global([data-theme='dark']) .item-cat-label.cat-member,
+  :global(.dark) .item-cat-label.cat-member { color: #82b8ea; }
+  :global([data-theme='dark']) .item-cat-label.cat-approval,
+  :global(.dark) .item-cat-label.cat-approval { color: #f0b565; }
+  :global([data-theme='dark']) .item-cat-label.cat-reminder,
+  :global(.dark) .item-cat-label.cat-reminder { color: #7ac497; }
+  :global([data-theme='dark']) .item-cat-label.cat-community,
+  :global(.dark) .item-cat-label.cat-community { color: var(--gold2); }
+  .item-message {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
   button { min-width:44px; min-height:44px; }
   .notification-bell-container {
     position: relative;
@@ -647,8 +925,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
+    width: var(--touch-target-size);
+    height: var(--touch-target-size);
     border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
     border-radius: 9999px;
     background: var(--card, #ffffff);
@@ -689,14 +967,19 @@
     height: 18px;
     padding: 0 4px;
     border-radius: 9999px;
-    background: var(--gold);
-    color: var(--on-gold);
+    background: var(--danger-text);
+    color: var(--reading-paper-white);
     font-size: 10.5px;
     font-weight: 700;
     line-height: 18px;
     text-align: center;
     box-shadow: var(--shadow);
     animation: pulseBadge .8s ease-out 2;
+  }
+
+  :global([data-theme='dark']) .notification-badge,
+  :global(.dark) .notification-badge {
+    color: var(--highlight-ink);
   }
 
   @keyframes pulseBadge {
@@ -791,48 +1074,23 @@
     flex-shrink: 0;
   }
 
-  .mark-all-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px 8px;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--gold, #c8963e);
-    font-size: var(--font-size-label);
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.15s ease;
-  }
-
-  .mark-all-btn:hover {
-    background: var(--gold-bg, rgba(200, 150, 62, 0.12));
-  }
-
   .close-popover-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 26px;
-    height: 26px;
+    width: var(--touch-target-size);
+    height: var(--touch-target-size);
     border: none;
-    border-radius: 6px;
+    border-radius: 999px;
     background: transparent;
-    color: var(--muted, #718096);
+    color: var(--muted);
     cursor: pointer;
     transition: background 0.15s ease, color 0.15s ease;
   }
 
   .close-popover-btn:hover {
-    background: rgba(0, 0, 0, 0.06);
-    color: var(--text, #1a202c);
-  }
-
-  :global([data-theme='dark']) .close-popover-btn:hover,
-  :global(.dark) .close-popover-btn:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: #ffffff;
+    background: var(--bg2);
+    color: var(--text);
   }
 
   .notification-list {
@@ -942,47 +1200,23 @@
   }
 
   .level-warning .item-badge-pill {
-    background: rgba(217, 119, 6, 0.15);
-    color: #d97706;
+    background: color-mix(in srgb, var(--gold) 15%, transparent);
+    color: var(--gold);
   }
 
   .level-error .item-badge-pill {
-    background: rgba(220, 38, 38, 0.15);
-    color: #dc2626;
+    background: color-mix(in srgb, var(--danger-text) 15%, transparent);
+    color: var(--danger-text);
   }
 
   .level-success .item-badge-pill {
-    background: rgba(16, 185, 129, 0.15);
-    color: #10b981;
+    background: color-mix(in srgb, var(--gold) 15%, transparent);
+    color: var(--gold);
   }
 
   .level-info .item-badge-pill {
-    background: rgba(59, 130, 246, 0.15);
-    color: #3b82f6;
-  }
-
-  :global([data-theme='dark']) .level-warning .item-badge-pill,
-  :global(.dark) .level-warning .item-badge-pill {
-    background: rgba(217, 119, 6, 0.25);
-    color: #f59e0b;
-  }
-
-  :global([data-theme='dark']) .level-error .item-badge-pill,
-  :global(.dark) .level-error .item-badge-pill {
-    background: rgba(220, 38, 38, 0.25);
-    color: #f87171;
-  }
-
-  :global([data-theme='dark']) .level-success .item-badge-pill,
-  :global(.dark) .level-success .item-badge-pill {
-    background: rgba(16, 185, 129, 0.25);
-    color: #34d399;
-  }
-
-  :global([data-theme='dark']) .level-info .item-badge-pill,
-  :global(.dark) .level-info .item-badge-pill {
-    background: rgba(59, 130, 246, 0.25);
-    color: #60a5fa;
+    background: color-mix(in srgb, var(--gold) 12%, transparent);
+    color: var(--text2);
   }
 
   .item-content-col {
@@ -1040,7 +1274,7 @@
     width: 7px;
     height: 7px;
     border-radius: 9999px;
-    background: #e53e3e;
+    background: var(--gold);
   }
 
   .notification-scrim {
@@ -1094,11 +1328,6 @@
       gap: 4px;
     }
 
-    .mark-all-btn {
-      padding: 4px 6px;
-      font-size: var(--font-size-label);
-    }
-
     .notification-item {
       padding: 12px 14px;
       gap: 10px;
@@ -1114,45 +1343,72 @@
   }
 
   /* Approved compact glass notification panel; shell/navigation remain at their owner. */
+  .notification-portal {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    pointer-events: none;
+  }
+  .notification-scrim {
+    pointer-events: auto;
+  }
   .notification-popover,
   :global([data-theme='dark']) .notification-popover,
   :global(.dark) .notification-popover {
+    position: fixed;
+    top: var(--notification-popover-top, 72px);
+    right: max(var(--notification-popover-right, 12px), env(safe-area-inset-right, 0px));
+    left: auto;
+    width: min(360px, calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+    max-width: calc(100vw - 20px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    max-height: min(480px, calc(100dvh - var(--notification-popover-top, 72px) - env(safe-area-inset-bottom, 0px) - var(--space-page, 16px)));
+    box-sizing: border-box;
+    pointer-events: auto;
     overflow: visible;
-    background: var(--dialog-glass-background);
-    border-color: var(--dialog-glass-border);
+    background: color-mix(in srgb, var(--card) 96%, transparent);
+    border-color: var(--dialog-glass-border, var(--border));
     border-radius: var(--radius-card);
-    box-shadow: var(--shadow-lg);
+    box-shadow: var(--shadow-xl);
     backdrop-filter: var(--dialog-glass-filter);
     -webkit-backdrop-filter: var(--dialog-glass-filter);
   }
-  .notification-tail { position:absolute;top:calc(var(--space-page)*-1.15);right:calc(var(--space-page)*.3);width:calc(var(--space-page)*2.4);height:calc(var(--space-page)*1.3);fill:var(--bg);pointer-events:none; }
+  .notification-tail { position:absolute;top:calc(var(--space-page)*-1.15);right:var(--notification-tail-right, calc(var(--space-page)*.3));width:calc(var(--space-page)*2.4);height:calc(var(--space-page)*1.3);fill:var(--bg);pointer-events:none; }
   .notification-popover-header,
   :global([data-theme='dark']) .notification-popover-header,
-  :global(.dark) .notification-popover-header { position:relative;padding:calc(var(--space-page)*.4) calc(var(--space-page)*.6);background:var(--bg);border-radius:var(--radius-card) var(--radius-card) 0 0;border-bottom-color:var(--border2);gap:calc(var(--space-page)*.3); }
-  .notification-header-title { gap:calc(var(--space-page)*.4); }
+  :global(.dark) .notification-popover-header { position:relative;flex-shrink:0;flex-wrap:wrap;padding:calc(var(--space-page)*.4) calc(var(--space-page)*.6);background:var(--bg);border-radius:var(--radius-card) var(--radius-card) 0 0;border-bottom-color:var(--border2);gap:calc(var(--space-page)*.3); }
+  .notification-filters { flex-shrink:0; }
+  .notification-header-title { gap:calc(var(--space-page)*.4);flex-wrap:wrap; }
   .notification-header-count { padding:0;background:transparent;color:var(--muted);font-size:var(--font-size-meta);font-weight:400;white-space:nowrap; }
   .mark-all-text { display:inline; }
-  .mark-all-btn { color:var(--brown);white-space:nowrap;padding:calc(var(--space-page)*.3); }
-  .close-popover-btn { width:44px;height:44px; }
-  .notification-list { border-radius:0 0 var(--radius-card) var(--radius-card);min-height:0; }
+  .notification-list { flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;-ms-overflow-style:none;border-radius:0 0 var(--radius-card) var(--radius-card); }
+  .notification-list::-webkit-scrollbar { display:none;width:0;height:0; }
   .notification-item,
-  .notification-item.mindful-item { align-items:center;padding:calc(var(--space-page)*.6);gap:calc(var(--space-page)*.5);background:color-mix(in srgb,var(--card) 97%,transparent);border-bottom-color:var(--border2); }
+  .notification-item.mindful-item { box-sizing:border-box;align-items:center;padding:calc(var(--space-page)*.6);gap:calc(var(--space-page)*.5);background:color-mix(in srgb,var(--card) 97%,transparent);border-bottom-color:var(--border2); }
   .notification-item.unread,
   .notification-item.mindful-item.level-info.unread,
   :global([data-theme='dark']) .notification-item.unread,
   :global(.dark) .notification-item.unread { background:color-mix(in srgb,var(--gold-light) 97%,transparent); }
   .item-content-col { display:grid;gap:calc(var(--space-page)*.2); }
   .item-title,.mindful-item .item-title { font-size:var(--font-size-body);font-weight:600;line-height:1.45;white-space:normal;overflow-wrap:anywhere; }
-  .item-message { font-size:var(--font-size-label);line-height:1.5; }
+  .item-message { font-size:var(--font-size-label);line-height:1.5;overflow-wrap:anywhere; }
   .item-icon-col { margin:0; }
   .item-badge-pill { width:calc(var(--space-page)*2);height:calc(var(--space-page)*2); }
   .notification-item .item-badge-pill { background:transparent; }
   .item-unread-dot,.mindful-item .item-unread-dot { position:static;flex-shrink:0;margin:0 0 0 auto;background:var(--gold); }
-  .notification-read-error { padding:calc(var(--space-page)*.6);color:var(--text2);font-size:var(--font-size-label); }
-  .notification-read-error button { border:0;background:transparent;color:var(--brown);font:inherit;cursor:pointer; }
+  .notification-read-error { background:var(--card);padding:calc(var(--space-page)*.6);color:var(--text2);font-size:var(--font-size-label); }
+  .notification-read-error button { min-width:var(--touch-target-size);min-height:var(--touch-target-size);padding:0 var(--radius-sm);border:0;background:transparent;color:var(--brown);font:inherit;cursor:pointer; }
   .notification-item:focus-visible,.notification-read-error button:focus-visible { outline:2px solid var(--gold);outline-offset:-2px; }
   @media(max-width:640px) {
-    .notification-popover { top:var(--notification-popover-top);max-height:min(480px,calc(100dvh - var(--notification-popover-top) - env(safe-area-inset-bottom,0px) - var(--space-page))); }
+    .notification-popover,
+    :global([data-theme='dark']) .notification-popover,
+    :global(.dark) .notification-popover {
+      top: var(--notification-popover-top, 72px);
+      left: max(10px, env(safe-area-inset-left, 0px));
+      right: max(10px, env(safe-area-inset-right, 0px));
+      width: auto;
+      max-width: none;
+      max-height: min(480px, calc(100dvh - var(--notification-popover-top, 72px) - env(safe-area-inset-bottom, 0px) - var(--space-page, 16px)));
+    }
     .notification-tail { right:var(--notification-tail-right); }
     .notification-scrim { background:var(--practice-dialog-backdrop); }
     .notification-list { max-height:none; }

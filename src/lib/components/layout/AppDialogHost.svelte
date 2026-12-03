@@ -90,11 +90,12 @@
     background: var(--dialog-surface-background, var(--card));
     color: var(--text);
     box-shadow: var(--dialog-surface-shadow, var(--shadow-xl));
-    font: inherit;
+    font-family: var(--font-app);
+    font-size: var(--font-size-body);
   }
   .app-dialog::backdrop { background: var(--practice-dialog-backdrop); }
-  .app-dialog h2 { margin: 0; font-size: var(--font-size-dialog-title); }
-  .app-dialog p { margin: var(--dialog-action-space) 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .app-dialog h2 { margin: 0; font-size: var(--font-size-dialog-title); line-height: 1.35; }
+  .app-dialog p { margin: var(--dialog-action-space) 0; font-size: var(--font-size-body); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
   .app-dialog-actions { display: flex; justify-content: flex-end; gap: var(--dialog-action-gap); }
   .app-dialog-input {
     display: block;
@@ -119,6 +120,7 @@
     background: var(--bg2);
     color: var(--text);
     font: inherit;
+    font-size: var(--font-size-label);
     cursor: pointer;
     overflow-wrap: anywhere;
   }

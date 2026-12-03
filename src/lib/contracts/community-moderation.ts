@@ -1,3 +1,5 @@
+import type { MindfulPostKind, MindfulReviewState, MindfulPolicyCode } from './mindful-community';
+
 export const COMMUNITY_REPORT_REASONS = ['offensive', 'harassment', 'spam', 'other'] as const;
 export type CommunityReportReason = typeof COMMUNITY_REPORT_REASONS[number];
 export type CommunityModerationStatus = 'pending' | 'approved' | 'rejected';
@@ -18,7 +20,7 @@ export interface ModeratedComment extends CommunityAuthor {
   ten: string;
   noi_dung: string;
   tao_luc: string;
-  role: 'admin' | 'ctv' | 'user' | null;
+  role: 'admin' | 'user' | null;
   moderationStatus: CommunityModerationStatus;
   moderationReason?: string | null;
   email?: string;
@@ -49,11 +51,26 @@ export interface CommunityBlockedProfile {
   avatarUrl: string;
   blockedAt: string;
 }
-export type ModerationQueueKind = 'comments' | 'profiles' | 'reports';
+export type ModerationQueueKind = 'comments' | 'profiles' | 'reports' | 'mindful';
+export type LegacyModerationQueueKind = Exclude<ModerationQueueKind, 'mindful'>;
+export type MindfulModerationKind = MindfulPostKind;
+export type MindfulModerationState = 'pending' | 'published';
+export interface MindfulModerationQueueOptions {
+  state: MindfulModerationState;
+  postKind?: MindfulModerationKind;
+}
+export interface ModerationCountSummary {
+  count: number;
+  capped: boolean;
+}
+export interface MindfulModerationCountSummary {
+  pending: ModerationCountSummary;
+  published: ModerationCountSummary;
+}
 export interface ModerationMember {
   id: string;
   name: string;
-  role: 'admin' | 'ctv' | 'user';
+  role: 'admin' | 'user';
   status: 'active' | 'suspended';
   isSelf: boolean;
 }
@@ -88,13 +105,48 @@ export interface ModerationQueueItem {
   approvedIdentity?: CommunityIdentitySnapshot | null;
   reportReason?: CommunityReportReason;
   target?: ModerationTarget | null;
+  mindfulKind?: MindfulModerationKind;
+  publishedAt?: string | null;
+  reviewDueAt?: string | null;
+  reviewState?: MindfulReviewState;
+  reviewReason?: string | null;
+  policyCode?: MindfulPolicyCode | null;
 }
 export interface ModerationQueuePage {
   items: ModerationQueueItem[];
   nextCursor: string | null;
+  summary?: MindfulModerationCountSummary;
 }
 export interface ModerationDecision {
-  action: 'approve' | 'reject' | 'hide' | 'resolve';
+  action: 'approve' | 'reject' | 'hide' | 'resolve' | 'delete';
   revision: number;
   reason?: string | null;
+  operationId?: string;
+}
+export interface MindfulModerationDecision {
+  action: 'approve' | 'reject' | 'delete';
+  revision: number;
+  reason?: string | null;
+  operationId?: string;
+}
+export interface MindfulApproveAllPreparationInput {
+  operationId: string;
+  postKind?: MindfulModerationKind;
+}
+export interface MindfulApproveAllPreparation {
+  operationId: string;
+  cutoff: string;
+  summary: ModerationCountSummary;
+  expiresAt: string;
+}
+export interface MindfulApproveAllInput extends MindfulApproveAllPreparationInput {
+  cutoff: string;
+  after?: string | null;
+}
+export interface MindfulApproveAllResult {
+  updated: number;
+  conflicted: number;
+  nextCursor: string | null;
+  cutoff: string;
+  operationId: string;
 }

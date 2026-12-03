@@ -71,6 +71,7 @@ test('warm native album links replace the mounted album and reopen a dismissed t
   await page.addInitScript(() => localStorage.setItem('tutam_locale', 'vi'));
   await page.goto('/');
   await expect(page.locator('.daily-dhammapada-card')).toBeVisible();
+  await settleClient(page);
   // Activate only native catalog fallback after root mount, matching the offline native harness.
   await page.evaluate(() => {
     const runtime = window as unknown as { Capacitor?: Record<string, unknown>; CapacitorCustomPlatform: { name: string } };

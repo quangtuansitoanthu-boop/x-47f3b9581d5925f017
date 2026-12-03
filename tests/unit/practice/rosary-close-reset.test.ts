@@ -54,6 +54,7 @@ function harness() {
   const stopRhythm = vi.fn();
   const pauseRhythm = vi.fn();
   const endRoutineSpy = vi.fn();
+  const triggerRosaryHaptic = vi.fn();
   const initial = { ...createRosarySession({ dailyCountBeforeSession: 0, dailyGoal: 1000,
     phrase: ROSARY_PHRASES[0], size: 108, startedAtMs: 0 }), acceptedCount: 3, lastAcceptedAtMs: 1200 };
   const api = runInNewContext(`
@@ -81,7 +82,7 @@ function harness() {
         visit: rosaryVisitCount, session: Boolean(rosarySession), screen, date: rosaryDate }; } });
   `, {
     initial, storage, phrase: ROSARY_PHRASES[0], principalStorage: () => selectedStorage,
-    stopRhythm, rhythm: { pause: pauseRhythm }, endRoutineSpy, advanceRoutine: vi.fn(),
+    stopRhythm, rhythm: { pause: pauseRhythm }, endRoutineSpy, advanceRoutine: vi.fn(), triggerRosaryHaptic,
     createRosaryCompletion, resolveRosarySelection, buildRosaryLogEvidence, rosaryEvidence,
     practiceEvidence: { hasFinished: (handle: { clientSessionId: string }) => finished.has(handle.clientSessionId), finish },
     performance: { now: () => clock }, startPracticeEvidence: () => ({ clientSessionId: `rosary:${clock}` }),
@@ -97,7 +98,7 @@ function harness() {
     refresh(): void; reload(): void; resume(): void;
     setRoutine(paused?: boolean, advancing?: boolean): void; pauseRoutine(value: boolean): void;
     snapshot(): { stage: string | null; error: string; count: number; visit: number; session: boolean; screen: string; date: string } };
-  return { ...api, storage, values, oldLog, finish, push, report, stopRhythm, pauseRhythm, endRoutineSpy,
+  return { ...api, storage, values, oldLog, finish, push, report, stopRhythm, pauseRhythm, endRoutineSpy, triggerRosaryHaptic,
     fail(mode: typeof failure) { failure = mode; }, nextDay() { today = '2026-11-04'; clock += 500; } };
 }
 
@@ -177,10 +178,12 @@ describe('unfinished rosary resumes until an explicit reset or confirmed end', (
     h.setRoutine(true);
     const before = [...h.values.entries()];
     expect(h.bump(1)).toBe(false);
+    expect(h.triggerRosaryHaptic).not.toHaveBeenCalled();
     expect([...h.values.entries()]).toEqual(before);
     expect(h.snapshot()).toMatchObject({ count: 3, session: true });
     h.pauseRoutine(false);
     expect(h.bump(1)).toBe(true);
+    expect(h.triggerRosaryHaptic.mock.calls).toEqual([[false]]);
     expect(h.snapshot()).toMatchObject({ count: 4, session: true });
   });
 

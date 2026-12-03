@@ -18,7 +18,8 @@
   import ContinueReadingShelf from '$lib/components/library/ContinueReadingShelf.svelte';
   import { type ArticleCategory, type LibraryArticle, LIBRARY_SECTIONS, getCategoryLabel } from '$lib/components/library/article';
   import { fetchWithSessionRefresh } from '$lib/browser/session-csrf';
-  import { fetchHomepageWithOfflinePdfs } from '$lib/browser/offline-pdf-library';
+  import { fetchHomepageWithOfflinePdfs, loadNativeBookCatalog } from '$lib/browser/offline-pdf-library';
+  import { isNativeApp } from '$lib/browser/native-platform';
   import { listOfflinePdfMetadata } from '$lib/browser/offline-pdf-database';
   import { serverStateKeys } from '$lib/browser/server-state';
   import { getSessionContext, SESSION_CHANGE_EVENT } from '$lib/stores/session.svelte';
@@ -46,6 +47,7 @@
   const t = $derived(localeStore.t);
 
   let query = $state('');
+  let searchInput: HTMLInputElement;
   let libraryOpen = $state(false);
   let filtersOpen = $state(false);
   const libraryHash = $derived(page.url.hash);
@@ -94,7 +96,9 @@
 
   const articlesQuery = createQuery(() => ({
     queryKey: serverStateKeys.articles.homepageForPrincipal(effectiveRole, effectivePrincipal),
-    queryFn: ({ signal }) => fetchHomepageWithOfflinePdfs(fetch, effectiveRole, effectivePrincipal, signal),
+    queryFn: ({ signal }) => isNativeApp()
+      ? loadNativeBookCatalog(effectiveRole, effectivePrincipal, signal)
+      : fetchHomepageWithOfflinePdfs(fetch, effectiveRole, effectivePrincipal, signal),
     networkMode: 'always',
     refetchOnReconnect: 'always',
     enabled: catalogEnabled,
@@ -121,7 +125,7 @@
   );
 
   const offlineCatalog = $derived(articlesQuery.data?.offline ?? false);
-  const canManage = $derived(!isNativeAdminReadOnly(effectiveRole) && (!offlineCatalog && (effectiveRole === 'admin' || effectiveRole === 'ctv')));
+  const canManage = $derived(!isNativeAdminReadOnly(effectiveRole) && (!offlineCatalog && effectiveRole === 'admin'));
   const loading = $derived(articlesQuery.isPending);
   const loadError = $derived(!articlesQuery.data && articlesQuery.error instanceof Error ? articlesQuery.error.message : '');
 
@@ -243,10 +247,11 @@
     }
   }
 
-  let checkedInitialUrl = false;
+  let checkedInitialUrl = $state(false);
   $effect(() => {
     if (checkedInitialUrl || (loading && !articles.length)) return;
     if (typeof window === 'undefined') return;
+    checkedInitialUrl = true;
     const params = new URLSearchParams(window.location.search);
     const searchQuery = params.get('q') || params.get('search');
     if (searchQuery && !query) {
@@ -262,9 +267,8 @@
     }
     const targetId = params.get('article') || params.get('book') || params.get('id') || params.get('bai-viet') || params.get('bai_viet') || params.get('sach') || params.get('doc') || params.get('slug');
     if (targetId) {
-      checkedInitialUrl = true;
       const normalizedTarget = targetId.toLowerCase().trim();
-      const found = articles.find((a) =>
+      const found = localizedArticles.find((a) =>
         a.id === targetId ||
         a.id.toLowerCase() === normalizedTarget ||
         a.id.replace(/^book_/u, '').toLowerCase() === normalizedTarget ||
@@ -328,7 +332,7 @@
         pushedArticleHistory = false;
         closeArticle(true);
       } else if (selectedArticle?.id !== targetId) {
-        const found = articles.find((a) => a.id === targetId);
+        const found = localizedArticles.find((a) => a.id === targetId);
         if (found) {
           openArticle(found, undefined, false);
         } else {
@@ -342,7 +346,7 @@
       if (!detail?.bookId) return;
       const targetId = detail.bookId;
       const normalizedTarget = targetId.toLowerCase().trim();
-      const found = articles.find((a) =>
+      const found = localizedArticles.find((a) =>
         a.id === targetId ||
         a.id.toLowerCase() === normalizedTarget ||
         a.id.replace(/^book_/u, '').toLowerCase() === normalizedTarget ||
@@ -356,6 +360,14 @@
       }
     };
 
+    const handleTabReset = (event: Event) => {
+      const detail = (event as CustomEvent<{ path?: string }>).detail;
+      if (detail?.path === '/kinh-sach' && selectedArticle) {
+        closeArticle();
+      }
+    };
+
+    window.addEventListener('quangtu:tab-reset', handleTabReset);
     window.addEventListener('quangtu:open-book', onOpenBook);
     window.addEventListener('quangtu:article-editor', openEditor);
     window.addEventListener('quangtu:import-json', openImportJson);
@@ -364,6 +376,7 @@
     window.addEventListener('popstate', onPopState);
     return () => {
       downloadedPdfGeneration += 1;
+      window.removeEventListener('quangtu:tab-reset', handleTabReset);
       window.removeEventListener('quangtu:open-book', onOpenBook);
       window.removeEventListener('quangtu:article-editor', openEditor);
       window.removeEventListener('quangtu:import-json', openImportJson);
@@ -374,10 +387,15 @@
   });
 
   const pageTitle = $derived(
-    selectedArticle ? `${selectedArticle.title} — ${DEFAULT_SITE_NAME}` : `Kho Kinh Sách — ${DEFAULT_SITE_NAME}`
+    selectedArticle
+      ? `${(getLocalizedArticle(selectedArticle, localeStore.current) ?? selectedArticle).title} — ${DEFAULT_SITE_NAME}`
+      : (isEnglish ? `Sutra & Book Library — ${DEFAULT_SITE_NAME}` : `Kho Kinh Sách — ${DEFAULT_SITE_NAME}`)
   );
   const metaDescription = $derived(
-    cleanMetaDescription(selectedArticle?.summary, 'Kho kinh sách Phật giáo, truyện nhân quả và sách khuyến thiện.')
+    cleanMetaDescription(
+      selectedArticle ? (getLocalizedArticle(selectedArticle, localeStore.current) ?? selectedArticle).summary : undefined,
+      isEnglish ? 'Buddhist scripture, karma stories, and moral books library.' : 'Kho kinh sách Phật giáo, truyện nhân quả và sách khuyến thiện.'
+    )
   );
   const absoluteImageUrl = $derived(
     ensureAbsoluteUrl(selectedArticle?.imageUrl, typeof window !== 'undefined' ? window.location.origin : 'https://quangtu.vn')
@@ -412,7 +430,7 @@
 
 <div class="kinh-sach-container">
   <h1 class="library-title">{localeStore.current === 'en' ? 'Sutra and Book Library' : 'Kho Kinh Sách'}</h1>
-  {#if offlineCatalog}
+  {#if offlineCatalog && !isNativeApp()}
     <p class="offline-catalog-notice" role="status">{t.library.offlineNotice}</p>
   {/if}
 
@@ -431,19 +449,20 @@
     </details>
     <div class="toolbar">
       <div class="toolbar-inner">
-        <label class="search-wrap" class:has-query={Boolean(query)}>
-          <span class="visually-hidden">{isEnglish ? "Search books" : localizeUi("Tìm kiếm bài viết")}</span>
+        <div class="search-wrap" class:has-query={Boolean(query)}>
           {#if !query}<svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>{/if}
-          <input class="search-input" type="search" aria-label={isEnglish ? "Search books" : localizeUi("Tìm kiếm bài viết")} placeholder={t.library.searchPlaceholder} bind:value={query} />
+          <input class="search-input" type="search" aria-label={isEnglish ? "Search books" : localizeUi("Tìm kiếm bài viết")} placeholder={t.library.searchPlaceholder} bind:this={searchInput} bind:value={query} />
           {#if query}
-            <button class="search-clear-btn" type="button" aria-label={localizeUi("Xóa tìm kiếm")} onclick={() => { query = ''; }}>✕</button>
+            <button class="search-clear-btn" type="button" aria-label={localizeUi("Xóa tìm kiếm")} onclick={() => { query = ''; searchInput.focus(); }}>
+              <span aria-hidden="true">✕</span>
+            </button>
           {/if}
-        </label>
+        </div>
         <button class="library-options-toggle" type="button" aria-expanded={filtersOpen} aria-controls="library-options" onclick={() => filtersOpen = !filtersOpen}><SlidersHorizontal size={18} aria-hidden="true" />{isEnglish ? 'Filter' : localizeUi('Lọc')}{activeSection !== 'all' || activeTag ? ' •' : ''}</button>
         <TopTenDialog title={localizeUi("Top 10 sách được xem nhiều nhất")} {loading} unit={localizeUi("lượt xem")}
           error={''}
           items={popular.map((article) => ({ id: article.id, title: article.title, count: article.viewCount ?? 0, image: article.imageUrl }))}
-          onOpen={(id) => { const article = articles.find((item) => item.id === id); if (article) openArticle(article); }} />
+          onOpen={(id) => { const article = localizedArticles.find((item) => item.id === id); if (article) openArticle(article); }} />
       </div>
     </div>
   </div>
@@ -529,8 +548,8 @@
   .kinh-sach-container :global(.search-wrap){display:flex;align-items:center;gap:calc(var(--space-page)/4);max-width:none;min-width:0;padding-right:calc(var(--space-page)/4);border:1px solid var(--border2);border-radius:var(--radius-feature);background:var(--bg2);overflow:hidden}
   .kinh-sach-container :global(.search-wrap:focus-within){outline:2px solid var(--gold);outline-offset:2px}
   .kinh-sach-container :global(.search-input){flex:1;min-width:0;min-height:44px;padding-right:0;border:0;background:transparent;box-shadow:none}
-  .kinh-sach-container :global(.search-input[type="search"]::-webkit-search-cancel-button){-webkit-appearance:none;appearance:none}
-  .kinh-sach-container :global(.search-wrap.has-query .search-input){padding-left:44px}
+  .kinh-sach-container :global(.search-input[type="search"]::-webkit-search-cancel-button){display:none}
+  .kinh-sach-container :global(.search-wrap.has-query .search-input){padding-left:var(--touch-target-size)}
   .kinh-sach-container :global(.search-clear-btn){left:0;right:auto}
   .library-options-toggle{display:inline-flex;align-items:center;justify-content:center;gap:calc(var(--space-page) / 4);min-height:44px;padding:8px 16px;border:1px solid var(--border);border-radius:var(--radius-control);background:var(--card);color:var(--text);font:600 13px var(--font-app);white-space:nowrap;cursor:pointer}
   .library-options-toggle:focus-visible,.library-my-quotes:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
@@ -540,8 +559,8 @@
   .library-book-type{display:grid;min-width:0;gap:8px}
   .library-options-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
   .library-options-header>label{font-size:13px;font-weight:700;color:var(--gold2)}
-  .library-my-quotes{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--space-page) / 2);min-height:calc(var(--space-page)*3.8);min-width:44px;margin-block:var(--space-page);padding:calc(var(--space-page)*.8);border:1px solid var(--border2);border-radius:var(--radius-control);background:var(--bg2);color:var(--text);font-weight:600;font-size:var(--font-size-card-title);text-decoration:none;transition:all .2s ease}
-  :root[data-theme="dark"] .library-my-quotes{background:var(--bg3);border-color:var(--border2)}
+  .library-my-quotes{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--space-page) / 2);min-height:calc(var(--space-page)*3.8);min-width:44px;margin-block:var(--space-page);padding:calc(var(--space-page)*.8);border:2px solid var(--gold);border-radius:var(--radius-control);background:var(--gold-light);color:var(--text);font-weight:600;font-size:var(--font-size-card-title);text-decoration:none;transition:all .2s ease}
+  :root[data-theme="dark"] .library-my-quotes{background:var(--gold-light);border-color:var(--gold)}
   .library-my-quotes:hover{background:var(--gold-light);border-color:var(--gold);color:var(--gold2)}
   .library-my-quotes-title{display:inline-flex;align-items:center;gap:8px}
   .library-my-quotes-title :global(svg){color:var(--gold)}

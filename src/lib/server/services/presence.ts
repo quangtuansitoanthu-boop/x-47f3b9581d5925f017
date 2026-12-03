@@ -101,7 +101,7 @@ export function createPresenceService(context: CloudflareRequestContext) {
         if (VISITOR_ID_PATTERN.test(String(args.sessionId || '')) && VISITOR_ID_PATTERN.test(String(args.pageviewId || ''))) {
           try {
             await repository.writeAnalyticsHeartbeat({
-              accountType: principal?.role === 'admin' || principal?.role === 'ctv'
+              accountType: principal?.role === 'admin'
                 ? 'internal'
                 : principal?.appUserId ? 'member' : 'guest',
               browserName: client.browserName,

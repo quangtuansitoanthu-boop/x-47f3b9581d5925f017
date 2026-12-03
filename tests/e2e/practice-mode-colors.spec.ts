@@ -3,8 +3,9 @@ import { expect, test } from '@playwright/test';
 test('practice entry cards have distinct readable palettes in both themes and viewport sizes', async ({ page }, testInfo) => {
   await page.goto('/tu-tap');
   await expect(page.locator('a[href="/tu-tap/chep-danh-hieu"]')).toBeVisible();
+  await expect(page.locator('a.tt-mode-card--vegan[href="/tu-tap/an-chay"]')).toBeVisible();
   const cards = page.locator('.tt-modes-grid > .tt-mode-card');
-  await expect(cards).toHaveCount(16);
+  await expect(cards).toHaveCount(17);
   for (const card of await cards.all()) await expect(card).toBeEnabled();
   for (const width of [375, 1440]) for (const theme of ['light', 'dark']) {
     await page.setViewportSize({ width, height: 844 });
@@ -35,11 +36,12 @@ test('practice entry cards have distinct readable palettes in both themes and vi
         const mode = element.classList.contains('tt-mode-card--eight-precepts')
           ? 'eight-precepts'
           : [...element.classList].find(name => name.startsWith('tt-mode-card--'))?.slice('tt-mode-card--'.length);
-        return { mode, title: element.querySelector('.tt-mode-title')?.textContent, background: style.backgroundImage, contrast: Math.min(...ratios) };
+        return { mode, title: element.querySelector('.tt-mode-title')?.textContent, background: style.backgroundImage,
+          ink: style.color, stops: colors, contrast: Math.min(...ratios) };
       });
     });
     expect(palettes.every(palette => palette.mode)).toBe(true);
-    expect(new Set(palettes.map(palette => palette.mode)).size).toBe(16);
+    expect(new Set(palettes.map(palette => palette.mode)).size).toBe(17);
     const backgroundFamilies = new Map<string, string[]>();
     for (const palette of palettes) {
       const family = backgroundFamilies.get(palette.background) ?? [];
@@ -50,13 +52,7 @@ test('practice entry cards have distinct readable palettes in both themes and vi
       .filter(family => family.length > 1)
       .map(family => family.sort().join(','))
       .sort();
-    // Existing practice-theme.css uses gold-light → gold-muted for these
-    // three light cards (including eight-precepts through its base precepts class).
-    // The baseline ui-refresh.css dark rules give every action its own gradient.
-    // The approved four guide cards do not authorize changing these mode palettes.
-    expect(sharedFamilies, `${width}, ${theme}: unexpected shared card gradient`).toEqual(
-      theme === 'light' ? ['copying,eight-precepts,precepts,reflection'] : ['copying,reflection']
-    );
+    expect(sharedFamilies, `${width}, ${theme}: unexpected shared card gradient`).toEqual([]);
     for (const palette of palettes) expect(palette.contrast, `${palette.title} (${width}, ${theme})`).toBeGreaterThanOrEqual(4.5);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const mainModes = page.locator('.tt-modes-grid').filter({ has: page.locator('a[href="/tu-tap/chep-danh-hieu"]') });

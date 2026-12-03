@@ -174,23 +174,50 @@
 </section>
 
 <style>
-  .precepts-panel{color:var(--text);font-family:var(--font-app);max-width:var(--practice-dialog-width);margin:auto;min-width:0}
-  .group-content,.intro p,.footnote{font-family:var(--font-reader)}
-  .intro{text-align:center;margin-bottom:var(--space-page)}.intro h2{color:var(--brown);margin:calc(var(--space-page)/2) 0;font-size:1.4em}
-  h2,h3{font-weight:700;text-align:center}p,li{text-align:justify}p{line-height:1.7;margin:calc(var(--space-page)/2) 0}.date,.footnote,.item-summary{color:var(--text2)}.date,.footnote{font-size:.85em}.date{text-align:center}
-  .precept-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(var(--space-page)/4);padding:calc(var(--space-page)/4);background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-card)}
-  .precept-tabs button{min-width:0;border-color:transparent;background:transparent;font-weight:600}.precept-tabs button[aria-selected="true"]{background:var(--gold-light);border-color:var(--gold);color:var(--brown)}
-  .precept-group{border:1px solid var(--border);border-radius:var(--radius-card);background:var(--card);margin:var(--space-page) 0;overflow:hidden}
-  summary{cursor:pointer;list-style:none;min-height:44px}summary::-webkit-details-marker{display:none}
-  .group-heading{display:grid;grid-template-columns:20px minmax(0,1fr) 20px;align-items:center;gap:calc(var(--space-page)/2);padding:var(--space-page);background:var(--gold-light)}
-  .group-title{display:flex;grid-column:2;min-width:0;flex-direction:column;gap:calc(var(--space-page)/4)}.group-title strong{font-size:1.1em;font-weight:700;text-align:center}.precept-group[open]>.group-heading :global(.chevron){transform:rotate(180deg)}
-  .group-content{padding:0 var(--space-page) var(--space-page)}.precept-item{padding:var(--space-page) 0;border-top:1px solid var(--border)}h3{font-size:1em;line-height:1.6;margin:0}
-  .item-summary{font-size:1em}
-  .guidance summary{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--space-page)/2);color:var(--brown);font-size:.9em}ul{padding-left:var(--space-page);margin:0 0 calc(var(--space-page)/2)}li{font-size:1em;line-height:1.7}li+li{margin-top:calc(var(--space-page)/2)}
-  .teaching{border-top:1px solid var(--border);padding:calc(var(--space-page)/2) 0}.teaching p{font-family:var(--font-reader)}
-  .teaching-section{padding:calc(var(--space-page)/2) 0}.teaching-section+.teaching-section{border-top:1px solid var(--border)}.teaching summary{display:grid;grid-template-columns:16px minmax(0,1fr) 16px}.teaching summary span{grid-column:2;font-weight:700;text-align:center}.teaching summary :global(svg){flex-shrink:0}.teaching[open]>summary :global(svg){transform:rotate(180deg)}
-  button{font:inherit;min-height:44px;min-width:44px;border:1px solid var(--border);border-radius:var(--radius-control);background:var(--card);color:var(--text);padding:calc(var(--space-page)/2);cursor:pointer;line-height:1.6}
-  .legacy-records{margin-top:var(--space-page);border-top:1px solid var(--border)}dl{display:grid;gap:var(--radius-sm);min-width:0}dl>div{display:flex;justify-content:space-between;gap:var(--radius-sm)}dd{margin:0;text-align:end;overflow-wrap:anywhere}dd small{display:block;color:var(--text2)}
-  button:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:2px}.precepts-panel :global(svg){flex-shrink:0}
-  @media(max-width:380px){.group-content{padding-inline:calc(var(--space-page)/2)}}
+  .precepts-panel { color: var(--text); font-family: var(--font-app); max-width: var(--practice-dialog-width); margin: auto; min-width: 0; }
+  .group-content, .intro p, .footnote { font-family: var(--font-reader); }
+  .intro { text-align: center; margin-bottom: var(--space-page); }
+  .intro h2 { color: var(--brown-dark); margin: calc(var(--space-page) / 2) 0; font-size: 1.35em; font-weight: 700; letter-spacing: -0.01em; }
+  h2, h3 { font-weight: 700; }
+  p, li { text-align: justify; }
+  p { line-height: 1.75; margin: calc(var(--space-page) / 2) 0; }
+  .date, .footnote, .item-summary { color: var(--text2); }
+  .date, .footnote { font-size: .85em; }
+  .date { text-align: center; font-weight: 600; letter-spacing: 0.05em; color: var(--brown); }
+  .precept-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 6px; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-card); margin-bottom: var(--space-page); }
+  .precept-tabs button { min-width: 0; height: 44px; border: 1px solid transparent; border-radius: var(--radius-control); background: transparent; font-weight: 600; color: var(--text2); transition: all 0.2s ease; cursor: pointer; }
+  .precept-tabs button[aria-selected="true"] { background: var(--card); border-color: var(--border2); color: var(--brown-dark); font-weight: 700; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04); }
+  .precept-group { border: 1px solid var(--border2); border-radius: var(--radius-card); background: var(--card); margin: var(--space-page) 0; overflow: hidden; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02); }
+  summary { cursor: pointer; list-style: none; min-height: 44px; }
+  summary::-webkit-details-marker { display: none; }
+  .group-heading { display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px; align-items: center; gap: calc(var(--space-page) / 2); padding: calc(var(--space-page) * 0.85) var(--space-page); background: var(--gold-light); color: var(--brown-dark); border-bottom: 1px solid transparent; transition: border-color 0.2s; }
+  .precept-group[open] > .group-heading { border-bottom-color: var(--border2); }
+  .group-title { display: flex; grid-column: 2; min-width: 0; flex-direction: column; gap: calc(var(--space-page) / 4); }
+  .group-title strong { font-size: 1.12em; font-weight: 700; text-align: center; color: var(--brown-dark); letter-spacing: 0.01em; }
+  .precept-group[open] > .group-heading :global(.chevron) { transform: rotate(180deg); }
+  .group-content { padding: 0 var(--space-page) var(--space-page); }
+  .precept-item { padding: calc(var(--space-page) * 0.85) 0; border-top: 1px solid var(--border2); }
+  .precept-item h3 { font-size: 1.05em; font-weight: 700; line-height: 1.6; margin: 0 0 calc(var(--space-page) * 0.25); color: var(--brown-dark); text-align: start; }
+  .item-summary { font-size: 0.98em; line-height: 1.7; color: var(--text2); margin: 0 0 calc(var(--space-page) * 0.4); }
+  .guidance summary { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--space-page) / 2); color: var(--brown); font-size: .92em; font-weight: 600; padding: calc(var(--space-page) * 0.3) 0; }
+  ul { padding-left: calc(var(--space-page) * 1.2); margin: calc(var(--space-page) * 0.3) 0 calc(var(--space-page) * 0.5); }
+  li { font-size: 0.95em; line-height: 1.7; color: var(--text); }
+  li + li { margin-top: calc(var(--space-page) / 3); }
+  .teaching { border-top: 1px solid var(--border); padding: calc(var(--space-page) / 2) 0; }
+  .teaching p { font-family: var(--font-reader); }
+  .teaching-section { padding: calc(var(--space-page) / 2) 0; }
+  .teaching-section + .teaching-section { border-top: 1px solid var(--border); }
+  .teaching summary { display: grid; grid-template-columns: 16px minmax(0, 1fr) 16px; }
+  .teaching summary span { grid-column: 2; font-weight: 700; text-align: center; }
+  .teaching summary :global(svg) { flex-shrink: 0; }
+  .teaching[open] > summary :global(svg) { transform: rotate(180deg); }
+  button { font: inherit; min-height: 44px; min-width: 44px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); color: var(--text); padding: calc(var(--space-page) / 2); cursor: pointer; line-height: 1.6; }
+  .legacy-records { margin-top: var(--space-page); border-top: 1px solid var(--border); }
+  dl { display: grid; gap: var(--radius-sm); min-width: 0; }
+  dl > div { display: flex; justify-content: space-between; gap: var(--radius-sm); }
+  dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
+  dd small { display: block; color: var(--text2); }
+  button:focus-visible, summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .precepts-panel :global(svg) { flex-shrink: 0; }
+  @media(max-width: 380px) { .group-content { padding-inline: calc(var(--space-page) / 2); } }
 </style>

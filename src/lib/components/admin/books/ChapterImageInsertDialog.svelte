@@ -167,6 +167,9 @@
   .upload-item span { min-width: 0; flex: 1; overflow: hidden; color: var(--text2); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
   .upload-item button, .url-row button { flex: none; padding: 5px 7px; border: 0; background: none; color: var(--muted); }
   .url-row input { min-width: 0; height: 36px; flex: 1; padding: 0 10px; border: 1.5px solid var(--border2); border-radius: 7px; outline: 0; background: var(--white); color: var(--text); font-size: 13px; }
+  @media (max-width: 768px), (hover: none) and (pointer: coarse) {
+    .url-row input { font-size: 16px; }
+  }
   .url-row input:focus { border-color: var(--gold); }
   .add-url { display: inline-flex; align-items: center; gap: 5px; margin-top: 8px; padding: 6px 9px; border: 1px solid var(--border2); border-radius: 6px; background: var(--bg2); color: var(--text2); font-size: 11px; font-weight: 600; }
   footer { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 18px 16px; border-top: 1px solid var(--border2); }

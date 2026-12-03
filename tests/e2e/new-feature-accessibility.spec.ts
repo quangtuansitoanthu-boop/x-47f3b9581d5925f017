@@ -173,13 +173,22 @@ test.describe('New feature keyboard and viewport accessibility', () => {
       activeText: document.activeElement?.textContent?.trim(),
     })));
     await expectFocusInside(meditation, 'Chooser teardown does not steal focus from the session');
-    await expectTabWrap(page, meditation, meditation.getByRole('button', { name: 'Đổi nền', exact: true }), meditation.getByRole('button', { name: 'Tạm dừng', exact: true }));
+    await expectTabWrap(page, meditation, meditation.getByRole('button', { name: /^Âm lượng nhạc thiền \(/ }), meditation.getByRole('button', { name: 'Tạm dừng', exact: true }));
 
-    if (await page.evaluate(() => document.fullscreenEnabled)) {
-      await meditation.getByRole('button', { name: 'Toàn màn hình', exact: true }).click();
+    const focusMode = meditation.getByRole('button', { name: 'Tập trung', exact: true });
+    const exitFocus = meditation.getByRole('button', { name: 'Thoát tập trung', exact: true });
+    const supportsFullscreen = await page.evaluate(() => document.fullscreenEnabled);
+    await focusMode.click();
+    await expect(exitFocus).toBeFocused();
+    await expect(focusMode).toBeHidden();
+    await expectTabWrap(page, meditation, exitFocus, exitFocus);
+    if (supportsFullscreen) {
       await expect.poll(() => meditation.evaluate((element) => document.fullscreenElement === element)).toBe(true);
-      await expect(meditation.getByRole('button', { name: 'Thu nhỏ', exact: true })).toHaveAttribute('aria-pressed', 'true');
-      await meditation.getByRole('button', { name: 'Thu nhỏ', exact: true }).click();
+    }
+    await exitFocus.click();
+    await expect(exitFocus).toBeHidden();
+    await expect(focusMode).toBeFocused();
+    if (supportsFullscreen) {
       await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
     }
     await page.keyboard.press('Escape');

@@ -33,7 +33,7 @@ export const POST: RequestHandler = async (event) => {
     const user = body.user && typeof body.user === 'object' && !Array.isArray(body.user) ? body.user as Record<string, unknown> : {};
     const now = new Date().toISOString();
     let principal: { userId: string; identityId: string; authProvider: 'google' | 'facebook' | null };
-    let profile: { email: string; displayName: string; avatarUrl: string; role: 'user' | 'ctv' | 'admin' };
+    let profile: { email: string; displayName: string; avatarUrl: string; role: 'user' | 'admin' };
     let appleSubject: string | null = null;
     if (provider === 'google') {
       stage = 'provider_verify';
@@ -82,7 +82,7 @@ export const POST: RequestHandler = async (event) => {
     const account = await env.DB.prepare('SELECT role, status, email, display_name, avatar_url FROM app_users WHERE id = ?').bind(principal.userId)
       .first<{ role?: string; status?: string; email?: string; display_name?: string; avatar_url?: string }>();
     if (!account || account.status !== 'active') throw new NativeAuthError(403, 'Tài khoản không còn hoạt động.');
-    profile.role = account.role === 'admin' || account.role === 'ctv' ? account.role : 'user';
+    profile.role = account.role === 'admin' ? 'admin' : 'user';
     profile.email = account.email || profile.email;
     profile.displayName = account.display_name || profile.displayName;
     profile.avatarUrl = account.avatar_url || profile.avatarUrl;

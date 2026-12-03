@@ -1,22 +1,245 @@
+import { maskParenthesizedNotes } from '../domain/practice/scripture-copying';
 import type { TypedRun } from '../domain/practice/copying-typed-format';
 import { copyingPageStarts } from '../domain/practice/copying-pages';
+import { richCopyText } from './copying-rich-text';
+
+function appendInkText(target: HTMLElement, text: string, noteMask: string, italic = false): void {
+  if (!noteMask.includes('\0')) {
+    if (italic && target.tagName === 'STRONG') {
+      const span = document.createElement('span');
+      span.style.fontStyle = 'italic';
+      span.textContent = text;
+      target.append(span);
+    } else {
+      target.append(document.createTextNode(text));
+    }
+    return;
+  }
+  const appendPlain = (slice: string) => {
+    if (!slice) return;
+    if (italic && target.tagName === 'STRONG') {
+      const span = document.createElement('span');
+      span.style.fontStyle = 'italic';
+      span.textContent = slice;
+      target.append(span);
+    } else {
+      target.append(slice);
+    }
+  };
+  let start = 0;
+  for (const note of noteMask.matchAll(/\0+/gu)) {
+    const left = note.index;
+    const right = left + note[0].length;
+    if (left > start) appendPlain(text.slice(start, left));
+    const emphasis = document.createElement('em');
+    emphasis.style.textTransform = 'none';
+    if (italic) emphasis.style.fontStyle = 'italic';
+    emphasis.textContent = text.slice(left, right);
+    target.append(emphasis);
+    start = right;
+  }
+  if (start < text.length) appendPlain(text.slice(start));
+}
 
 export function renderCopyRuns(target: HTMLElement, runs: TypedRun[], start = 0, end = Infinity): void {
   const fragment = document.createDocumentFragment();
+  const manuscript = runs.map(run => run.text).join('');
+  const noteMask = /[(（]/u.test(manuscript) ? maskParenthesizedNotes(manuscript, '\0') : '';
   let group: HTMLDivElement | undefined, previousLine = -1, offset = 0;
+  let activeStrong: HTMLElement | undefined;
+  let activeStrongUppercase = false;
+  let lastAlign: TypedRun['align'] = runs[0]?.align ?? 'left';
+  let pendingBreak = false;
+
+  const ensurePlaceholder = (lineEl: HTMLDivElement) => {
+    if (!lineEl.hasChildNodes()) {
+      const br = document.createElement('br');
+      br.dataset.copyPlaceholder = '';
+      lineEl.append(br);
+    }
+  };
+
+  const openGroup = (lineNumber: number, align: TypedRun['align'], isBreak: boolean) => {
+    if (group) ensurePlaceholder(group);
+    group = document.createElement('div');
+    group.dataset.copyLine = String(lineNumber);
+    group.style.textAlign = align;
+    if (isBreak) group.dataset.copyBreak = '';
+    fragment.append(group);
+    previousLine = lineNumber;
+    activeStrong = undefined;
+    activeStrongUppercase = false;
+  };
+
+  const appendSegment = (run: TypedRun, segText: string, segNoteMask: string) => {
+    if (!segText || !group) return;
+    if (run.bold) {
+      const upper = Boolean(run.uppercase);
+      if (!activeStrong) {
+        activeStrong = document.createElement('strong');
+        if (upper) activeStrong.style.textTransform = 'uppercase';
+        activeStrongUppercase = upper;
+        group.append(activeStrong);
+      }
+      if (upper !== activeStrongUppercase) {
+        if (upper) {
+          const upperSpan = document.createElement('span');
+          upperSpan.style.textTransform = 'uppercase';
+          if (run.italic) upperSpan.style.fontStyle = 'italic';
+          appendInkText(upperSpan, segText, segNoteMask, Boolean(run.italic));
+          activeStrong.append(upperSpan);
+        } else {
+          const normalSpan = document.createElement('span');
+          normalSpan.style.textTransform = 'none';
+          if (run.italic) normalSpan.style.fontStyle = 'italic';
+          appendInkText(normalSpan, segText, segNoteMask, Boolean(run.italic));
+          activeStrong.append(normalSpan);
+        }
+      } else {
+        appendInkText(activeStrong, segText, segNoteMask, Boolean(run.italic));
+      }
+    } else {
+      activeStrong = undefined;
+      const span = document.createElement('span');
+      if (run.italic) span.style.fontStyle = 'italic';
+      if (run.uppercase) span.style.textTransform = 'uppercase';
+      appendInkText(span, segText, segNoteMask, Boolean(run.italic));
+      group.append(span);
+    }
+  };
+
   for (const run of runs) {
     const left = Math.max(start, offset), right = Math.min(end, offset + run.text.length);
     const text = right > left ? run.text.slice(left - offset, right - offset) : '';
     offset += run.text.length;
     if (!text) continue;
-    if (!group || previousLine !== run.line) {
-      group = document.createElement('div'); group.dataset.copyLine = String(run.line);
-      group.style.textAlign = run.align; fragment.append(group); previousLine = run.line;
+    lastAlign = run.align;
+    const segments = text.split('\n');
+    let noteOffset = left;
+    for (let segIndex = 0; segIndex < segments.length; segIndex++) {
+      const segText = segments[segIndex];
+      const segNoteMask = noteMask.slice(noteOffset, noteOffset + segText.length);
+      noteOffset += segText.length + 1;
+      if (segIndex === 0) {
+        if (!group || previousLine !== run.line || pendingBreak) {
+          openGroup(run.line, run.align, pendingBreak);
+          pendingBreak = false;
+        }
+        appendSegment(run, segText, segNoteMask);
+      } else {
+        if (!group) openGroup(run.line, run.align, pendingBreak);
+        pendingBreak = true;
+        if (segIndex < segments.length - 1 || segText) {
+          openGroup(run.line, run.align, true);
+          pendingBreak = false;
+          appendSegment(run, segText, segNoteMask);
+        }
+      }
     }
-    const span = document.createElement(run.bold ? 'strong' : 'span');
-    span.textContent = text; group.append(span);
+  }
+  if (!group || pendingBreak) {
+    if (group) ensurePlaceholder(group);
+    const emptyLine = document.createElement('div');
+    emptyLine.dataset.copyLine = String(previousLine + 1);
+    emptyLine.style.textAlign = lastAlign;
+    if (pendingBreak) emptyLine.dataset.copyBreak = '';
+    const br = document.createElement('br');
+    br.dataset.copyPlaceholder = '';
+    emptyLine.append(br);
+    fragment.append(emptyLine);
   }
   target.replaceChildren(fragment);
+}
+
+/** Check whether the live editor DOM already matches renderCopyRuns output without rebuilding nodes. */
+export function domMatchesCopyRuns(target: HTMLElement, runs: TypedRun[]): boolean {
+  const manuscript = runs.map(run => run.text).join('');
+  if (/[(（]/u.test(manuscript) || richCopyText(target) !== manuscript) return false;
+  type ExpectedChild = { tag: 'STRONG' | 'SPAN'; text: string; uppercase: boolean; italic: boolean };
+  type ExpectedLine = { line: number; align: TypedRun['align']; isBreak: boolean; children: ExpectedChild[]; placeholderOnly?: boolean };
+  const expectedLines: ExpectedLine[] = [];
+  let current: ExpectedLine | undefined;
+  let activeStrong: ExpectedChild | undefined;
+  let activeStrongUppercase = false;
+  let lastAlign: TypedRun['align'] = runs[0]?.align ?? 'left';
+  let previousLine = -1;
+  let pendingBreak = false;
+
+  const openExpectedLine = (lineNumber: number, align: TypedRun['align'], isBreak: boolean) => {
+    if (current && current.children.length === 0) current.placeholderOnly = true;
+    current = { line: lineNumber, align, isBreak, children: [] };
+    expectedLines.push(current);
+    previousLine = lineNumber;
+    activeStrong = undefined;
+    activeStrongUppercase = false;
+  };
+
+  for (const run of runs) {
+    if (!run.text) continue;
+    lastAlign = run.align;
+    const segments = run.text.split('\n');
+    for (let segIndex = 0; segIndex < segments.length; segIndex++) {
+      const segText = segments[segIndex];
+      if (segIndex === 0) {
+        if (!current || previousLine !== run.line || pendingBreak) {
+          openExpectedLine(run.line, run.align, pendingBreak);
+          pendingBreak = false;
+        }
+      } else {
+        if (!current) openExpectedLine(run.line, run.align, pendingBreak);
+        pendingBreak = true;
+        if (segIndex < segments.length - 1 || segText) {
+          openExpectedLine(run.line, run.align, true);
+          pendingBreak = false;
+        }
+      }
+      if (!segText || !current) continue;
+      const upper = Boolean(run.uppercase);
+      const italic = Boolean(run.italic);
+      if (run.bold) {
+        if (!activeStrong) {
+          activeStrong = { tag: 'STRONG', text: '', uppercase: upper, italic: false };
+          activeStrongUppercase = upper;
+          current.children.push(activeStrong);
+        }
+        if (upper !== activeStrongUppercase || italic) return false;
+        activeStrong.text += segText;
+      } else {
+        activeStrong = undefined;
+        current.children.push({ tag: 'SPAN', text: segText, uppercase: upper, italic });
+      }
+    }
+  }
+  if (!current || pendingBreak) {
+    if (current && current.children.length === 0) current.placeholderOnly = true;
+    expectedLines.push({ line: previousLine + 1, align: lastAlign, isBreak: pendingBreak, children: [], placeholderOnly: true });
+  } else if (current.children.length === 0) {
+    current.placeholderOnly = true;
+  }
+  if (target.children.length !== expectedLines.length) return false;
+  for (let i = 0; i < expectedLines.length; i++) {
+    const el = target.children[i] as HTMLElement;
+    const exp = expectedLines[i];
+    if (el.tagName !== 'DIV' || el.dataset.copyLine !== String(exp.line) || el.style.textAlign !== exp.align) return false;
+    if (el.hasAttribute('data-copy-break') !== exp.isBreak) return false;
+    if (exp.placeholderOnly) {
+      if (el.childNodes.length !== 1) return false;
+      const br = el.firstChild;
+      if (!(br instanceof HTMLBRElement) || !br.hasAttribute('data-copy-placeholder')) return false;
+      continue;
+    }
+    if (el.childNodes.length !== exp.children.length) return false;
+    for (let j = 0; j < exp.children.length; j++) {
+      const node = el.childNodes[j] as HTMLElement;
+      const childExp = exp.children[j];
+      if (node.nodeType !== Node.ELEMENT_NODE || node.tagName !== childExp.tag) return false;
+      if ((node.style.textTransform === 'uppercase') !== childExp.uppercase) return false;
+      if ((node.style.fontStyle === 'italic') !== childExp.italic) return false;
+      if (node.childNodes.length !== 1 || node.firstChild?.nodeType !== Node.TEXT_NODE) return false;
+      if (node.firstChild.textContent !== childExp.text) return false;
+    }
+  }
+  return true;
 }
 
 export function renderGhostRuns(target: HTMLElement, runs: TypedRun[], typedLength = 0): void {
@@ -28,8 +251,50 @@ export function renderTracedCopyRuns(target: HTMLElement, runs: TypedRun[], type
   renderReferenceRuns(target, runs, typedLength, true);
 }
 
+/** Update only non-editable [data-copy-future] placeholders during IME composition so
+ *  centered/justified line widths match the ghost underlay without touching live IME ranges. */
+export function syncComposingFutureRuns(target: HTMLElement, runs: TypedRun[], typedLength: number): void {
+  const futureByLine = new Map<number, Array<{ text: string; bold: boolean; uppercase?: true }>>();
+  let offset = 0;
+  for (const run of runs) {
+    if (!run.text) continue;
+    const length = Math.max(0, Math.min(run.text.length, typedLength - offset));
+    if (length < run.text.length) {
+      const list = futureByLine.get(run.line) ?? [];
+      list.push({ text: run.text.slice(length), bold: run.bold, uppercase: run.uppercase });
+      futureByLine.set(run.line, list);
+    }
+    offset += run.text.length;
+  }
+  for (const lineEl of target.querySelectorAll<HTMLElement>('[data-copy-line]')) {
+    const lineNum = Number(lineEl.dataset.copyLine);
+    const desired = futureByLine.get(lineNum) ?? [];
+    const existing = Array.from(lineEl.querySelectorAll<HTMLElement>(':scope > [data-copy-future]'));
+    for (let i = 0; i < Math.max(desired.length, existing.length); i++) {
+      const spec = desired[i];
+      const node = existing[i];
+      if (!spec) {
+        node?.remove();
+      } else if (node && node.tagName === (spec.bold ? 'STRONG' : 'SPAN')) {
+        if (node.dataset.copyFuture !== spec.text) node.dataset.copyFuture = spec.text;
+        node.style.textTransform = spec.uppercase ? 'uppercase' : '';
+      } else {
+        const replacement = document.createElement(spec.bold ? 'strong' : 'span');
+        if (spec.uppercase) replacement.style.textTransform = 'uppercase';
+        replacement.dataset.copyFuture = spec.text;
+        replacement.setAttribute('contenteditable', 'false');
+        replacement.setAttribute('aria-hidden', 'true');
+        if (node) node.replaceWith(replacement);
+        else lineEl.append(replacement);
+      }
+    }
+  }
+}
+
 function renderReferenceRuns(target: HTMLElement, runs: TypedRun[], typedLength: number, ink: boolean): void {
   const fragment = document.createDocumentFragment();
+  const manuscript = typedLength ? runs.map(run => run.text).join('').slice(0, typedLength) : '';
+  const noteMask = /[(（]/u.test(manuscript) ? maskParenthesizedNotes(manuscript, '\0') : '';
   let group: HTMLDivElement | undefined, previousLine = -1, offset = 0;
   for (const run of runs) {
     if (!run.text) continue;
@@ -38,15 +303,21 @@ function renderReferenceRuns(target: HTMLElement, runs: TypedRun[], typedLength:
       group.style.textAlign = run.align; fragment.append(group); previousLine = run.line;
     }
     const length = Math.max(0, Math.min(run.text.length, typedLength - offset));
-    if (length || (ink && offset === 0)) {
+    const nextParagraph = ink && typedLength > 0 && offset === typedLength
+      && /\n[ \t]*$/u.test(manuscript) && !group.hasChildNodes();
+    if (length || (ink && offset === 0) || nextParagraph) {
       const typed = document.createElement(run.bold ? 'strong' : 'span');
-      typed.append(document.createTextNode(run.text.slice(0, length)));
+      if (run.uppercase) typed.style.textTransform = 'uppercase';
+      const text = run.text.slice(0, length);
+      appendInkText(typed, text, noteMask.slice(offset, offset + length));
       if (!ink) typed.style.visibility = 'hidden';
       else typed.dataset.copyTyped = '';
+      if (nextParagraph) typed.dataset.copyParagraphStart = '';
       group.append(typed);
     }
     if (length < run.text.length) {
       const future = document.createElement(run.bold ? 'strong' : 'span');
+      if (run.uppercase) future.style.textTransform = 'uppercase';
       if (ink) {
         future.dataset.copyFuture = run.text.slice(length);
         future.setAttribute('contenteditable', 'false'); future.setAttribute('aria-hidden', 'true');

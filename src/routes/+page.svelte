@@ -1,26 +1,31 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { goto } from '$app/navigation';
+  import { afterNavigate, goto, pushState, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
+  import { Leaf } from '@lucide/svelte';
   import HomeGreetingHeader from '$lib/components/home/HomeGreetingHeader.svelte';
   import PhapBaoBanner from '$lib/components/phap-bao/PhapBaoBanner.svelte';
   import WeeklyLunarStrip from '$lib/components/home/WeeklyLunarStrip.svelte';
   import BuddhistDailyArtCard from '$lib/components/home/BuddhistDailyArtCard.svelte';
   import DailyDhammapadaCard from '$lib/components/home/DailyDhammapadaCard.svelte';
   import CorePracticePortals from '$lib/components/home/CorePracticePortals.svelte';
+  import HomeDivinationLinks from '$lib/components/home/HomeDivinationLinks.svelte';
   import HomeDailyReminders from '$lib/components/home/HomeDailyReminders.svelte';
   import FixedPracticeGuideBanners from '$lib/components/guide/FixedPracticeGuideBanners.svelte';
   import ContentUpdateControl from '$lib/components/home/ContentUpdateControl.svelte';
+  import RefugeReleaseBanner from '$lib/components/home/RefugeReleaseBanner.svelte';
   import { getVietnamNow } from '$lib/components/lunar/lunar-week';
   import { sameCalendarDay, watchCalendarDay } from '$lib/browser/calendar-day-rollover';
   import { CALENDAR_WIDGET_DATE_EVENT, parseCalendarWidgetDate } from '$lib/browser/calendar-widget-link';
   import type { LibraryArticle } from '$lib/components/library/article';
   import { fetchWithSessionRefresh, requireBrowserCsrf } from '$lib/browser/session-csrf';
-  import { fetchHomepageWithOfflinePdfs } from '$lib/browser/offline-pdf-library';
+  import { fetchHomepageWithOfflinePdfs, loadNativeBookCatalog } from '$lib/browser/offline-pdf-library';
+  import { isNativeApp } from '$lib/browser/native-platform';
   import { invalidateArticleState, serverStateKeys } from '$lib/browser/server-state';
   import { getSessionContext, SESSION_CHANGE_EVENT } from '$lib/stores/session.svelte';
   import { getLocaleContext } from '$lib/stores/locale.svelte';
+  import { veganUi } from '$lib/i18n/vegan-ui';
   import { createSessionContentGuard } from '$lib/browser/session-content-guard';
   import type { PageSessionDTO } from '$lib/server/auth/types';
   import type { ReadingProgressRecord } from '$lib/browser/reading-activity-client';
@@ -64,9 +69,12 @@
 
   const articlesQuery = createQuery(() => ({
     queryKey: serverStateKeys.articles.homepageForPrincipal(effectiveRole, effectivePrincipal),
-    queryFn: ({ signal }) => fetchHomepageWithOfflinePdfs(fetch, effectiveRole, effectivePrincipal, signal),
+    queryFn: ({ signal }) => isNativeApp()
+      ? loadNativeBookCatalog(effectiveRole, effectivePrincipal, signal)
+      : fetchHomepageWithOfflinePdfs(fetch, effectiveRole, effectivePrincipal, signal),
     networkMode: 'always',
     refetchOnReconnect: 'always',
+    enabled: isNativeApp() || catalogEnabled,
   }));
   const articles = $derived(articlesQuery.data?.articles ?? []);
 
@@ -112,7 +120,17 @@
   let initialReaderProgress = $state<ReadingProgressRecord | null>(null);
   let pushedArticleHistory = false;
 
+  function updateArticleHistory(url: string, articleId: string | null, push = false): void {
+    const previousHistory = window.history.state;
+    const state = { ...page.state, articleId };
+    if (push) pushState(url, state);
+    else replaceState(url, state);
+    // Keep legacy reader metadata alongside Kit's own history fields.
+    window.history.replaceState({ ...previousHistory, ...window.history.state, articleId }, '', url);
+  }
+
   function openArticle(article: LibraryArticle, progress?: ReadingProgressRecord, pushHistory = true): void {
+    singleArticleRequest += 1;
     catalogEnabled = true;
     triggerHaptic('light');
     adminNotice = '';
@@ -123,9 +141,9 @@
       url.searchParams.set('article', article.id);
       if (pushHistory) {
         pushedArticleHistory = true;
-        window.history.pushState({ ...window.history.state, articleId: article.id }, '', url.toString());
+        updateArticleHistory(url.toString(), article.id, true);
       } else {
-        window.history.replaceState({ ...window.history.state, articleId: article.id }, '', url.toString());
+        updateArticleHistory(url.toString(), article.id);
       }
     }
     selectedArticle = article;
@@ -155,12 +173,12 @@
         window.history.back();
       } else {
         pushedArticleHistory = false;
-        window.history.replaceState({ ...window.history.state, articleId: null }, '', nextUrl);
+        updateArticleHistory(nextUrl, null);
       }
     }
   }
 
-  let checkedInitialUrl = false;
+  let checkedInitialUrl = $state(false);
   $effect(() => {
     if (checkedInitialUrl || (!articles.length && articlesQuery.isPending)) return;
     if (typeof window === 'undefined') return;
@@ -184,6 +202,38 @@
     }
   });
 
+  afterNavigate(({ from, to, type }) => {
+    // Popstate đã thuộc owner Back/Forward bên dưới và ReaderBoundary.
+    const fromUrl = from?.url;
+    const toUrl = to?.url;
+    // Initial mobile CSR navigation can have a target object with a null URL.
+    if (!fromUrl || !toUrl || type === 'popstate' || fromUrl.pathname !== toUrl.pathname || fromUrl.search === toUrl.search) return;
+    const search = toUrl.search;
+    untrack(() => {
+      const params = new URLSearchParams(search);
+      const targetId = ['article', 'book', 'id', 'bai-viet', 'bai_viet', 'sach', 'doc', 'slug']
+        .map(key => params.get(key)).find(Boolean);
+      // Goto cùng route không mount lại trang; ý định mới phải vô hiệu kết quả cũ.
+      checkedInitialUrl = true;
+      singleArticleRequest += 1;
+      if (!targetId) {
+        if (selectedArticle) closeArticle(true);
+        return;
+      }
+      catalogEnabled = true;
+      if (selectedArticle?.id === targetId) {
+        return;
+      }
+      const normalizedTarget = targetId.toLowerCase().trim();
+      const found = articles.find(article => article.id.toLowerCase() === normalizedTarget
+        || article.id.replace(/^book_/u, '').toLowerCase() === normalizedTarget
+        || article.title.toLowerCase().includes(normalizedTarget)
+        || matchesVietnameseSearch(article.title, normalizedTarget));
+      if (found) openArticle(found, undefined, false);
+      else loadSingleArticle(targetId, false);
+    });
+  });
+
   onMount(() => {
     const stopCalendarRollover = watchCalendarDay((today, yesterday) => {
       if (sameCalendarDay(activeDate, yesterday)) activeDate = today;
@@ -196,7 +246,7 @@
     if (initialTargetId) catalogEnabled = true;
     const openEditor = (event: Event) => {
       const detail = (event as CustomEvent<{ mode?: string }>).detail;
-      if (detail?.mode === 'create' && (effectiveRole === 'admin' || effectiveRole === 'ctv')) editingArticle = 'new';
+      if (detail?.mode === 'create' && effectiveRole === 'admin') editingArticle = 'new';
     };
     const openImportJson = () => {
       if (effectiveRole === 'admin') importJsonOpen = true;
@@ -223,7 +273,7 @@
       closeArticle();
       if (initialReaderUrl) {
         recoveredInitialReader = true;
-        window.history.replaceState({ ...window.history.state, articleId: null }, '', initialReaderUrl.toString());
+        updateArticleHistory(initialReaderUrl.toString(), null);
         checkedInitialUrl = false;
       }
     };
@@ -247,6 +297,7 @@
     const onOpenBook = (event: Event) => {
       const detail = (event as CustomEvent<{ bookId: string }>).detail;
       if (!detail?.bookId) return;
+      catalogEnabled = true;
       const targetId = detail.bookId;
       const normalizedTarget = targetId.toLowerCase().trim();
       const found = articles.find((a) =>
@@ -263,6 +314,14 @@
       }
     };
 
+    const handleTabReset = (event: Event) => {
+      const detail = (event as CustomEvent<{ path?: string }>).detail;
+      if (detail?.path === '/' && selectedArticle) {
+        closeArticle();
+      }
+    };
+
+    window.addEventListener('quangtu:tab-reset', handleTabReset);
     window.addEventListener('quangtu:open-book', onOpenBook);
     window.addEventListener(CALENDAR_WIDGET_DATE_EVENT, selectWidgetDate);
     window.addEventListener('quangtu:article-editor', openEditor);
@@ -270,6 +329,7 @@
     window.addEventListener(SESSION_CHANGE_EVENT, applyHomepageSession);
     window.addEventListener('popstate', onPopState);
     return () => {
+      window.removeEventListener('quangtu:tab-reset', handleTabReset);
       window.removeEventListener('quangtu:open-book', onOpenBook);
       window.removeEventListener(CALENDAR_WIDGET_DATE_EVENT, selectWidgetDate);
       window.removeEventListener('quangtu:article-editor', openEditor);
@@ -281,7 +341,7 @@
   });
 
   const metaTitle = $derived(
-    selectedArticle ? `${selectedArticle.title} — Quang Từ` : DEFAULT_SITE_TITLE
+    selectedArticle ? `${selectedArticle.title} — ${DEFAULT_SITE_NAME}` : DEFAULT_SITE_TITLE
   );
   const metaDescription = $derived(
     cleanMetaDescription(selectedArticle?.summary, DEFAULT_SITE_DESCRIPTION)
@@ -321,6 +381,12 @@
 <div class="home-container">
   <HomeGreetingHeader />
   <PhapBaoBanner compact />
+  <a class="pbb-compact pbb-compact--vegan" href="/tu-tap/an-chay" data-sveltekit-preload-data="off">
+    <span class="pbb-compact-icon" aria-hidden="true"><Leaf size={22} /></span>
+    <span class="pbb-compact-title">{veganUi[localeStore.current === 'en' ? 'en' : 'vi'].title}</span>
+    <span class="pbb-compact-arrow" aria-hidden="true">→</span>
+  </a>
+  <RefugeReleaseBanner />
   <section id="home-calendar" class="home-calendar" aria-label={localeStore.current === 'en' ? 'Buddhist calendar' : 'Lịch Phật giáo'}>
     <BuddhistDailyArtCard currentDate={activeDate} />
     <WeeklyLunarStrip bind:selectedDate={activeDate} />
@@ -329,6 +395,7 @@
   <DailyDhammapadaCard />
 
   <CorePracticePortals />
+  <HomeDivinationLinks />
 
   <!-- 7. Hướng Dẫn Tu Học & Bố Thí Pháp Cố Định -->
   <FixedPracticeGuideBanners />
@@ -343,7 +410,7 @@
   {/await}
 {/if}
 
-{#if editingArticle && (effectiveRole === 'admin' || effectiveRole === 'ctv')}
+{#if editingArticle && effectiveRole === 'admin'}
   {#await import('$lib/components/admin/articles/ArticleAdminModal.svelte') then { default: ArticleAdminModal }}
     <ArticleAdminModal
       article={editingArticle === 'new' ? null : editingArticle}
@@ -366,38 +433,39 @@
 
 <style>
   .home-container {
+    --home-section-gap: 24px;
     max-width: 960px;
     margin: 0 auto;
-    padding: 20px 20px 48px;
+    padding: 20px 20px 24px;
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: var(--home-section-gap);
   }
+  .pbb-compact--vegan{margin-block-start:calc(12px - var(--home-section-gap))}
   .home-calendar{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:start;gap:20px}
   .home-calendar :global(.weekly-lunar-strip){align-self:stretch;justify-content:space-between}
   .admin-notice {
     position: fixed;
     right: 24px;
-    bottom: 24px;
+    bottom: calc(max(var(--bottom-nav-clearance), var(--audio-player-top, 0px)) + 24px);
     z-index: 1200;
     max-width: min(420px, calc(100vw - 32px));
     padding: 11px 18px;
     border-radius: 22px;
-    background: var(--brown-dark);
+    background: var(--text);
     box-shadow: var(--shadow-lg);
-    color: #fff;
+    color: var(--bg);
     font-size: 12px;
     font-weight: 600;
   }
   @media (max-width: 768px) {
     .home-calendar{grid-template-columns:minmax(0,1fr);gap:16px}
     .home-container {
-      padding: 20px 16px 36px;
-      gap: 20px;
+      --home-section-gap: 20px;
+      padding: 20px 16px 12px;
     }
     .admin-notice {
       right: 16px;
-      bottom: 92px;
       left: 16px;
       text-align: center;
     }

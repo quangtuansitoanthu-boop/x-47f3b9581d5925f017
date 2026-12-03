@@ -19,6 +19,22 @@
     catalogAlbums = [album, additionalAlbum];
     selectedAlbumId = additionalAlbum.id;
   }
+  export function replaceTrack() {
+    catalogAlbums = [{ ...album, tracks: [album.tracks[0], { title: 'Replacement', url: '/audio/replacement.mp3' }] }];
+  }
+  export function showAlbum(id: string) {
+    const nextAlbum = { ...album, id, tieu_de: 'Selected story album' };
+    catalogAlbums = [album, nextAlbum];
+    selectedAlbumId = id;
+  }
+  export function showVideoAlbum() {
+    const videoAlbum = { ...album, id: 'video-album', tieu_de: 'Video album', tracks: [
+      { title: 'Video track', url: '/video.mp4', media_type: 'video' as const },
+    ] };
+    catalogAlbums = [album, videoAlbum];
+    selectedAlbumId = videoAlbum.id;
+    return videoAlbum;
+  }
   export function changeSession(mode: 'logout' | 'account' | 'role' | 'token' | 'remembered') {
     if (mode === 'logout') session.clear();
     else if (mode === 'account') session.set({ ...session.value, user: { ...session.value.user!, id: 'download-owner-b' } });

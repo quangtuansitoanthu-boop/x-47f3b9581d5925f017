@@ -1,7 +1,8 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { NativeTalkPlugin } from './native-talk-audio';
+import type { PracticeSoundsPlugin } from './practice-sound-native';
 
-export const nativeAudioPlugin = registerPlugin<NativeTalkPlugin>('DharmaAudio');
+export const nativeAudioPlugin = registerPlugin<NativeTalkPlugin & PracticeSoundsPlugin>('DharmaAudio');
 
 let selection: Promise<void> = Promise.resolve();
 let selectedKey: string | undefined;

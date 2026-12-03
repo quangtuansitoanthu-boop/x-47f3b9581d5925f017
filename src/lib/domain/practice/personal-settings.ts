@@ -4,6 +4,29 @@ export interface PersonalSettingsSnapshot { routines: DailyRoutine[]; nickname: 
 export interface PersonalSettingsResponse { snapshot: PersonalSettingsSnapshot; revision: number; updatedAt: string | null }
 export const EMPTY_PERSONAL_SETTINGS: PersonalSettingsSnapshot = { routines: [], nickname: '' };
 
+export const DEFAULT_SAMPLE_ROUTINES: DailyRoutine[] = [
+  {
+    id: 'sample_morning_routine',
+    name: 'Thời Khóa Sáng',
+    updatedAt: '2026-11-23T00:00:00.000Z',
+    steps: [
+      { id: 'sample_morning_step_1', kind: 'meditation', minutes: 15, cue: 'bell' },
+      { id: 'sample_morning_step_2', kind: 'rosary', phrase: 'Nam Mô A Di Đà Phật', count: 108, automatic: false, bpm: 40 },
+      { id: 'sample_morning_step_3', kind: 'dedication', text: 'Nguyện đem công đức này\nHướng về khắp tất cả\nĐệ tử và chúng sanh\nĐều trọn thành Phật đạo.' }
+    ]
+  },
+  {
+    id: 'sample_evening_routine',
+    name: 'Thời Khóa Tối',
+    updatedAt: '2026-11-23T00:00:00.000Z',
+    steps: [
+      { id: 'sample_evening_step_1', kind: 'prostration', phrase: 'Nam Mô Thập Phương Thường Trụ Tam Bảo', count: 3 },
+      { id: 'sample_evening_step_2', kind: 'rosary', phrase: 'Nam Mô Quán Thế Âm Bồ Tát', count: 108, automatic: false, bpm: 40 },
+      { id: 'sample_evening_step_3', kind: 'dedication', text: 'Nguyện sanh Tây Phương Tịnh độ trung\nCửu phẩm liên hoa vi phụ mẫu\nHoa khai kiến Phật ngộ vô sanh\nBất thoái Bồ Tát vi bạn lữ.' }
+    ]
+  }
+];
+
 /** An explicit allowlist prevents private reflection fields from entering server storage. */
 export function normalizePersonalSettings(input: unknown): PersonalSettingsSnapshot {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('invalid_personal_settings');

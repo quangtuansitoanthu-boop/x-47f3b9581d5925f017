@@ -298,6 +298,7 @@ describe('jobs cleanup runner', () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     let deferred: Promise<unknown> | undefined;
     const schemaIsReady = vi.fn(async () => true);
+    const mindfulReviewRunner = vi.fn(async () => ({ updated: 0, operationsPurged: 0 }));
     const worker = createJobsWorker(
       () => ({
         purgeExpiredAuth: async () => ({ hasMore: false, oauthStatesPurged: 0, rateLimitBucketsPurged: 0, sessionsPurged: 0 }),
@@ -306,6 +307,8 @@ describe('jobs cleanup runner', () => {
         purgeExpiredPresence: async () => ({ hasMore: false, purged: 0 }),
       }),
       schemaIsReady,
+      undefined,
+      mindfulReviewRunner,
     );
     await worker.scheduled(
       { cron: '17 3 * * *', scheduledTime: 123 },
@@ -326,6 +329,8 @@ describe('jobs cleanup runner', () => {
       workerName: 'quangtu-jobs',
     });
     expect(schemaIsReady).toHaveBeenCalledOnce();
+    expect(mindfulReviewRunner).toHaveBeenCalledOnce();
+    expect(schemaIsReady.mock.invocationCallOrder[0]).toBeLessThan(mindfulReviewRunner.mock.invocationCallOrder[0]!);
     info.mockRestore();
   });
 
@@ -335,6 +340,8 @@ describe('jobs cleanup runner', () => {
     const facebookImportRunner = vi.fn(async () => ({
       attempted: 1, imported: 2, updated: 0, detached: 0, removed: 0, skipped: false, errors: [],
     }));
+    const schemaIsReady = vi.fn(async () => true);
+    const mindfulReviewRunner = vi.fn(async () => ({ updated: 0, operationsPurged: 0 }));
     let deferred: Promise<unknown> | undefined;
     const worker = createJobsWorker(
       () => ({
@@ -343,8 +350,9 @@ describe('jobs cleanup runner', () => {
         purgeExpiredMedia: async () => ({ cleanupErrors: [], failedUploadsPurged: 0, purged: 0 }),
         purgeExpiredPresence: async () => ({ hasMore: false, purged: 0 }),
       }),
-      async () => true,
+      schemaIsReady,
       facebookImportRunner,
+      mindfulReviewRunner,
     );
     await worker.scheduled(
       { cron: '17 * * * *', scheduledTime: 789 },
@@ -354,6 +362,9 @@ describe('jobs cleanup runner', () => {
     await deferred;
     expect(drainArticleMediaCleanup).toHaveBeenCalledOnce();
     expect(facebookImportRunner).toHaveBeenCalledOnce();
+    expect(schemaIsReady).toHaveBeenCalledOnce();
+    expect(mindfulReviewRunner).toHaveBeenCalledOnce();
+    expect(schemaIsReady.mock.invocationCallOrder[0]).toBeLessThan(mindfulReviewRunner.mock.invocationCallOrder[0]!);
     expect(JSON.parse(String(info.mock.calls[0]?.[0]))).toMatchObject({
       ok: true,
       facebook: { attempted: 1, imported: 2, errors: [] },

@@ -12,13 +12,16 @@
     selectedMeditationTrack: MeditationTrack | null;
     moActive: boolean;
     panelOpen: boolean;
+    jumpReady: boolean;
     practiceCount: number;
     onCountChange: (delta: number) => void;
     onFabPositionSave: (position: PracticeFabPosition) => void;
     onPanelToggle: () => void;
+    onJump: (edge: 'top' | 'bottom') => void;
     onSelectMeditationTrack: (track: MeditationTrack) => void;
     onStopMeditationMusic: () => void;
     onToggleMo: () => void;
+    onExit: () => void;
   }
 
   let {
@@ -27,26 +30,31 @@
     selectedMeditationTrack,
     moActive,
     panelOpen,
+    jumpReady,
     practiceCount,
     onCountChange,
     onFabPositionSave,
     onPanelToggle,
+    onJump,
     onSelectMeditationTrack,
     onStopMeditationMusic,
-    onToggleMo
+    onToggleMo,
+    onExit
   }: Props = $props();
 
   const localeStore = getLocaleContext();
   const t = $derived(localeStore.t.practice);
 
   let fab = $state<HTMLElement | null>(null);
+  let toggleButtonElement = $state<HTMLButtonElement | null>(null);
   let musicButtonElement = $state<HTMLButtonElement | null>(null);
   let musicMenuElement = $state<HTMLElement | null>(null);
   let musicMenuOpen = $state(false);
 
-  const menuOnLeft = $derived(
-    typeof window !== 'undefined' && fabPosition ? fabPosition.x > window.innerWidth / 2 : false
-  );
+  function togglePanel(): void {
+    if (panelOpen) toggleButtonElement?.focus({ preventScroll: true });
+    onPanelToggle();
+  }
 
   function toggleMusicMenu(event: MouseEvent): void {
     event.stopPropagation();
@@ -66,12 +74,10 @@
     if (musicMenuOpen && !musicMenuElement?.closest('.rosary-select__dialog')?.contains(target) && !musicButtonElement?.contains(target)) {
       musicMenuOpen = false;
     }
-    if (panelOpen && !fab?.contains(target)) {
-      onPanelToggle();
-    }
   }
 
   function handleWindowKeyDown(event: KeyboardEvent): void {
+    if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('dialog'))) return;
     if (event.key === 'Escape') {
       if (musicMenuOpen) {
         event.preventDefault();
@@ -79,14 +85,18 @@
         musicButtonElement?.focus();
       } else if (panelOpen) {
         event.preventDefault();
-        onPanelToggle();
+        togglePanel();
       }
     }
   }
 
   $effect(() => {
     if (!fab) return;
-    const controller = createPracticeFabController(fab, onFabPositionSave, untrack(() => fabPosition));
+    const controller = createPracticeFabController(
+      fab,
+      (position) => onFabPositionSave(position),
+      untrack(() => fabPosition)
+    );
     return () => controller.destroy();
   });
 
@@ -106,7 +116,7 @@
   bind:this={fab}
   role="group"
   aria-label={t.floatingControlsAria}
-  style={fabPosition ? `left:${fabPosition.x}px;top:${fabPosition.y}px;transform:none;` : ''}
+  style={fabPosition ? `left:${fabPosition.x}px;top:${fabPosition.y}px;right:auto;bottom:auto;transform:none;` : ''}
 >
   <button
     class:expanded={panelOpen}
@@ -116,7 +126,8 @@
     aria-expanded={panelOpen}
     aria-label={panelOpen ? t.closeControls : t.openControls}
     title={t.floatingControlsAria}
-    onclick={onPanelToggle}
+    bind:this={toggleButtonElement}
+    onclick={togglePanel}
   >
     <svg class="ttr-toggle-svg" viewBox="0 0 56 56" fill="none" aria-hidden="true">
       <defs>
@@ -138,7 +149,7 @@
     </svg>
   </button>
 
-  <div class:open={panelOpen} class="tt-practice__panel ttr-panel" id="practice-floating-panel">
+  <div class:open={panelOpen} class="tt-practice__panel ttr-panel" id="practice-floating-panel" inert={!panelOpen} aria-hidden={!panelOpen}>
     <div class="ttr-counter-row">
       <button
         class="ttr-side-btn"
@@ -155,6 +166,15 @@
         title="+1"
         onclick={() => onCountChange(1)}
       >+</button>
+    </div>
+
+    <div class="ttr-jump-row">
+      <button class="ttr-side-btn ttr-jump-btn" type="button" aria-label={t.jumpToTop} disabled={!jumpReady} onclick={() => onJump('top')}>
+        <span aria-hidden="true">↑</span> {t.jumpTop}
+      </button>
+      <button class="ttr-side-btn ttr-jump-btn" type="button" aria-label={t.jumpToBottom} disabled={!jumpReady} onclick={() => onJump('bottom')}>
+        <span aria-hidden="true">↓</span> {t.jumpBottom}
+      </button>
     </div>
 
     <button
@@ -200,7 +220,6 @@
         <div
           bind:this={musicMenuElement}
           class="tt-music-menu"
-          class:pos-left={menuOnLeft}
           role="group"
           aria-label={t.meditationMusicSelect}
           tabindex="-1"
@@ -259,55 +278,69 @@
         </RosarySelect>
       {/if}
     </div>
+    <button class="ttr-finish" type="button" onclick={onExit}>{localeStore.current === 'en' ? 'End' : 'Kết thúc'}</button>
   </div>
 </div>
 
 <style>
-  .ttr-fabs{position:fixed;z-index:660;top:50%;left:12px;display:flex;align-items:center;flex-direction:column;gap:8px;cursor:grab;touch-action:none;user-select:none;transform:translateY(-50%);opacity:.5;transition:opacity .25s cubic-bezier(.4,0,.2,1)}
+  .ttr-finish{min-height:var(--touch-target-size);padding-inline:var(--space-page);border:1px solid var(--gold);border-radius:var(--radius-card);background:var(--gold-light);color:var(--brown);font:inherit;font-weight:700;cursor:pointer}
+  .ttr-finish:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .ttr-fabs{position:fixed;z-index:660;right:14px;bottom:calc(20px + env(safe-area-inset-bottom,0px));left:auto;top:auto;display:flex;align-items:center;flex-direction:column;gap:8px;pointer-events:none;touch-action:pan-y;user-select:none;transform:none;opacity:.44;transition:opacity .25s cubic-bezier(.4,0,.2,1)}
   .ttr-fabs.panel-open,.ttr-fabs.menu-open{opacity:1!important}
   :global(.ttr-fabs.dragging){cursor:grabbing!important;transition:none!important;opacity:1!important}:global(.ttr-fabs.dragging) .ttr-toggle-btn{animation:none;transform:scale(1.08)}
   @media(hover:hover){.ttr-fabs:hover,.ttr-fabs:focus-within{opacity:1}}
-  .ttr-toggle-btn{display:flex;width:46px;height:46px;flex-shrink:0;align-items:center;justify-content:center;padding:0;border:2px solid var(--gold);border-radius:50%;outline:0;background:linear-gradient(135deg,var(--gold-light) 0%,var(--gold-muted) 100%);box-shadow:0 4px 16px rgba(200,150,62,.25);cursor:grab;animation:ttr-practice-pulse 3s ease-in-out infinite;transition:transform .2s,box-shadow .2s}
-  .ttr-toggle-btn:active{cursor:grabbing}.ttr-toggle-btn.expanded{border-color:var(--brown);box-shadow:0 4px 20px rgba(200,150,62,.5);animation:none}.ttr-toggle-svg{width:28px;height:28px;pointer-events:none}
-  .ttr-panel{display:flex;overflow:visible;max-height:0;align-items:center;flex-direction:column;gap:8px;opacity:0;cursor:default;transition:max-height .35s cubic-bezier(.4,0,.2,1),opacity .25s ease}.ttr-panel.open{max-height:450px;opacity:1}
-  .ttr-counter-row{display:flex;align-items:center;gap:4px}.ttr-side-btn,.ttr-action-fab{display:flex;width:46px;height:46px;flex-shrink:0;align-items:center;justify-content:center;padding:0;border:1.5px solid var(--gold);border-radius:50%;outline:0;background:var(--gold-light);box-shadow:0 2px 10px rgba(200,150,62,.15);cursor:pointer;transition:background .15s,border-color .15s,box-shadow .18s,transform .15s}
-  .ttr-side-btn{color:var(--brown);font:700 22px/1 var(--font-app)}.ttr-side-btn:hover,.ttr-action-fab:hover{border-color:var(--brown);background:var(--gold-muted);box-shadow:0 4px 16px rgba(200,150,62,.3)}.ttr-side-btn:active,.ttr-action-fab:active{transform:scale(.9)}
-  .ttr-side-btn-plus{width:58px;height:58px;box-shadow:0 3px 12px rgba(200,150,62,.25);font-size:28px}.ttr-count-num{min-width:40px;color:var(--brown);font:700 20px/1 Lora,serif;text-align:center}
-  .ttr-action-fab{position:relative}.ttr-action-fab.active{border-color:var(--brown);background:var(--gold-muted);box-shadow:0 0 14px rgba(200,150,62,.45)}.ttr-fab-dot{position:absolute;top:2px;right:2px;display:none;width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 5px rgba(200,150,62,.7)}.ttr-action-fab.active .ttr-fab-dot{display:block}
+  .ttr-toggle-btn{display:flex;width:44px;height:44px;flex-shrink:0;align-items:center;justify-content:center;padding:0;border:1.5px solid color-mix(in srgb,var(--gold) 75%,transparent);border-radius:50%;outline:0;background:linear-gradient(135deg,color-mix(in srgb,var(--gold-light) 90%,transparent) 0%,color-mix(in srgb,var(--gold-muted) 90%,transparent) 100%);box-shadow:0 3px 12px color-mix(in srgb,var(--gold) 22%,transparent);cursor:grab;pointer-events:auto;touch-action:none;position:relative;transition:transform .2s,box-shadow .2s,background .2s}
+  .ttr-toggle-btn:active{cursor:grabbing}.ttr-toggle-btn.expanded{border-color:var(--brown);background:linear-gradient(135deg,var(--gold-light) 0%,var(--gold-muted) 100%);box-shadow:0 4px 20px color-mix(in srgb,var(--gold) 50%,transparent);animation:none}.ttr-toggle-svg{width:24px;height:24px;pointer-events:none}
+  .ttr-panel{display:flex;overflow:visible;max-height:0;align-items:center;flex-direction:column;gap:8px;opacity:0;visibility:hidden;pointer-events:none;touch-action:pan-y;cursor:default;transition:max-height .35s cubic-bezier(.4,0,.2,1),opacity .25s ease}
+  .ttr-panel:not(.open){overflow:hidden;width:0;height:0}
+  .ttr-panel.open{max-height:450px;opacity:1;visibility:visible;pointer-events:none}
+  .ttr-panel.open button{pointer-events:auto;touch-action:pan-y}
+  .ttr-counter-row{display:flex;align-items:center;gap:4px}.ttr-side-btn,.ttr-action-fab{display:flex;width:46px;height:46px;flex-shrink:0;align-items:center;justify-content:center;padding:0;border:1.5px solid var(--gold);border-radius:50%;outline:0;background:var(--gold-light);box-shadow:0 2px 10px color-mix(in srgb,var(--gold) 15%,transparent);cursor:pointer;transition:background .15s,border-color .15s,box-shadow .18s,transform .15s}
+  .ttr-side-btn{color:var(--brown);font:700 22px/1 var(--font-app)}.ttr-side-btn:hover,.ttr-action-fab:hover{border-color:var(--brown);background:var(--gold-muted);box-shadow:0 4px 16px color-mix(in srgb,var(--gold) 30%,transparent)}.ttr-side-btn:active,.ttr-action-fab:active{transform:scale(.9)}
+  .ttr-side-btn-plus{width:58px;height:58px;box-shadow:0 3px 12px color-mix(in srgb,var(--gold) 25%,transparent);font-size:28px}.ttr-count-num{min-width:40px;color:var(--brown);font:700 20px/1 var(--font-app);text-align:center;font-variant-numeric:tabular-nums}
+  .ttr-action-fab{position:relative}.ttr-action-fab.active{border-color:var(--brown);background:var(--gold-muted);box-shadow:0 0 14px color-mix(in srgb,var(--gold) 45%,transparent)}.ttr-fab-dot{position:absolute;top:2px;right:2px;display:none;width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 5px color-mix(in srgb,var(--gold) 70%,transparent)}.ttr-action-fab.active .ttr-fab-dot{display:block}
   .ttr-music-wrapper{position:relative}
-  .tt-music-menu{position:absolute;z-index:700;bottom:-6px;left:calc(100% + 14px);width:260px;padding:12px;border:1.5px solid var(--border2);border-radius:16px;background:var(--bg);box-shadow:0 12px 36px rgba(0,0,0,.22);cursor:default;user-select:none;animation:tt-menu-pop .2s cubic-bezier(.16,1,.3,1)}
-  .tt-music-menu.pos-left{right:calc(100% + 14px);left:auto}
-  @keyframes tt-menu-pop{from{opacity:0;transform:scale(.94) translateY(6px)}to{opacity:1;transform:scale(1) translateY(0)}}
+  .tt-music-menu{position:static;width:100%;max-width:100%;padding:6px 4px 4px;border:0;border-radius:0;background:transparent;box-shadow:none;cursor:default;user-select:none}
   .tt-music-menu__header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border2)}
   .tt-music-menu__title-wrap{display:flex;align-items:center;gap:8px}
   .tt-music-menu__icon{font-size:18px}
   .tt-music-menu__title{display:block;color:var(--text);font-family:var(--font-app);font-size:var(--font-size-card-title);font-weight:700;line-height:1.2}
   .tt-music-menu__subtitle{display:block;color:var(--muted);font-size:var(--font-size-meta);line-height:1.2}
-  .tt-music-menu__close{width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;font-size:12px;transition:background .15s,color .15s}
+  .tt-music-menu__close{display:inline-flex;align-items:center;justify-content:center;width:var(--touch-target-size);height:var(--touch-target-size);padding:0;border:0;border-radius:var(--radius-control);background:transparent;color:var(--muted);cursor:pointer;font-size:14px;transition:background .15s,color .15s}
   .tt-music-menu__close:hover{background:var(--bg2);color:var(--text)}
   .tt-music-menu__list{display:flex;flex-direction:column;gap:6px}
-  .tt-music-menu__item{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:1.5px solid var(--border);border-radius:10px;background:var(--bg2);color:var(--text2);cursor:pointer;font-family:inherit;font-size:var(--font-size-label);font-weight:600;text-align:left;transition:all .15s}
+  .tt-music-menu__item{display:flex;align-items:center;gap:10px;width:100%;min-height:var(--touch-target-size);padding:8px 12px;border:1.5px solid var(--border);border-radius:var(--radius-control);background:var(--bg2);color:var(--text2);cursor:pointer;font-family:inherit;font-size:var(--font-size-label);font-weight:600;text-align:left;transition:all .15s}
   .tt-music-menu__item:hover{border-color:var(--gold);color:var(--gold);background:var(--gold-light)}
-  .tt-music-menu__item.active{border-color:var(--gold);background:var(--gold-light);color:var(--brown);box-shadow:0 2px 8px rgba(200,150,62,.18)}
-  .tt-music-menu__num{display:grid;width:20px;height:20px;flex-shrink:0;place-items:center;border-radius:50%;background:rgba(200,150,62,.15);color:var(--gold);font-size:11px;font-weight:700}
-  .tt-music-menu__item.active .tt-music-menu__num{background:var(--gold);color:#fff}
+  .tt-music-menu__item.active{border-color:var(--gold);background:var(--gold-light);color:var(--brown);box-shadow:0 2px 8px color-mix(in srgb,var(--gold) 18%,transparent)}
+  .tt-music-menu__num{display:grid;width:22px;height:22px;flex-shrink:0;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--gold) 15%,transparent);color:var(--gold);font-size:var(--font-size-meta);font-weight:700}
+  .tt-music-menu__item.active .tt-music-menu__num{background:var(--gold);color:var(--on-gold,#fff)}
   .tt-music-menu__item-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .tt-music-bars{display:inline-flex;align-items:flex-end;gap:2px;height:14px;margin-left:auto;flex-shrink:0}
-  .tt-music-bars .bar{width:3px;border-radius:2px;background:var(--gold);animation:sound-wave 1s ease-in-out infinite alternate}
-  .tt-music-bars .bar1{height:5px;animation-delay:.1s}
-  .tt-music-bars .bar2{height:13px;animation-delay:.35s}
-  .tt-music-bars .bar3{height:8px;animation-delay:.2s}
-  @keyframes sound-wave{0%{height:4px}100%{height:14px}}
+  .tt-music-bars .bar{width:3px;height:14px;transform-origin:bottom;border-radius:2px;background:var(--gold);animation:sound-wave 1s ease-in-out infinite alternate}
+  .tt-music-bars .bar1{animation-delay:.1s}
+  .tt-music-bars .bar2{animation-delay:.35s}
+  .tt-music-bars .bar3{animation-delay:.2s}
+  @keyframes sound-wave{0%{transform:scaleY(.2857)}100%{transform:scaleY(1)}}
   .tt-music-menu__footer{margin-top:10px;padding-top:8px;border-top:1px solid var(--border2)}
-  .tt-music-menu__stop-btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:7px 10px;border:1px dashed var(--border);border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;font-family:inherit;font-size:var(--font-size-label);font-weight:600;transition:all .15s}
-  .tt-music-menu__stop-btn:hover{border-color:#dc3545;background:rgba(220,53,69,.08);color:#dc3545}
+  .tt-music-menu__stop-btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:var(--touch-target-size);padding:7px 10px;border:1px dashed var(--border);border-radius:var(--radius-control);background:transparent;color:var(--muted);cursor:pointer;font-family:inherit;font-size:var(--font-size-label);font-weight:600;transition:all .15s}
+  .tt-music-menu__stop-btn:hover{border-color:var(--danger-text);background:color-mix(in srgb,var(--danger-text) 10%,transparent);color:var(--danger-text)}
   button:focus-visible{outline:3px solid color-mix(in srgb,var(--gold) 45%,transparent);outline-offset:3px}
-  :global([data-theme='dark']) .ttr-toggle-btn{border-color:rgba(200,150,62,.5);background:linear-gradient(135deg,#2a2318 0%,#3a2e1a 100%)}:global([data-theme='dark']) .ttr-side-btn,:global([data-theme='dark']) .ttr-action-fab{border-color:rgba(200,150,62,.4);background:rgba(200,150,62,.12)}:global([data-theme='dark']) .ttr-count-num{color:var(--gold2)}
-  :global([data-theme='dark']) .tt-music-menu{background:#1e1a14;border-color:rgba(200,150,62,.3);box-shadow:0 12px 36px rgba(0,0,0,.6)}
-  :global([data-theme='dark']) .tt-music-menu__item{border-color:rgba(200,150,62,.2);background:rgba(255,255,255,.04);color:var(--text)}
-  :global([data-theme='dark']) .tt-music-menu__item.active{background:rgba(200,150,62,.2);color:var(--gold2);border-color:var(--gold)}
-  @keyframes ttr-practice-pulse{0%,100%{box-shadow:0 4px 16px rgba(200,150,62,.25),0 0 0 0 rgba(200,150,62,.2)}50%{box-shadow:0 4px 20px rgba(200,150,62,.4),0 0 0 8px rgba(200,150,62,0)}}
+  .ttr-jump-row{display:flex;gap:calc(var(--space-page)/5)}
+  .ttr-jump-btn{width:auto;min-width:calc(var(--touch-target-size) + var(--space-page));height:var(--touch-target-size);gap:calc(var(--space-page)/5);border-radius:var(--radius-control);font-size:var(--font-size-label);white-space:nowrap}
+  .ttr-jump-btn:disabled{opacity:.55;cursor:default}
+  :global([data-theme='dark']) .ttr-toggle-btn{border-color:color-mix(in srgb,var(--gold) 50%,transparent);background:linear-gradient(135deg,color-mix(in srgb,var(--gold) 18%,var(--card)) 0%,color-mix(in srgb,var(--gold) 28%,var(--card)) 100%)}:global([data-theme='dark']) .ttr-side-btn,:global([data-theme='dark']) .ttr-action-fab{border-color:color-mix(in srgb,var(--gold) 40%,transparent);background:color-mix(in srgb,var(--gold) 12%,var(--card))}:global([data-theme='dark']) .ttr-count-num{color:var(--gold2)}
+  :global([data-theme='dark']) .tt-music-menu__item{border-color:color-mix(in srgb,var(--gold) 22%,transparent);background:color-mix(in srgb,var(--text) 4%,var(--card));color:var(--text)}
+  :global([data-theme='dark']) .tt-music-menu__item.active{background:color-mix(in srgb,var(--gold) 20%,var(--card));color:var(--gold2);border-color:var(--gold)}
+  /* A separate composited halo avoids repainting the reading surface every frame. */
+  .ttr-toggle-btn::after{position:absolute;inset:0;border:2px solid var(--gold);border-radius:inherit;content:'';pointer-events:none;animation:ttr-practice-pulse 3s ease-out 2}
+  .ttr-toggle-btn.expanded::after,:global(.ttr-fabs.dragging) .ttr-toggle-btn::after{display:none}
+  @keyframes ttr-practice-pulse{0%,100%{transform:scale(1);opacity:0}20%{opacity:.2}75%{transform:scale(1.32);opacity:0}}
+  @media(prefers-reduced-motion:reduce){.ttr-toggle-btn::after{display:none}}
   .ttr-toggle-btn,.ttr-side-btn,.ttr-count-num,.tt-music-menu__title{font-family:var(--font-app)}
-  @media(max-width:600px){.ttr-fabs{left:6px}.tt-music-menu{width:230px}}
+  @media(max-width:600px){.ttr-fabs{right:8px}}
+  @media(max-height:360px){
+    .ttr-panel.open{max-height:calc(100vh - var(--touch-target-size) - var(--space-page)*2);max-height:calc(100dvh - var(--touch-target-size) - var(--space-page)*2);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding-inline:calc(var(--radius-sm)/3)}
+    .ttr-panel.open>*{flex-shrink:0}
+  }
   @media(prefers-reduced-motion:reduce){.ttr-toggle-btn{animation:none}.ttr-panel,.ttr-side-btn,.ttr-action-fab,.tt-music-menu{transition:none}.tt-music-bars .bar{animation:none}}
 </style>

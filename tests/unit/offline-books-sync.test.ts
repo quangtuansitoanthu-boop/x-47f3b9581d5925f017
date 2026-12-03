@@ -1,12 +1,19 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LibraryArticle } from '$lib/components/library/article';
-import { downloadAllNewBooks, downloadBookOffline, DOWNLOADED_BOOKS_STORAGE_KEY, readDownloadedBooks } from '$lib/browser/offline-books-sync';
+import { downloadAllNewBooks, downloadBookOffline, DOWNLOADED_BOOKS_STORAGE_KEY, isBookOffline, readDownloadedBooks } from '$lib/browser/offline-books-sync';
+import { readOfflineApiResponse } from '$lib/browser/native-api-cache';
 
 vi.mock('$lib/browser/native-api', () => ({
   resolveApiUrl: (path: string) => path,
   isHtmlResponse: (response: Response) => (response.headers.get('content-type') ?? '').includes('text/html'),
 }));
-vi.mock('$lib/data/offline-bundled-articles.json', () => ({ default: [] }));
+vi.mock('$lib/data/bundled-book-ids.json', () => ({ default: ['bundled-book-1'] }));
+vi.mock('$lib/browser/offline-bundled-resolver', () => ({
+  resolveOfflineBundledResponse: async () => null,
+  readUpdatedBundledContentResponse: async () => null,
+}));
 
 const book: LibraryArticle = {
   id: 'new-book', title: 'Sách thử', summary: '', content: '', category: 'KHÁC', tags: [],
@@ -48,6 +55,33 @@ describe('legacy offline book completion', () => {
     await expect(downloadBookOffline(book)).resolves.toBe(true);
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(readDownloadedBooks()[book.id]?.chapterCount).toBe(2);
+    expect(await cached.get(cacheKey(`/api/articles/${book.id}`))!.json()).toMatchObject({
+      id: book.id, tieu_de: book.title, trang_thai: 'Hoàn thành', has_muc_luc: 1, so_tap: 2,
+    });
+  });
+  it('reads an explicitly downloaded book after legacy cache cleanup and without a network', async () => {
+    const buckets = new Map<string, Map<string, Response>>();
+    vi.stubGlobal('caches', {
+      open: async (name: string) => {
+        if (!buckets.has(name)) buckets.set(name, new Map());
+        const bucket = buckets.get(name)!;
+        return {
+          put: async (key: string, response: Response) => { bucket.set(key, response.clone()); },
+          match: async (key: string) => bucket.get(key)?.clone(),
+        };
+      },
+      delete: async (name: string) => buckets.delete(name),
+    });
+    await downloadBookOffline(book);
+    fetcher.mockRejectedValue(new TypeError('Offline'));
+    const saved = await readOfflineApiResponse(new URL(indexPath, 'https://quangtu.vn'));
+    expect(await saved?.json()).toEqual([chapter(0, 'Nội dung một'), chapter(1, 'Nội dung hai')]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it('refuses to cache chapters marked private as public offline content', async () => {
+    fetcher.mockResolvedValue(json([{ ...chapter(0, 'Bản nháp'), visibility: 'private' }]));
+    await expect(downloadBookOffline(book)).rejects.toThrow('offline_book_not_public');
+    expect(readDownloadedBooks()[book.id]).toBeUndefined();
   });
 
   it('keeps a standalone article with body text downloadable without chapters', async () => {
@@ -123,5 +157,12 @@ describe('legacy offline book completion', () => {
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new DOMException('Full', 'QuotaExceededError'); } });
     await expect(downloadBookOffline(book)).rejects.toThrow();
     expect(dispatchEvent).not.toHaveBeenCalled();
+  });
+
+  it('does not statically import offline-bundled-articles.json and recognizes bundled-book-ids.json in isBookOffline', () => {
+    const source = readFileSync(resolve('src/lib/browser/offline-books-sync.ts'), 'utf8');
+    expect(source).not.toContain('offline-bundled-articles.json');
+    expect(isBookOffline('bundled-book-1')).toBe(true);
+    expect(isBookOffline('unbundled-book')).toBe(false);
   });
 });

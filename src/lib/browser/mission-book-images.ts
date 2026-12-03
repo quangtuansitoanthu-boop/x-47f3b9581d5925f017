@@ -1,3 +1,4 @@
+import { fetchPublicMedia } from './public-media-fallback';
 import { throwIfAborted } from './abort-signal';
 import manifest from '$lib/data/mission-book-images.json';
 import { OFFLINE_ILLUSTRATION_CACHE } from '$lib/contracts/book-illustrations';
@@ -79,7 +80,7 @@ export async function downloadMissionImages(signal: AbortSignal, progress: (coun
       throwIfAborted(controller.signal);
       const image = manifest.images[next++];
       if (!await cache.match(key(image.path))) {
-        const response = await fetch(remotePrefix + image.path.slice(localPrefix.length), { signal: controller.signal, credentials: 'omit' });
+        const response = await fetchPublicMedia(remotePrefix + image.path.slice(localPrefix.length), { signal: controller.signal, credentials: 'omit' });
         if (!response.ok) throw new Error('image-download-failed');
         const bytes = await response.arrayBuffer();
         const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]

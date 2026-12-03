@@ -6,39 +6,28 @@
 </script>
 
 <svelte:head>
-  <title>{isEn ? 'Privacy Policy - Tu Tap' : 'Chính Sách Bảo Mật - Tu Tập'}</title>
+  <title>{isEn ? 'Privacy Policy - Tu Tập Phật Pháp' : 'Chính sách quyền riêng tư - Tu Tập Phật Pháp'}</title>
   <meta
     name="description"
     content={isEn
-      ? 'Privacy policy, data protection, and copyright terms for the Tu Tap application.'
-      : 'Chính sách bảo mật thông tin và quyền riêng tư của ứng dụng Tu Tập.'}
+      ? 'Privacy policy, data protection, and copyright terms for the Tu Tập Phật Pháp application.'
+      : 'Chính sách quyền riêng tư, bảo mật dữ liệu và điều khoản bản quyền của ứng dụng Tu Tập Phật Pháp.'}
   />
   <meta name="robots" content="index, follow" />
 </svelte:head>
 
 <div class="privacy-container">
-  <div class="top-nav">
-      <button
-        type="button"
-        class="back-btn"
-        onclick={() => history.back()}
-        aria-label={isEn ? 'Go back' : 'Quay lại'}
-      >
-        <span aria-hidden="true">←</span> {isEn ? 'Back' : 'Quay lại'}
-      </button>
-  </div>
-
   <div class="privacy-card">
     <header class="header">
       <div class="badge">{isEn ? 'OFFICIAL' : 'CHÍNH THỨC'}</div>
-      <h1>{isEn ? 'Privacy Policy & Terms' : 'Chính Sách Quyền Riêng Tư'}</h1>
+      <h1>{isEn ? 'Privacy Policy' : 'Chính sách quyền riêng tư'}</h1>
       <p class="subtitle">
         {isEn
-          ? 'Tu tập - Phật pháp — Privacy Policy'
-          : 'Ứng dụng Tu tập - Phật pháp'}
+          ? 'Tu Tập Phật Pháp — Privacy Policy'
+          : 'Ứng dụng Tu Tập Phật Pháp'}
       </p>
       <div class="meta-date">
-        {isEn ? 'Last updated: November 4, 2026' : 'Cập nhật lần cuối: Ngày 4 tháng 11 năm 2026'}
+        {isEn ? 'Last updated: November 24, 2026' : 'Cập nhật lần cuối: Ngày 24 tháng 11 năm 2026'}
       </div>
     </header>
 
@@ -47,9 +36,9 @@
         <h2>{isEn ? '1. Introduction' : '1. Giới thiệu'}</h2>
         <p>
           {#if isEn}
-            Welcome to the <strong>Tu Tap</strong> application. We always respect and are committed to protecting your personal privacy. This Privacy Policy explains how we handle personal information and data when you use our mobile application and related services on our system.
+            Welcome to the <strong>Tu Tập Phật Pháp</strong> application. We always respect and are committed to protecting your personal privacy. This Privacy Policy explains how we handle personal information and data when you use our mobile application and related services on our system.
           {:else}
-            Chào mừng bạn đến với ứng dụng <strong>Tu Tập</strong>. Chúng tôi luôn tôn trọng và cam kết bảo vệ quyền riêng tư cá nhân của bạn. Chính sách quyền riêng tư này giải thích cách chúng tôi xử lý thông tin cá nhân và dữ liệu khi bạn sử dụng ứng dụng di động cũng như các dịch vụ liên quan trên hệ thống của chúng tôi.
+            Chào mừng bạn đến với ứng dụng <strong>Tu Tập Phật Pháp</strong>. Chúng tôi luôn tôn trọng và cam kết bảo vệ quyền riêng tư cá nhân của bạn. Chính sách quyền riêng tư này giải thích cách chúng tôi xử lý thông tin cá nhân và dữ liệu khi bạn sử dụng ứng dụng di động cũng như các dịch vụ liên quan trên hệ thống của chúng tôi.
           {/if}
         </p>
       </section>
@@ -58,9 +47,9 @@
         <h2>{isEn ? '2. Information We Collect' : '2. Thông tin chúng tôi thu thập'}</h2>
         <p>
           {#if isEn}
-            The <strong>Tu Tap</strong> application is designed with a philosophy of minimalism, serving a peaceful practice, meditation, and reading experience. Therefore:
+            The <strong>Tu Tập Phật Pháp</strong> application is designed with a philosophy of minimalism, serving a peaceful practice, meditation, and reading experience. Therefore:
           {:else}
-            Ứng dụng <strong>Tu Tập</strong> được thiết kế theo tôn chỉ tối giản, phục vụ trải nghiệm tu tập, thiền định và đọc sách an lạc. Vì vậy:
+            Ứng dụng <strong>Tu Tập Phật Pháp</strong> được thiết kế theo tôn chỉ tối giản, phục vụ trải nghiệm tu tập, thiền định và đọc sách an lạc. Vì vậy:
           {/if}
         </p>
         <ul>
@@ -73,9 +62,9 @@
           </li>
           <li>
             {#if isEn}
-              <strong>Optional sign-in:</strong> Google, Facebook or Sign in with Apple may provide a provider-specific user ID, name, email address and profile picture, depending on the provider and the permissions you grant. Apple may provide a private relay email address. We use this information to verify your identity, manage your account and session, and provide account features. We do not receive your Google, Facebook or Apple password. Reading, listening and practice are available without signing in.
+              <strong>Optional sign-in:</strong> Google or Sign in with Apple may provide a provider-specific user ID, name, email address and profile picture, depending on the provider and the permissions you grant. Apple may provide a private relay email address. We use this information to verify your identity, manage your account and session, and provide account features. We do not receive your Google or Apple password. Reading, listening and practice are available without signing in.
             {:else}
-              <strong>Đăng nhập tùy chọn:</strong> Google, Facebook hoặc Đăng nhập bằng Apple có thể cung cấp mã người dùng của nhà cung cấp, tên, địa chỉ email và ảnh đại diện, tùy nhà cung cấp và quyền bạn cho phép. Apple có thể cung cấp địa chỉ email chuyển tiếp riêng tư. Chúng tôi dùng thông tin này để xác minh danh tính, quản lý tài khoản, phiên đăng nhập và cung cấp tính năng tài khoản. Chúng tôi không nhận mật khẩu Google, Facebook hoặc Apple của bạn. Bạn có thể đọc, nghe và thực hành mà không đăng nhập.
+              <strong>Đăng nhập tùy chọn:</strong> Google hoặc Đăng nhập bằng Apple có thể cung cấp mã người dùng của nhà cung cấp, tên, địa chỉ email và ảnh đại diện, tùy nhà cung cấp và quyền bạn cho phép. Apple có thể cung cấp địa chỉ email chuyển tiếp riêng tư. Chúng tôi dùng thông tin này để xác minh danh tính, quản lý tài khoản, phiên đăng nhập và cung cấp tính năng tài khoản. Chúng tôi không nhận mật khẩu Google hoặc Apple của bạn. Bạn có thể đọc, nghe và thực hành mà không đăng nhập.
             {/if}
           </li>
           <li>
@@ -93,8 +82,8 @@
         <h2>{isEn ? '3. Device Permissions' : '3. Quyền truy cập thiết bị (Permissions)'}</h2>
         <p>
           {isEn
-            ? 'The Tu Tap application requests only the minimum permissions necessary for its operation:'
-            : 'Ứng dụng Tu Tập chỉ yêu cầu các quyền tối thiểu cần thiết để vận hành:'}
+            ? 'The Tu Tập Phật Pháp application requests only the minimum permissions necessary for its operation:'
+            : 'Ứng dụng Tu Tập Phật Pháp chỉ yêu cầu các quyền tối thiểu cần thiết để vận hành:'}
         </p>
         <ul>
           <li>
@@ -109,6 +98,13 @@
               <strong>Background audio playback:</strong> Allows you to continue listening to meditation audio, bell chimes, or Dharma talks even when the screen is turned off or when switching to another app.
             {:else}
               <strong>Phát âm thanh nền:</strong> Cho phép bạn tiếp tục nghe nhạc thiền, tiếng chuông hoặc âm thanh thiên nhiên ngay cả khi tắt màn hình hoặc chuyển sang ứng dụng khác.
+            {/if}
+          </li>
+          <li>
+            {#if isEn}
+              <strong>Notifications & exact reminders:</strong> Used solely to send local reminders on your device for observance days (Full Moon, New Moon, Ten Abstinence Days), daily practice schedules, and new Dharma content when you grant permission. You can change or revoke this permission at any time in App Settings or your device's system settings.
+            {:else}
+              <strong>Thông báo & Nhắc nhở đúng giờ:</strong> Chỉ dùng để gửi thông báo nhắc lịch trên thiết bị vào các ngày Sóc Vọng (Rằm, Mùng 1, Thập Trai), thời khóa tu tập hàng ngày và nội dung mới khi bạn cho phép. Bạn luôn có thể bật/tắt quyền này bất cứ lúc nào trong phần Cài đặt thiết bị.
             {/if}
           </li>
           <li>
@@ -138,9 +134,9 @@
           </li>
           <li>
             {#if isEn}
-              <strong>Google, Meta/Facebook and Apple:</strong> Provide optional identity authentication through their sign-in services and SDKs. The selected provider processes sign-in requests under its own privacy policy. App Store/TestFlight and Google Play provide app distribution and updates for their respective platforms.
+              <strong>Google and Apple:</strong> Provide optional identity authentication through their sign-in services and SDKs. The selected provider processes sign-in requests under its own privacy policy. App Store/TestFlight and Google Play provide app distribution and updates for their respective platforms.
             {:else}
-              <strong>Google, Meta/Facebook và Apple:</strong> Cung cấp xác thực danh tính tùy chọn qua dịch vụ đăng nhập và SDK. Nhà cung cấp bạn chọn xử lý yêu cầu đăng nhập theo chính sách riêng của họ. App Store/TestFlight và Google Play phân phối, cập nhật ứng dụng trên từng nền tảng.
+              <strong>Google và Apple:</strong> Cung cấp xác thực danh tính tùy chọn qua dịch vụ đăng nhập và SDK. Nhà cung cấp bạn chọn xử lý yêu cầu đăng nhập theo chính sách riêng của họ. App Store/TestFlight và Google Play phân phối, cập nhật ứng dụng trên từng nền tảng.
             {/if}
           </li>
           <li>
@@ -163,7 +159,7 @@
           {/if}
         </p>
         <div class="deletion-guide-box" style="background: rgba(220, 53, 69, 0.05); border: 1px solid rgba(220, 53, 69, 0.25); border-radius: 8px; padding: 14px 18px; margin: 14px 0;">
-          <h3 style="margin-top: 0; color: #dc3545; font-size: 15px;">
+          <h3 style="margin-top: 0; color: var(--danger-text); font-size: 15px;">
             {isEn ? 'How to Delete Your Account and Associated Data:' : 'Hướng Dẫn Xóa Tài Khoản & Dữ Liệu Liên Quan:'}
           </h3>
           {#if isEn}
@@ -171,14 +167,14 @@
               <strong>1. Within the mobile app:</strong> Navigate to the <em>"Personal" (Cá nhân)</em> tab &rarr; Scroll down &rarr; Click <strong>"Delete account" (Xóa tài khoản)</strong> and confirm. The app submits an authenticated account-deletion request to the server. Apple-linked accounts may require Apple reauthentication to revoke authorization before deletion succeeds.
             </p>
             <p style="margin-bottom: 0;">
-              <strong>2. Via Email / Web request:</strong> If you have uninstalled the app or cannot sign in, please email us at <strong>tutap.phatphap26@gmail.com</strong> with the subject <em>"Account Deletion Request - Tu Tap"</em> providing your registered email address. We will verify account ownership and respond with the scope and processing status of your request. Do not send passwords or verification codes.
+              <strong>2. Via Email / Web request:</strong> If you have uninstalled the app or cannot sign in, please email us at <strong>tutap.phatphap26@gmail.com</strong> with the subject <em>"Account Deletion Request - Tu Tập Phật Pháp"</em> providing your registered email address. We will verify account ownership and respond with the scope and processing status of your request. Do not send passwords or verification codes.
             </p>
           {:else}
             <p style="margin-bottom: 8px;">
-              <strong>1. Xóa trực tiếp trong ứng dụng:</strong> Mở ứng dụng Tu Tập &rarr; Vào mục <em>"Cá nhân"</em> &rarr; Kéo xuống dưới &rarr; Bấm <strong>"Xóa tài khoản"</strong> và xác nhận. Ứng dụng gửi yêu cầu xóa tài khoản đã xác thực tới máy chủ. Tài khoản liên kết Apple có thể cần xác thực lại bằng Apple để thu hồi quyền trước khi xóa thành công.
+              <strong>1. Xóa trực tiếp trong ứng dụng:</strong> Mở ứng dụng Tu Tập Phật Pháp &rarr; Vào mục <em>"Cá nhân"</em> &rarr; Kéo xuống dưới &rarr; Bấm <strong>"Xóa tài khoản"</strong> và xác nhận. Ứng dụng gửi yêu cầu xóa tài khoản đã xác thực tới máy chủ. Tài khoản liên kết Apple có thể cần xác thực lại bằng Apple để thu hồi quyền trước khi xóa thành công.
             </p>
             <p style="margin-bottom: 0;">
-              <strong>2. Yêu cầu xóa qua Email / Web:</strong> Nếu bạn đã gỡ cài đặt ứng dụng hoặc không thể đăng nhập, vui lòng gửi email đến <strong>tutap.phatphap26@gmail.com</strong> với tiêu đề <em>"Yêu cầu xóa tài khoản Tu Tập"</em> kèm địa chỉ email bạn đã dùng để đăng nhập. Ban quản trị sẽ xác minh quyền sở hữu tài khoản và phản hồi phạm vi, trạng thái xử lý yêu cầu. Không gửi mật khẩu hoặc mã xác minh.
+              <strong>2. Yêu cầu xóa qua Email / Web:</strong> Nếu bạn đã gỡ cài đặt ứng dụng hoặc không thể đăng nhập, vui lòng gửi email đến <strong>tutap.phatphap26@gmail.com</strong> với tiêu đề <em>"Yêu cầu xóa tài khoản Tu Tập Phật Pháp"</em> kèm địa chỉ email bạn đã dùng để đăng nhập. Ban quản trị sẽ xác minh quyền sở hữu tài khoản và phản hồi phạm vi, trạng thái xử lý yêu cầu. Không gửi mật khẩu hoặc mã xác minh.
             </p>
           {/if}
         </div>
@@ -218,17 +214,17 @@
         <h2>{isEn ? '8. Copyright & Non-Profit Disclaimer' : '8. Tuyên bố Bản quyền & Tôn chỉ Phi thương mại (Copyright & Non-Profit Disclaimer)'}</h2>
         <p>
           {#if isEn}
-            The <strong>Tu Tap</strong> application is built entirely with the aspiration to serve the Dharma, propagate the teachings of karma, and support practitioners at home:
+            The <strong>Tu Tập Phật Pháp</strong> application is built entirely with the aspiration to serve the Dharma, propagate the teachings of karma, and support practitioners at home:
           {:else}
-            Ứng dụng <strong>Tu Tập</strong> được xây dựng hoàn toàn với tâm nguyện phụng sự đạo pháp, hoằng dương giáo lý nhân quả và hỗ trợ đại chúng tu tập tại gia:
+            Ứng dụng <strong>Tu Tập Phật Pháp</strong> được xây dựng hoàn toàn với tâm nguyện phụng sự đạo pháp, hoằng dương giáo lý nhân quả và hỗ trợ đại chúng tu tập tại gia:
           {/if}
         </p>
         <ul>
           <li>
             {#if isEn}
-              <strong>Non-commercial operation:</strong> The application is completely free, does not charge users, and contains no third-party monetization advertisements (AdMob / Facebook Ads).
+              <strong>Non-commercial operation:</strong> The application is completely free, does not charge users, and contains no third-party monetization advertisements.
             {:else}
-              <strong>Hoạt động phi thương mại:</strong> Ứng dụng hoàn toàn miễn phí, không thu phí người dùng, không tích hợp quảng cáo kiếm tiền của bên thứ ba (AdMob / Facebook Ads).
+              <strong>Hoạt động phi thương mại:</strong> Ứng dụng hoàn toàn miễn phí, không thu phí người dùng, không tích hợp quảng cáo kiếm tiền của bên thứ ba.
             {/if}
           </li>
           <li>
@@ -240,9 +236,9 @@
           </li>
           <li>
             {#if isEn}
-              <strong>Audio & Media:</strong> All bell and wooden fish chimes and natural meditation sounds are environmental simulations or synthesized via Web Audio algorithms. Dharma talk lectures are streamed from public archives (Archive.org / public cloud) for non-profit learning purposes.
+              <strong>Audio & Media:</strong> Meditation bell/wooden fish sounds and Dharma talk audio are delivered via our Cloudflare R2 storage and public non-profit archives (such as Archive.org) for learning and daily practice without commercial purpose.
             {:else}
-              <strong>Âm thanh & Truyền thông:</strong> Toàn bộ âm thanh chuông mõ, tiếng thiền tự nhiên là âm thanh mô phỏng môi trường hoặc được tạo bằng thuật toán Web Audio. Các bài giảng Pháp thoại được phát trực tuyến từ các kho lưu trữ công cộng (Archive.org) nhằm mục đích học tập phi lợi nhuận.
+              <strong>Âm thanh & Truyền thông:</strong> Âm thanh chuông mõ, nhạc thiền và các bài giảng Pháp thoại được lưu trữ, phát trực tuyến qua hạ tầng Cloudflare R2 của hệ thống và các kho lưu trữ công cộng phi lợi nhuận nhằm phục vụ tu học.
             {/if}
           </li>
           <li>
@@ -282,7 +278,7 @@
 
 <style>
   .privacy-container {
-    min-height: 100vh;
+    min-height: 100dvh;
     padding: 28px 18px var(--space-page);
     background: linear-gradient(180deg, #fdfbf7 0%, #f4eee1 100%);
     display: flex;
@@ -303,34 +299,6 @@
     box-shadow: 0 10px 30px rgba(74, 53, 23, 0.08);
     border: 1px solid rgba(220, 205, 175, 0.4);
     transition: background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
-  }
-
-  .top-nav {
-    display: flex;
-    width: 100%;
-    max-width: 780px;
-    margin-bottom: 12px;
-  }
-
-  .back-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 40px;
-    padding: 8px 16px;
-    background: rgba(226, 135, 67, 0.1);
-    color: #b85d19;
-    border: 1px solid rgba(226, 135, 67, 0.25);
-    border-radius: 999px;
-    font-size: 0.875rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s ease;
-  }
-
-  .back-btn:hover {
-    background: rgba(226, 135, 67, 0.2);
-    transform: translateX(-2px);
   }
 
   .header {
@@ -373,6 +341,11 @@
 
   .content section {
     margin-bottom: 1.75rem;
+  }
+
+  .content p,
+  .content li {
+    text-align: justify;
   }
 
   h2 {
@@ -437,12 +410,6 @@
     background: #201c18;
     border-color: rgba(255, 255, 255, 0.08);
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
-  }
-
-  :global([data-theme="dark"]) .back-btn {
-    background: rgba(226, 135, 67, 0.15);
-    color: #f3a660;
-    border-color: rgba(226, 135, 67, 0.3);
   }
 
   :global([data-theme="dark"]) .header {

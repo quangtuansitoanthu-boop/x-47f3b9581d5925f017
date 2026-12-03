@@ -6,6 +6,7 @@ import { createMindfulCommunityRepository, mindfulPostDto, type MindfulCursor } 
 import { publicPracticeCommunityEnabled, requirePublicPracticeCommunity } from './practice-community-gate';
 import type { MindfulNotificationPage } from '../../contracts/mindful-notifications';
 import { createMindfulNotificationsRepository } from '../repositories/mindful-notifications-repository';
+import { classifyMindfulPolicy } from '../../domain/practice/mindful-policy';
 
 const validId = (value: unknown): string => {
   if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/u.test(value)) {
@@ -59,7 +60,7 @@ export function createMindfulCommunityService(context: CloudflareRequestContext,
       const principal = owner();
       const cursor = decodeCursor(after);
       if (!publicPracticeCommunityEnabled(context.env)) return { enabled: false, items: [], nextCursor: null };
-      const rows = await notifications.list(principal, cursor);
+      const rows = await notifications.list(principal, cursor, clock().toISOString());
       const scanned = rows.slice(0, 20);
       const last = scanned.at(-1);
       return { enabled: true, items: scanned.filter(row => row.visible === 1).map(row => ({
@@ -72,7 +73,7 @@ export function createMindfulCommunityService(context: CloudflareRequestContext,
     async get(postId: string, reactionId: string | null = null) {
       const principal = owner();
       requirePublicPracticeCommunity(context.env);
-      const result = await repository.getOwned(principal, validId(postId), reactionId === null ? null : validId(reactionId));
+      const result = await repository.getOwned(principal, validId(postId), reactionId === null ? null : validId(reactionId), clock().toISOString());
       if (!result) throw new ServerInputError(404, 'mindful_post_unavailable', 'Bài chia sẻ không còn khả dụng.');
       return result;
     },
@@ -84,10 +85,12 @@ export function createMindfulCommunityService(context: CloudflareRequestContext,
       const viewer = mine ? owner() : context.principal?.appUserId ?? null;
       const cursor = decodeCursor(after);
       if (!publicPracticeCommunityEnabled(context.env)) return { enabled: false, items: [], nextCursor: null };
-      const rows = await repository.list(viewer, kind as MindfulPostKind, mine, cursor, period === 'today' ? vietnamDayBounds(clock()) : null);
-      const items = rows.slice(0, 20).map(mindfulPostDto);
-      const last = items.at(-1);
-      return { enabled: true, items, nextCursor: rows.length > 20 && last ? encodeCursor({ at: last.createdAt, id: last.id }) : null };
+      const now = clock();
+      const rows = await repository.list(viewer, kind as MindfulPostKind, mine, cursor, period === 'today' ? vietnamDayBounds(now) : null, now.toISOString());
+      const scanned = rows.slice(0, 20);
+      const items = scanned.filter(row => mine || row.visible !== 0).map(row => mindfulPostDto(row, now.toISOString()));
+      const last = scanned.at(-1);
+      return { enabled: true, items, nextCursor: rows.length > 20 && last ? encodeCursor({ at: last.sort_at ?? last.created_at, id: last.id }) : null };
     },
     async create(input: unknown) {
       requirePublicPracticeCommunity(context.env);
@@ -102,12 +105,23 @@ export function createMindfulCommunityService(context: CloudflareRequestContext,
         nickname: nickname(body.nickname), content };
       const now = clock();
       const range = vietnamDayBounds(now);
-      const post = await repository.create(principal, draft, id(), now.toISOString(), range.start, range.end);
+      // Each displayed field is assessed in its own context: joining them can turn a
+      // harmless fragment into a solicitation or let one field's quote hide another.
+      const namePolicy = classifyMindfulPolicy(draft.nickname);
+      const bodyPolicy = classifyMindfulPolicy(draft.content);
+      const policy = namePolicy.state === 'blocked' ? namePolicy : bodyPolicy;
+      const fingerprint = async () => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
+        new TextEncoder().encode(JSON.stringify([draft.nickname,draft.content]))))).map(byte => byte.toString(16).padStart(2, '0')).join('');
+      let contentHash = policy.state === 'blocked' ? await fingerprint() : '';
+      const receipt = await repository.create(principal, draft, id(), now.toISOString(), range.start, range.end, policy, contentHash);
+      if (receipt?.submissionFingerprint && !contentHash) contentHash = await fingerprint();
+      const post = receipt ? (({ accountLocked: _locked, accountLockReason: _reason, submissionFingerprint: _fingerprint, ...value }) => value)(receipt) : null;
       if (!post) throw new ServerInputError(429, 'mindful_daily_limit', 'Mỗi ngày anh/chị có thể chia sẻ tối đa 2 bài.');
-      if (post.kind !== draft.kind || (post.status !== 'removed' && post.content !== draft.content)) {
+      if (post.kind !== draft.kind || (post.status !== 'removed' && post.content !== draft.content)
+        || (receipt?.submissionFingerprint && receipt.submissionFingerprint !== contentHash)) {
         throw new ServerInputError(409, 'mindful_post_id_conflict', 'Mã bài đã được dùng cho nội dung khác.');
       }
-      return { post };
+      return { post, accountLocked: receipt?.accountLocked ?? false, accountLockReason: receipt?.accountLockReason ?? null };
     },
     async react(postId: string, input: unknown) {
       requirePublicPracticeCommunity(context.env);
@@ -125,7 +139,7 @@ export function createMindfulCommunityService(context: CloudflareRequestContext,
       validId(postId);
       const cursor = decodeCursor(after);
       if (!publicPracticeCommunityEnabled(context.env)) return { items: [], nextCursor: null };
-      const rows = await repository.reactions(context.principal?.appUserId ?? null, postId, cursor);
+      const rows = await repository.reactions(context.principal?.appUserId ?? null, postId, cursor, clock().toISOString());
       const visible = rows.slice(0, 20);
       const last = visible.at(-1);
       return { items: visible.map(row => ({ nickname: row.nickname, templateId: row.template_id,

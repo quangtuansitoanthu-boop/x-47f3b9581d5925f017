@@ -7,7 +7,9 @@ export interface MeditationSetup {
   fullscreenVisual: boolean;
   motionEnabled: boolean;
   musicTrack: MeditationTrack | null;
+  musicVolume?: number;
   ambientSound?: AmbientSoundType;
+  ambientVolume?: number;
   woodenFishBpm: number;
   woodenFishEnabled: boolean;
   woodenFishPreset: WoodenFishTempoPreset;
@@ -18,7 +20,9 @@ export const DEFAULT_MEDITATION_SETUP: MeditationSetup = {
   fullscreenVisual: true,
   motionEnabled: false,
   musicTrack: null,
+  musicVolume: 0.8,
   ambientSound: 'none',
+  ambientVolume: 0.6,
   woodenFishBpm: 45,
   woodenFishEnabled: false,
   woodenFishPreset: 'slow',

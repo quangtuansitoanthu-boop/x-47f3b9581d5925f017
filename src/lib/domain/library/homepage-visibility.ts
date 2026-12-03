@@ -9,7 +9,7 @@ export function isHomepageArticleVisible(
   role?: string,
 ): boolean {
   const status = String(row.trang_thai ?? '').trim();
-  if (status !== 'Hoàn thành' && role !== 'admin' && role !== 'ctv') return false;
+  if (status !== 'Hoàn thành' && role !== 'admin') return false;
   const category = String(row.danh_muc ?? '').trim().toUpperCase();
   if (category === 'PHÁP THOẠI' || category === 'PHAP THOAI' || row.playlist_json) return false;
   return role === 'admin' || (

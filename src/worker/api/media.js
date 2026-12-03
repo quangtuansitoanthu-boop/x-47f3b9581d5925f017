@@ -187,21 +187,24 @@ export async function getMedia(request, env, objectKey) {
     return new Response(object.body, { status: range && object.range ? 206 : 200, headers });
   }
 
-  // Dự phòng upstream: nếu không có trong D1/R2, proxy từ media.quangtu.vn
-  try {
-    const upstreamUrl = `https://media.quangtu.vn/${normalizedKey}`;
-    const upstreamHeaders = new Headers();
-    if (range) upstreamHeaders.set('range', range);
-    const upstreamRes = await fetch(upstreamUrl, { headers: upstreamHeaders });
-    if (upstreamRes.ok || upstreamRes.status === 206) {
+  // Chỉ proxy upstream trong môi trường local để tránh subrequest vô ích hoặc trang đỗ HTML ở production.
+  if (env?.ENVIRONMENT === 'local' || !env?.ENVIRONMENT) {
+    try {
+      const upstreamUrl = `https://media.quangtu.vn/${normalizedKey}`;
+      const upstreamHeaders = new Headers();
+      if (range) upstreamHeaders.set('range', range);
+      const upstreamRes = await fetch(upstreamUrl, { headers: upstreamHeaders });
+      const contentType = (upstreamRes.headers.get('content-type') || '').toLowerCase();
+      if ((upstreamRes.ok || upstreamRes.status === 206) && !contentType.includes('text/html')) {
       const headers = new Headers(upstreamRes.headers);
       headers.set('Access-Control-Allow-Origin', '*');
       headers.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
       headers.set('Access-Control-Allow-Headers', 'Range, Content-Type, Accept');
       headers.set('Access-Control-Expose-Headers', 'Accept-Ranges, Content-Range, Content-Length, Content-Type, ETag');
-      return new Response(upstreamRes.body, { status: upstreamRes.status, headers });
-    }
-  } catch {}
+        return new Response(upstreamRes.body, { status: upstreamRes.status, headers });
+      }
+    } catch {}
+  }
 
   throw new HttpInputError(404, 'media_not_found', 'Media không tồn tại.');
 }

@@ -11,7 +11,39 @@ const button = (label: string) => [...document.querySelectorAll('button')].find(
 const settle = async () => { await new Promise(resolve => setTimeout(resolve, 0)); flushSync(); };
 beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); io.check.mockResolvedValue(plan); io.download.mockResolvedValue({ completed: 0, failed: [], pdfRemoved: ['An Sỹ Toàn Thư'], pdfRetained: [] }); });
 afterEach(async () => { if (component) await unmount(component); component = undefined; document.body.replaceChildren(); localStorage.clear(); });
-async function ready() { component = mount(Harness, { target: document.body }); flushSync(); button('↻Cập nhật nội dung').click(); await settle(); }
+async function ready() {
+  component = mount(Harness, { target: document.body });
+  flushSync();
+  const trigger = document.querySelector<HTMLButtonElement>('#content-updates button[aria-haspopup="dialog"]');
+  expect(trigger?.getAttribute('aria-label')).toBe('Cập nhật nội dung');
+  trigger!.click();
+  await settle();
+}
+it('checks again after fourteen days and only opens the dialog when books are available', async () => {
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+  const now = 1_800_000_000_000;
+  const day = 24 * 60 * 60 * 1000;
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  io.check.mockResolvedValueOnce({ items: [], sizes: [], bytes: 0, unknownImages: 0 })
+    .mockResolvedValueOnce({ items: [{ group: 'book' }], sizes: [], bytes: 0, unknownImages: 0 });
+  try {
+    component = mount(Harness, { target: document.body });
+    await settle();
+    expect(io.check).toHaveBeenCalledOnce();
+    expect(io.check.mock.calls[0][3]).toBe(true);
+    expect(document.querySelector('dialog')).toBeNull();
+    clock.mockReturnValue(now + 13 * day);
+    window.dispatchEvent(new Event('online'));
+    await settle();
+    expect(io.check).toHaveBeenCalledOnce();
+    clock.mockReturnValue(now + 14 * day);
+    window.dispatchEvent(new Event('online'));
+    await settle();
+    expect(io.check).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('dialog')).not.toBeNull();
+    expect(io.download).not.toHaveBeenCalled();
+  } finally { clock.mockRestore(); vi.unstubAllGlobals(); }
+});
 it('shows the approved replacement notice even when bundled text needs no download', async () => {
  await ready(); expect(document.body.textContent).toContain('Không cần tải lại nội dung'); expect(document.body.textContent).toContain('Dấu trang và ghi chú của PDF không tự chuyển'); expect(button('Cập nhật và thay PDF')).toBeTruthy();
  button('Để sau').click(); await settle(); expect(io.download).not.toHaveBeenCalled();

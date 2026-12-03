@@ -168,7 +168,7 @@ const previousPatchedSchedule = String.raw`    @objc func schedule(_ call: CAPPl
         }
     }`;
 
-const patchedSchedule = previousPatchedSchedule
+const previousReplacementSchedule = previousPatchedSchedule
   .replace('        let affectedIds = Set(ids)\n        center.getPendingNotificationRequests { allPending in', String.raw`        let nextIds = Set(ids)
         let requestedRemoval = Set((call.getArray("replaceReminderIds") as? [Int] ?? []).map { String($0) })
         let reminderTypes: Set<String> = ["daily_schedule", "lunar_eve", "lunar_morning", "personal_eve", "personal_morning"]
@@ -205,6 +205,53 @@ const patchedSchedule = previousPatchedSchedule
                             enqueueRequests()
                         }
                     }
+                }
+            }`);
+
+const patchedSchedule = previousPatchedSchedule
+  .replace('        let affectedIds = Set(ids)\n        center.getPendingNotificationRequests { allPending in', String.raw`        let nextIds = Set(ids)
+        let requestedRemoval = Set((call.getArray("replaceReminderIds") ?? []).compactMap { ($0 as? Int) ?? ($0 as? NSNumber)?.intValue }.map { String($0) })
+        let reminderTypes: Set<String> = ["daily_schedule", "lunar_eve", "lunar_morning", "personal_eve", "personal_morning"]
+        center.getPendingNotificationRequests { allPending in
+            let obsoleteIds = Set(allPending.filter { request in
+                let extra = request.content.userInfo["cap_extra"] as? [String: Any]
+                return requestedRemoval.contains(request.identifier) && !nextIds.contains(request.identifier)
+                    && reminderTypes.contains(extra?["type"] as? String ?? "")
+            }.map { $0.identifier })
+            let retainedIds = Set(allPending.map { $0.identifier }).subtracting(obsoleteIds).union(nextIds)
+            guard retainedIds.count <= 64 else {
+                DispatchQueue.main.async { call.reject("Notification queue capacity exceeded") }
+                return
+            }
+            let affectedIds = nextIds.union(obsoleteIds)`)
+  .replace('let schedule = previous.content.userInfo["cap_schedule"] as? JSObject', 'let schedule = previous.content.userInfo["cap_schedule"] as? [String: Any]')
+  .replace('                for pending in requests {', '                let enqueueRequests = {\n                if firstError == nil {\n                for pending in requests {')
+  .replace('                // Không trả promise', '                }\n                // Không trả promise')
+  .replace('                    call.resolve(["notifications": ret])\n                }\n            }', String.raw`                    for identifier in obsoleteIds {
+                        self.notificationDelegationHandler.notificationRequestLookup.removeValue(forKey: identifier)
+                    }
+                    call.resolve(["notifications": ret])
+                }
+                }
+                if obsoleteIds.isEmpty { enqueueRequests() }
+                else {
+                    center.removePendingNotificationRequests(withIdentifiers: Array(obsoleteIds))
+                    func verifyRemoved(attempt: Int) {
+                        center.getPendingNotificationRequests { retained in
+                            DispatchQueue.main.async {
+                                if retained.contains(where: { obsoleteIds.contains($0.identifier) }) {
+                                    if attempt < 5 {
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) { verifyRemoved(attempt: attempt + 1) }
+                                        return
+                                    }
+                                    firstError = NSError(domain: "TuTapLocalNotifications", code: 2,
+                                        userInfo: [NSLocalizedDescriptionKey: "Obsolete notification removal incomplete"])
+                                }
+                                enqueueRequests()
+                            }
+                        }
+                    }
+                    verifyRemoved(attempt: 0)
                 }
             }`);
 
@@ -309,6 +356,7 @@ const scheduleDiagnosticSites = [
   ['                    call.resolve(["notifications": ret])', 'schedule_resolve'],
 ];
 const previousDiagnosticSchedule = insertDebugLogs(previousPatchedSchedule, scheduleDiagnosticSites);
+const previousReplacementDiagnosticSchedule = insertDebugLogs(previousReplacementSchedule, scheduleDiagnosticSites);
 const diagnosticSchedule = insertDebugLogs(patchedSchedule, scheduleDiagnosticSites);
 const diagnosticCheckPermissions = insertDebugLogs(originalCheckPermissions, [
   ['    @objc override public func checkPermissions(_ call: CAPPluginCall) {', 'check_entry', '', 'after', true],
@@ -391,7 +439,9 @@ export function patchIosLocalNotifications(packageDirectory = path.resolve('node
   const previousDiagnosticPatch = supportsDiagnosticHelper(diagnosticHelper);
   const observedDiagnosticPatch = supportsDiagnosticHelper(observedDiagnosticHelper);
   const upgradingDiagnosticPatch = supportsDiagnosticHelper(diagnosticHelper, previousDiagnosticSchedule)
-    || supportsDiagnosticHelper(observedDiagnosticHelper, previousDiagnosticSchedule);
+    || supportsDiagnosticHelper(observedDiagnosticHelper, previousDiagnosticSchedule)
+    || supportsDiagnosticHelper(diagnosticHelper, previousReplacementDiagnosticSchedule)
+    || supportsDiagnosticHelper(observedDiagnosticHelper, previousReplacementDiagnosticSchedule);
   if (previousDiagnosticPatch || observedDiagnosticPatch) {
     if (occurrences(source, '    case triggerDateInPast\n') !== 1 ||
         occurrences(source, newPastDate) !== 1 || source.includes(oldPastDate)) {
@@ -409,7 +459,7 @@ export function patchIosLocalNotifications(packageDirectory = path.resolve('node
   const methodHash = createHash('sha256').update(method.value).digest('hex');
   const upgradingCompletionPatch = methodHash === completionScheduleHash;
   const upgradingAtomicPatch = methodHash === atomicScheduleHash && method.value === previousPatchedSchedule;
-  const upgradingReplacementPatch = method.value === patchedSchedule;
+  const upgradingReplacementPatch = method.value === previousReplacementSchedule || method.value === patchedSchedule;
   const validDateSource = previousDiagnosticPatch || upgradingDiagnosticPatch || upgradingCompletionPatch || upgradingAtomicPatch || upgradingReplacementPatch
     ? occurrences(source, '    case triggerDateInPast\n') === 1 && occurrences(source, newPastDate) === 1 && !source.includes(oldPastDate)
     : occurrences(source, oldEnum) === 1 && !source.includes('    case triggerDateInPast\n') && occurrences(source, oldPastDate) === 1 && !source.includes(newPastDate);

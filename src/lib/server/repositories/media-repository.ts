@@ -181,7 +181,8 @@ export function createMediaRepository(env: CloudflareEnvLike) {
             AND deleted_at IS NULL
             AND NOT EXISTS (
               SELECT 1 FROM baiviet
-              WHERE anh_url IN (${placeholders}) OR pdf_url IN (${placeholders})
+              WHERE (CASE WHEN instr(anh_url, '#') > 0 THEN substr(anh_url, 1, instr(anh_url, '#') - 1) ELSE anh_url END) IN (${placeholders})
+                 OR (CASE WHEN instr(pdf_url, '#') > 0 THEN substr(pdf_url, 1, instr(pdf_url, '#') - 1) ELSE pdf_url END) IN (${placeholders})
             )
         `).bind(nowIso, objectKey, ...liveReferences, ...liveReferences),
         env.DB.prepare(`

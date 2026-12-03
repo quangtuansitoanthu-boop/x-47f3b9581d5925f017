@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ native: vi.fn(() => true), request: vi.fn(), apply: vi.fn(() => true), browser: vi.fn(), snapshot: vi.fn() }));
-vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: mocks.native }, CapacitorHttp: { request: mocks.request }, registerPlugin: () => ({ authenticate: mocks.browser, cancel: vi.fn(async () => {}) }) }));
+vi.mock('$app/environment', () => ({ browser: true }));
+
+const mocks = vi.hoisted(() => ({ native: vi.fn(() => true), request: vi.fn(), apply: vi.fn(() => true), snapshot: vi.fn() }));
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: mocks.native }, CapacitorHttp: { request: mocks.request } }));
 vi.mock('$lib/stores/session.svelte', () => ({
   SESSION_CHANGE_EVENT: 'quangtu:session-changed',
   getBrowserSessionSnapshot: mocks.snapshot,
@@ -9,7 +11,7 @@ vi.mock('$lib/stores/session.svelte', () => ({
   detectUserRole: (_email: string, _name: string, role: string) => role === 'admin' ? 'admin' : 'user',
 }));
 import { verifyNativeLogin } from '../../src/lib/browser/native-auth-transport';
-import { loginWithAppleNative, loginWithFacebookNative, loginWithGoogleNative } from '../../src/lib/browser/native-auth';
+import { loginWithAppleNative, loginWithGoogleNative } from '../../src/lib/browser/native-auth';
 import * as nativeAuth from '../../src/lib/browser/native-auth';
 import { beginNativeAuthMutation, isNativeAuthMutationActive } from '../../src/lib/browser/native-auth-transaction';
 
@@ -23,12 +25,10 @@ beforeEach(() => {
   mocks.native.mockReturnValue(true);
   const cap = { isNativePlatform: () => true, getPlatform: () => 'ios', Plugins: {
     GoogleAuth: { initialize: vi.fn(), signOut: vi.fn(), signIn: vi.fn(async () => ({ id: 'sdk-user', email: 'sdk@example.test', name: 'SDK Name', authentication: { idToken: 'google-token' } })) },
-    FacebookLogin: { initialize: vi.fn(), login: vi.fn(async () => ({ accessToken: { token: 'fb-token', userId: 'sdk-fb' } })), getProfile: vi.fn(async () => ({ name: 'SDK Name', picture: 'photo' })) },
     SignInWithApple: { authorize: vi.fn(async () => ({ response: { identityToken: 'apple-token', authorizationCode: 'apple-code' } })) },
   } };
   vi.stubGlobal('Capacitor', cap);
   vi.stubGlobal('window', { Capacitor: cap, location: { origin: 'https://localhost', reload: vi.fn() }, addEventListener: vi.fn(), removeEventListener: vi.fn() });
-  mocks.browser.mockResolvedValue({ url: `vn.quangtu.tutam://auth/facebook?code=${'a'.repeat(43)}` });
   mocks.snapshot.mockReturnValue({ authenticated: false, user: null, csrfToken: null });
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() });
   fetcher = vi.fn();
@@ -36,6 +36,27 @@ beforeEach(() => {
   mocks.request.mockResolvedValue({ status: 200, data: login(), headers: { 'content-type': 'application/json' } });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+it.each([true, false])('only persists the Worker host after a successful native verification (%s)', async (success) => {
+  const oldOrigin = 'https://quangtu.vn';
+  const worker = 'https://quangtu-web.quangtu-ansitoanthu.workers.dev';
+  const values = new Map([['quangtu_active_url', oldOrigin]]);
+  vi.stubGlobal('navigator', { onLine: true });
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+  });
+  fetcher.mockResolvedValueOnce(new Response('<html>parked</html>', { headers: { 'content-type': 'text/html' } }));
+  fetcher.mockResolvedValueOnce(Response.json({ ok: true, service: 'quangtu-worker', database: 'sealed' }));
+  mocks.request.mockImplementationOnce(async () => {
+    expect(values.get('quangtu_active_url')).toBe(oldOrigin);
+    return { status: success ? 200 : 401, data: success ? login() : { message: 'Denied' }, headers: {} };
+  });
+
+  expect(await loginWithGoogleNative()).toMatchObject({ success });
+  expect(mocks.request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: worker + '/api/auth/native-verify' }));
+  expect(values.get('quangtu_active_url')).toBe(success ? worker : oldOrigin);
+});
 
 describe('native login transport and session validation', () => {
   it.each([-5, '-5'])('recognizes localized iOS Google cancellation code %s and permits retry', async code => {
@@ -79,9 +100,9 @@ describe('native login transport and session validation', () => {
     expect(mocks.request).not.toHaveBeenCalled();
     expect(isNativeAuthMutationActive()).toBe(false);
   });
-  it.each(['google', 'facebook'] as const)('switches iOS %s A to B after logout and a cancelled retry without publishing A again', async provider => {
-    const signIn = provider === 'google' ? loginWithGoogleNative : loginWithFacebookNative;
-    const sdk = provider === 'google' ? (window as any).Capacitor.Plugins.GoogleAuth.signIn : mocks.browser;
+  it('switches iOS Google A to B after logout and a cancelled retry without publishing A again', async () => {
+    const signIn = loginWithGoogleNative;
+    const sdk = (window as any).Capacitor.Plugins.GoogleAuth.signIn;
     const storage = new Map<string, string>();
     vi.stubGlobal('localStorage', {
       getItem: (key: string) => storage.get(key) ?? null,
@@ -96,7 +117,7 @@ describe('native login transport and session validation', () => {
     await nativeAuth.logoutNativeAuth();
     expect(storage.has('tutam_native_auth_provider')).toBe(false);
     mocks.snapshot.mockReturnValue({ authenticated: false, user: null, csrfToken: null });
-    sdk.mockRejectedValueOnce({ code: provider === 'google' ? '-5' : 'CANCELLED', message: 'Đóng đăng nhập' });
+    sdk.mockRejectedValueOnce({ code: '-5', message: 'Đóng đăng nhập' });
     expect(await signIn()).toEqual({ success: false, error: 'Đã hủy đăng nhập.' });
     expect(mocks.request).toHaveBeenCalledTimes(1);
     expect(isNativeAuthMutationActive()).toBe(false);
@@ -104,7 +125,7 @@ describe('native login transport and session validation', () => {
     expect(await signIn()).toEqual({ success: true });
     expect(mocks.apply.mock.calls.map(([session]) => session.user.id)).toEqual(['account-a', 'account-b']);
     expect(mocks.request).toHaveBeenCalledTimes(2);
-    expect(storage.get('tutam_native_auth_provider')).toBe(provider);
+    expect(storage.get('tutam_native_auth_provider')).toBe('google');
     expect(isNativeAuthMutationActive()).toBe(false);
   });
   it.each([
@@ -134,6 +155,19 @@ describe('native login transport and session validation', () => {
     expect(mocks.request).not.toHaveBeenCalled();
     expect(mocks.apply).not.toHaveBeenCalled();
     expect(isNativeAuthMutationActive()).toBe(false);
+  });
+  it.each([
+    ['vi', 'Chưa thể đăng nhập bằng Apple. Vui lòng thử lại hoặc chọn đăng nhập bằng Google.'],
+    ['en', 'Could not sign in with Apple. Please try again or sign in with Google.'],
+  ])('explains the Apple system error in %s and allows a fresh attempt', async (locale, message) => {
+    vi.stubGlobal('localStorage', { getItem: () => locale, setItem: vi.fn() });
+    const apple = (window as any).Capacitor.Plugins.SignInWithApple;
+    apple.authorize.mockRejectedValueOnce(new Error('The operation couldn’t be completed. (com.apple.AuthenticationServices.AuthorizationError error 1000.)'));
+    expect(await loginWithAppleNative()).toEqual({ success: false, error: message });
+    expect(mocks.request).not.toHaveBeenCalled();
+    expect(mocks.apply).not.toHaveBeenCalled();
+    expect(isNativeAuthMutationActive()).toBe(false);
+    expect(await loginWithAppleNative()).toEqual({ success: true });
   });
   it('keeps Apple deletion reauthorization cancellation friendly without returning credentials or replacing the session', async () => {
     (window as any).Capacitor.Plugins.SignInWithApple.authorize.mockRejectedValueOnce(
@@ -187,11 +221,10 @@ describe('native login transport and session validation', () => {
     expect(window.removeEventListener).toHaveBeenCalledWith(event, callback);
   });
   it.each([
-    ['google', loginWithGoogleNative], ['apple', loginWithAppleNative], ['facebook', loginWithFacebookNative],
+    ['google', loginWithGoogleNative], ['apple', loginWithAppleNative],
   ] as const)('drops a stale %s SDK result before sending a session-changing verification request', async (provider, signIn) => {
     const plugins = (window as any).Capacitor.Plugins;
-    if (provider === 'facebook') (window as any).Capacitor.getPlatform = () => 'android';
-    const sdk = provider === 'google' ? plugins.GoogleAuth.signIn : provider === 'apple' ? plugins.SignInWithApple.authorize : plugins.FacebookLogin.login;
+    const sdk = provider === 'google' ? plugins.GoogleAuth.signIn : plugins.SignInWithApple.authorize;
     const original = sdk.getMockImplementation()!;
     sdk.mockImplementationOnce(async () => {
       const result = await original();
@@ -214,9 +247,8 @@ describe('native login transport and session validation', () => {
     expect(mocks.request).not.toHaveBeenCalled();
   });
   it.each([
-    ['google', loginWithGoogleNative], ['apple', loginWithAppleNative], ['facebook', loginWithFacebookNative],
+    ['google', loginWithGoogleNative], ['apple', loginWithAppleNative],
   ] as const)('does not apply a stale %s verification receipt to the local session', async (provider, signIn) => {
-    if (provider === 'facebook') (window as any).Capacitor.getPlatform = () => 'android';
     mocks.request.mockImplementationOnce(async () => {
       mocks.snapshot.mockReturnValue({ authenticated: true, user: { id: 'replacement', role: 'user' }, csrfToken: 'new-csrf' });
       return { status: 200, data: login(), headers: {} };
@@ -310,69 +342,23 @@ describe('native login transport and session validation', () => {
     expect(mocks.apply).not.toHaveBeenCalled();
     expect(localStorage.setItem).not.toHaveBeenCalled();
   });
-  it('uses a fresh verifier for iOS browser login without Facebook SDK or token URLs', async () => {
-    const plugin = (window as any).Capacitor.Plugins.FacebookLogin;
-    expect(await loginWithFacebookNative()).toEqual({ success: true });
-    expect(plugin.login).not.toHaveBeenCalled();
-    expect(plugin.initialize).not.toHaveBeenCalled();
-    const options = mocks.browser.mock.calls[0][0];
-    expect(new URL(options.url).pathname).toBe('/api/auth/facebook/native');
-    expect(new URL(options.url).searchParams.get('challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/u);
-    expect(mocks.request).toHaveBeenCalledTimes(1);
-    expect(mocks.request.mock.calls[0][0]).toMatchObject({ url: expect.stringContaining('/api/auth/facebook/native/redeem'), headers: expect.objectContaining({ 'x-csrf-token': 'login' }), data: { code: 'a'.repeat(43), verifier: expect.stringMatching(/^[a-f0-9]{64}$/u) } });
-    expect(plugin.getProfile).not.toHaveBeenCalled();
-    expect(fetcher).not.toHaveBeenCalled();
-    expect(await loginWithFacebookNative()).toEqual({ success: true });
-    expect(mocks.browser.mock.calls[1][0].url).not.toBe(options.url);
-  });
-  it('preserves Android classic Facebook login and profile lookup', async () => {
-    (window as any).Capacitor.getPlatform = () => 'android';
-    const plugin = (window as any).Capacitor.Plugins.FacebookLogin;
-    expect(await loginWithFacebookNative()).toEqual({ success: true });
-    expect(plugin.login).toHaveBeenCalledWith({ permissions: ['public_profile', 'email'] });
-    expect(plugin.getProfile).toHaveBeenCalledTimes(1);
-    expect(mocks.request.mock.calls[0][0].data).not.toHaveProperty('tokenType');
-  });
-  it.each([false, true])('only aborts the browser login for a changed session, not an equivalent resume refresh (changed=%s)', async changed => {
-    mocks.browser.mockImplementationOnce(async () => {
-      if (changed) mocks.snapshot.mockReturnValue({ authenticated: true, user: { id: 'replacement', role: 'user' }, csrfToken: 'replacement-csrf' });
-      const callback = vi.mocked(window.addEventListener).mock.calls.find(([name]) => name === 'quangtu:session-changed')![1] as EventListener;
-      callback(new Event('quangtu:session-changed'));
-      return { url: `vn.quangtu.tutam://auth/facebook?code=${'a'.repeat(43)}` };
-    });
-    expect((await loginWithFacebookNative()).success).toBe(!changed);
-    expect(mocks.request).toHaveBeenCalledTimes(changed ? 0 : 1);
-    expect(mocks.apply).toHaveBeenCalledTimes(changed ? 0 : 1);
-  });
   it('uses the iOS OAuth client instead of the web client for the iOS SDK', async () => {
     expect(await loginWithGoogleNative()).toEqual({ success: true });
     expect((window as any).Capacitor.Plugins.GoogleAuth.initialize).toHaveBeenCalledWith(expect.objectContaining({
       clientId: 'ios-client.apps.googleusercontent.com',
     }));
   });
-  it('does not start the Google SDK or contact the backend when the iOS client is missing', async () => {
+  it('uses the packaged public iOS client when the local build environment omits it', async () => {
     vi.stubEnv('VITE_GOOGLE_IOS_CLIENT_ID', '');
-    expect(await loginWithGoogleNative()).toMatchObject({ success: false });
-    expect((window as any).Capacitor.Plugins.GoogleAuth.initialize).not.toHaveBeenCalled();
-    expect(mocks.request).not.toHaveBeenCalled();
-    expect(fetcher).not.toHaveBeenCalled();
-  });
-  it('clears an old Facebook SDK token before interactive login instead of resubmitting the rejected cached credential', async () => {
-    (window as any).Capacitor.getPlatform = () => 'android';
-    let cached = true;
-    const plugin = (window as any).Capacitor.Plugins.FacebookLogin;
-    plugin.logout = vi.fn(async () => { cached = false; });
-    plugin.login = vi.fn(async () => ({ accessToken: { token: cached ? 'revoked-token' : 'fresh-token', userId: 'sdk-fb' } }));
-    mocks.request.mockImplementation(async ({ data }) => data.token === 'fresh-token'
-      ? { status: 200, data: login(), headers: {} }
-      : { status: 401, data: { message: 'Thông tin xác thực không hợp lệ.' }, headers: {} });
-    expect(await loginWithFacebookNative()).toEqual({ success: true });
-    expect(mocks.apply).toHaveBeenCalledWith(expect.objectContaining({ user: login().user }));
+    expect(await loginWithGoogleNative()).toMatchObject({ success: true });
+    expect((window as any).Capacitor.Plugins.GoogleAuth.initialize).toHaveBeenCalledWith(expect.objectContaining({
+      clientId: '18472854734-vgfm8pjcp8o2817e2dlg4pfun4blam3s.apps.googleusercontent.com',
+    }));
+    expect(mocks.request).toHaveBeenCalledOnce();
   });
   it.each([
-    ['google', loginWithGoogleNative], ['facebook', loginWithFacebookNative],
+    ['google', loginWithGoogleNative],
   ] as const)('verifies %s directly on the canonical API when the saved Vercel host redirects with 308', async (provider, signIn) => {
-    if (provider === 'facebook') (window as any).Capacitor.getPlatform = () => 'android';
     vi.stubGlobal('localStorage', { getItem: () => 'https://quangtu.vercel.app', setItem: vi.fn() });
     mocks.request.mockImplementation(async ({ url }) => url.startsWith('https://quangtu.vercel.app/')
       ? { status: 308, data: 'Redirecting...', headers: { location: 'https://quangtu.vn/api/auth/native-verify' } }
@@ -389,13 +375,12 @@ describe('native login transport and session validation', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
   it.each([
-    ['google', loginWithGoogleNative], ['facebook', loginWithFacebookNative], ['apple', loginWithAppleNative],
+    ['google', loginWithGoogleNative], ['apple', loginWithAppleNative],
   ] as const)('sends %s through native JSON and uses the verified server identity', async (provider, signIn) => {
-    if (provider === 'facebook') (window as any).Capacitor.getPlatform = () => 'android';
     expect(await signIn()).toEqual({ success: true });
     expect(mocks.request).toHaveBeenCalledWith(expect.objectContaining({ method: 'POST',
       url: 'https://quangtu-web.quangtu-ansitoanthu.workers.dev/api/auth/native-verify',
-      headers: expect.objectContaining({ origin: 'https://quangtu.vn', accept: 'application/json', 'content-type': 'application/json' }),
+      headers: expect.objectContaining({ origin: 'https://quangtu-web.quangtu-ansitoanthu.workers.dev', accept: 'application/json', 'content-type': 'application/json' }),
       data: expect.objectContaining({ provider }), connectTimeout: 12_000, readTimeout: 12_000,
     }));
     expect(fetcher).not.toHaveBeenCalled();

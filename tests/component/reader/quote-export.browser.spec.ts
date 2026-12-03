@@ -5,7 +5,7 @@ import QuotePrincipalHarness from './quote-principal-harness.svelte';
 import DailyQuote from '../../../src/lib/components/home/DailyDhammapadaCard.svelte';
 
 const { saveImage, sourceCatalog } = vi.hoisted(() => ({ saveImage:vi.fn(), sourceCatalog: vi.fn() }));
-vi.mock('$lib/browser/image-export', () => ({ savePngImage:saveImage }));
+vi.mock('$lib/browser/image-export', async (importOriginal) => ({ ...await importOriginal<object>(), savePngImage:saveImage }));
 vi.mock('$lib/browser/modal-dialog', () => ({ modalDialog: () => ({ destroy() {} }) }));
 vi.mock('$lib/browser/content-catalogs', () => ({ fetchHomepageArticles: async () => [] }));
 vi.mock('$lib/browser/offline-pdf-library', () => ({ fetchHomepageWithOfflinePdfs: sourceCatalog }));
@@ -166,8 +166,13 @@ it('renders the original quote in italic, its real source at the right edge, and
   expect(saveImage).toHaveBeenCalledOnce();
   expect(textCalls).toContainEqual(expect.objectContaining({ text: '“Đoạn văn nguyên bản.”', align: 'left', x: 136, font: expect.stringMatching(/^italic 400 /) }));
   expect(textCalls).toContainEqual(expect.objectContaining({ text: 'Nguồn: Tên sách đang đọc', align: 'right', x: 944 }));
-  expect(textCalls).toContainEqual(expect.objectContaining({ text: 'Tu tập' }));
-  expect(drawImage.mock.calls.some(call => call[3] === 96 && call[4] === 96)).toBe(true);
+  expect(textCalls).toContainEqual(expect.objectContaining({ text: 'Ứng dụng Tu tập Phật pháp dành cho cư sĩ tại gia' }));
+  expect(textCalls).toContainEqual(expect.objectContaining({
+    text: 'Vào Google Play hoặc Appstore gõ "tu tap" để tải ứng dụng',
+    align: 'center',
+    font: expect.stringMatching(/^italic 400 /),
+  }));
+  expect(drawImage.mock.calls.some(call => call[3] === 64 && call[4] === 64)).toBe(true);
   expect((document.querySelector('canvas') as HTMLCanvasElement).width).toBe(1080);
 });
 
@@ -244,4 +249,37 @@ it('blocks exporting the previous background while a newly selected background f
   pending.at(-1)!.onload?.(); await settle();
   expect(saveImage).toHaveBeenCalledOnce();
   expect(drawn.some(src => src.endsWith('lotus-pink.webp'))).toBe(true);
+});
+
+it('renders English source prefix, brand title, and store hint when locale is en', async () => {
+  localStorage.setItem('tutam_locale', 'en');
+  mockFontLoading().mockResolvedValue([{ family: 'Bookerly', status: 'loaded' } as FontFace]);
+  const textCalls: { text: string; font: string; align: string }[] = [];
+  const context = {
+    font: '', textAlign: '', textBaseline: '', fillStyle: '', globalAlpha: 1,
+    drawImage: vi.fn(),
+    measureText(text: string) { return { width: text.length * 10 }; },
+    fillText(text: string) { textCalls.push({ text, font: this.font, align: this.textAlign }); },
+  };
+  vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  const pendingImages: (() => void)[] = [];
+  vi.stubGlobal('Image', class {
+    onload: (() => void) | null = null;
+    set src(_value: string) { pendingImages.push(() => this.onload?.()); }
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(callback => callback(new Blob(['png'], { type: 'image/png' })));
+  saveImage.mockResolvedValue(true);
+  component = mount(QuoteCard, { target: document.body, props: {
+    open: true, quoteText: 'Mindfulness is the path.', sourceTitle: 'Dhammapada', onClose() {},
+  } });
+  await settle();
+  pendingImages.forEach(resolve => resolve());
+  await settle();
+  expect(textCalls).toContainEqual(expect.objectContaining({ text: 'Source: Dhammapada' }));
+  expect(textCalls).toContainEqual(expect.objectContaining({ text: 'Buddhist Practice App for Lay Practitioners' }));
+  expect(textCalls).toContainEqual(expect.objectContaining({
+    text: 'Search "Tu Tap - Buddhist Practice" on Google Play or App Store to download',
+    align: 'center',
+    font: expect.stringMatching(/^italic 400 /),
+  }));
 });

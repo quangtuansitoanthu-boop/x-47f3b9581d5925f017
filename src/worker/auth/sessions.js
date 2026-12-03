@@ -116,7 +116,7 @@ function serializeSessionCookie(value, maxAge) {
 }
 
 export function normalizeRole(role) {
-  return ['user', 'ctv', 'admin'].includes(role) ? role : 'user';
+  return role === 'admin' ? 'admin' : 'user';
 }
 
 export function requiredSecret(env, name) {

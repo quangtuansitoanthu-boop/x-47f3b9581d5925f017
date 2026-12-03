@@ -78,14 +78,14 @@ describe('native guide content', () => {
     ]));
   });
 
-  it('describes the shipped listen-later icon and both supported login providers', () => {
+  it('describes the listen-later icon and sign-in with Google or Apple on iOS', () => {
     const software = JSON.stringify(softwareGuideSections);
     const faq = JSON.stringify(doctrinalGuideSections);
 
     expect(software).toContain('biểu tượng dấu trang 🔖');
     expect(software).not.toContain('biểu tượng đồng hồ');
-    expect(software).toContain('Đăng nhập bằng Google hoặc Facebook');
-    expect(faq).toContain('đăng nhập bằng Google hoặc Facebook');
+    expect(software).toContain('đăng nhập bằng Google. Trên iOS, quý vị cũng có thể đăng nhập bằng Apple.');
+    expect(faq).toContain('đăng nhập bằng Google hoặc bằng Apple trên thiết bị iOS');
     expect(faq).not.toContain('Hãy đăng nhập Google và chờ đồng bộ');
   });
 

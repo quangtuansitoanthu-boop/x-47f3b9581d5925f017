@@ -178,7 +178,7 @@
 <div class="import-json-overlay" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) safeClose(); }}>
   <div class="import-json-modal" data-dialog-glass role="dialog" aria-modal="true" aria-labelledby="import-json-title" bind:this={dialog}>
     <header class="import-json-header">
-      <div><h2 id="import-json-title"><DatabaseZap aria-hidden="true" size={20} strokeWidth={1.9} /> Import sách từ file JSON</h2><p>Dành cho CTV và Admin · Dữ liệu sẽ được lưu vào hệ thống</p></div>
+      <div><h2 id="import-json-title"><DatabaseZap aria-hidden="true" size={20} strokeWidth={1.9} /> Import sách từ file JSON</h2><p>Dành cho Quản trị viên · Dữ liệu sẽ được lưu vào hệ thống</p></div>
       <button type="button" aria-label="Đóng" title="Đóng" onclick={safeClose}><X aria-hidden="true" size={20} strokeWidth={2} /></button>
     </header>
 

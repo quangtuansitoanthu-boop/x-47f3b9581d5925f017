@@ -26,7 +26,12 @@ export function createMediaService(context: CloudflareRequestContext) {
     if (!idempotencyKey || idempotencyKey.length > 128) {
       throw new ServerInputError(400, 'idempotency_required', 'Cần Idempotency-Key hợp lệ.');
     }
-    const normalizedKey = decodeURIComponent(rawObjectKey);
+    let normalizedKey: string;
+    try {
+      normalizedKey = decodeURIComponent(rawObjectKey);
+    } catch {
+      throw new ServerInputError(400, 'invalid_object_key', 'Khóa media không hợp lệ.');
+    }
     if (!/^(covers|content|pdfs)\/[A-Za-z0-9._/-]+$/u.test(normalizedKey) || normalizedKey.includes('..')) {
       throw new ServerInputError(400, 'invalid_object_key', 'Khóa media không hợp lệ.');
     }
@@ -204,7 +209,12 @@ export function createMediaService(context: CloudflareRequestContext) {
     },
 
     async getMedia(rawObjectKey: string, request: Request) {
-      const normalizedKey = decodeURIComponent(rawObjectKey);
+      let normalizedKey: string;
+      try {
+        normalizedKey = decodeURIComponent(rawObjectKey);
+      } catch {
+        throw new ServerInputError(404, 'media_not_found', 'Media không tồn tại.');
+      }
       if (!/^(covers|content|pdfs)\/[A-Za-z0-9._/-]+$/u.test(normalizedKey) || normalizedKey.includes('..')) {
         throw new ServerInputError(404, 'media_not_found', 'Media không tồn tại.');
       }
@@ -215,19 +225,40 @@ export function createMediaService(context: CloudflareRequestContext) {
 
       if (!manifest && await repository.isTombstoned?.(normalizedKey)) throw new ServerInputError(404, 'media_not_found', 'Media không tồn tại.');
       const range = request.headers.get('range');
-      let object = null;
+      if (range && !/^bytes=(?:\d+-\d*|-\d+)$/u.test(range)) {
+        return new Response(null, { status: 416 });
+      }
+      const isHead = request.method === 'HEAD';
+      const metadataOnly = isHead && !range && typeof context.env.MEDIA?.head === 'function';
+      let object: {
+        body?: ReadableStream<Uint8Array> | null;
+        size: number;
+        httpEtag?: string;
+        range?: { offset?: number; length?: number; suffix?: number } | null;
+        writeHttpMetadata(headers: Headers): void;
+      } | null = null;
       try {
-        object = await repository.getObject(normalizedKey, range ? request.headers : undefined);
+        object = metadataOnly
+          ? await repository.headObject(normalizedKey)
+          : await repository.getObject(normalizedKey, range ? request.headers : undefined);
       } catch {}
 
       if (object) {
         const headers = new Headers();
-        object.writeHttpMetadata(headers);
+        try {
+          object.writeHttpMetadata(headers);
+        } catch {
+          // Platform proxy IPC boundary cannot serialize Headers.
+        }
+        const ext = normalizedKey.slice(normalizedKey.lastIndexOf('.')).toLowerCase();
         const contentType = manifest?.content_type
-          || (normalizedKey.endsWith('.pdf') ? 'application/pdf'
-            : normalizedKey.endsWith('.webp') ? 'image/webp'
-            : normalizedKey.endsWith('.jpg') || normalizedKey.endsWith('.jpeg') ? 'image/jpeg'
-            : normalizedKey.endsWith('.png') ? 'image/png'
+          || (ext === '.pdf' ? 'application/pdf'
+            : ext === '.webp' ? 'image/webp'
+            : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg'
+            : ext === '.png' ? 'image/png'
+            : ext === '.gif' ? 'image/gif'
+            : ext === '.mp3' ? 'audio/mpeg'
+            : ext === '.m4a' ? 'audio/mp4'
             : 'application/octet-stream');
         const cacheControl = manifest?.cache_control || 'public, max-age=31536000, immutable';
         headers.set('Content-Type', contentType);
@@ -236,31 +267,44 @@ export function createMediaService(context: CloudflareRequestContext) {
         if (object.httpEtag) headers.set('ETag', object.httpEtag);
         headers.set('Accept-Ranges', 'bytes');
         if (range && object.range) {
-          const offset = object.range.offset ?? 0;
-          const length = object.range.length ?? object.size;
-          headers.set('Content-Range', `bytes ${offset}-${offset + length - 1}/${object.size}`);
+          const resolvedRange = resolveR2ByteRange(object.range, object.size);
+          if (!resolvedRange) {
+            await object.body?.cancel?.().catch(() => undefined);
+            headers.set('Content-Range', `bytes */${object.size}`);
+            return new Response(null, { status: 416, headers });
+          }
+          headers.set('Content-Range', `bytes ${resolvedRange.offset}-${resolvedRange.offset + resolvedRange.length - 1}/${object.size}`);
+          headers.set('Content-Length', String(resolvedRange.length));
+          if (isHead) await object.body?.cancel?.().catch(() => undefined);
+          return new Response(isHead ? null : (object.body ?? null), { status: 206, headers });
         }
-        return new Response(object.body, {
-          status: range && object.range ? 206 : 200,
+        if (Number.isSafeInteger(object.size) && object.size >= 0) {
+          headers.set('Content-Length', String(object.size));
+        }
+        if (isHead) await object.body?.cancel?.().catch(() => undefined);
+        return new Response(isHead ? null : (object.body ?? null), {
+          status: 200,
           headers,
         });
       }
 
-      // Dự phòng upstream: nếu không có trong repository local, proxy từ media.quangtu.vn
-      try {
-        const upstreamUrl = `https://media.quangtu.vn/${normalizedKey}`;
-        const upstreamHeaders = new Headers();
-        if (range) upstreamHeaders.set('range', range);
-        const upstreamRes = await fetch(upstreamUrl, { headers: upstreamHeaders });
-        if (upstreamRes.ok || upstreamRes.status === 206) {
-          const headers = new Headers(upstreamRes.headers);
-          headers.set('Access-Control-Allow-Origin', '*');
-          headers.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
-          headers.set('Access-Control-Allow-Headers', 'Range, Content-Type, Accept');
-          headers.set('Access-Control-Expose-Headers', 'Accept-Ranges, Content-Range, Content-Length, Content-Type, ETag');
-          return new Response(upstreamRes.body, { status: upstreamRes.status, headers });
-        }
-      } catch {}
+      // Chỉ proxy upstream trong môi trường local để tránh subrequest vô ích ở production.
+      if ((context.env as { ENVIRONMENT?: string }).ENVIRONMENT === 'local') {
+        try {
+          const upstreamUrl = `https://media.quangtu.vn/${normalizedKey}`;
+          const upstreamHeaders = new Headers();
+          if (range) upstreamHeaders.set('range', range);
+          const upstreamRes = await fetch(upstreamUrl, { method: isHead ? 'HEAD' : 'GET', headers: upstreamHeaders });
+          if (upstreamRes.ok || upstreamRes.status === 206) {
+            const headers = new Headers(upstreamRes.headers);
+            headers.set('Access-Control-Allow-Origin', '*');
+            headers.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+            headers.set('Access-Control-Allow-Headers', 'Range, Content-Type, Accept');
+            headers.set('Access-Control-Expose-Headers', 'Accept-Ranges, Content-Range, Content-Length, Content-Type, ETag');
+            return new Response(isHead ? null : upstreamRes.body, { status: upstreamRes.status, headers });
+          }
+        } catch {}
+      }
 
       throw new ServerInputError(404, 'media_not_found', 'Media không tồn tại.');
     },
@@ -328,7 +372,7 @@ export function createMediaService(context: CloudflareRequestContext) {
 function ensureMediaRole(context: CloudflareRequestContext, action: 'upload' | 'delete'): void {
   const role = context.principal?.role ?? 'guest';
   if (action === 'upload') {
-    if (role === 'ctv' || role === 'admin') return;
+    if (role === 'admin') return;
   } else if (role === 'admin') {
     return;
   }
@@ -514,6 +558,27 @@ function normalizeTimestamp(value: Date | string): string {
   const date = value instanceof Date ? value : new Date(value);
   if (!Number.isFinite(date.getTime())) throw new TypeError('invalid-purge-time');
   return date.toISOString();
+}
+
+function resolveR2ByteRange(
+  range: { offset?: number; length?: number; suffix?: number },
+  size: number,
+): { offset: number; length: number } | null {
+  if (!Number.isSafeInteger(size) || size <= 0) return null;
+  if (typeof range.suffix === 'number' && Number.isFinite(range.suffix)) {
+    const suffix = Math.trunc(range.suffix);
+    if (suffix <= 0) return null;
+    const length = Math.min(suffix, size);
+    return { offset: size - length, length };
+  }
+  const offset = typeof range.offset === 'number' && Number.isFinite(range.offset) ? Math.trunc(range.offset) : 0;
+  if (offset < 0 || offset >= size) return null;
+  const maxLength = size - offset;
+  const length = typeof range.length === 'number' && Number.isFinite(range.length)
+    ? Math.min(Math.trunc(range.length), maxLength)
+    : maxLength;
+  if (length <= 0) return null;
+  return { offset, length };
 }
 
 interface DigestWriter {

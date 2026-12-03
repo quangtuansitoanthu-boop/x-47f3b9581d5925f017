@@ -8,18 +8,15 @@ export interface VerifiedNativeLogin {
 }
 
 /** Use the native cookie jar and JSON transport for every identity provider. */
-export async function verifyNativeLogin(payload: Record<string, unknown>,
-  endpoint: '/api/auth/native-verify' | '/api/auth/facebook/native/redeem' = '/api/auth/native-verify'): Promise<VerifiedNativeLogin> {
+export async function verifyNativeLogin(payload: Record<string, unknown>, loginOrigin?: string): Promise<VerifiedNativeLogin> {
+  const endpoint = '/api/auth/native-verify';
   const init: RequestInit = {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'include',
     body: JSON.stringify(payload),
   };
-  if (endpoint === '/api/auth/facebook/native/redeem') {
-    (init.headers as Record<string, string>)['X-CSRF-Token'] = 'login';
-  }
-  const response = await fetchNativeJsonMutation(endpoint, init)
+  const response = await fetchNativeJsonMutation(endpoint, init, loginOrigin)
     ?? await fetch(resolveApiUrl(endpoint), init);
   const requestId = response.headers.get('x-request-id');
   const diagnostic = `HTTP ${response.status}${requestId ? `, mã ${requestId}` : ''}`;

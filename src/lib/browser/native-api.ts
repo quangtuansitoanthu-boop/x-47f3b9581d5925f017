@@ -69,39 +69,66 @@ export function resolveApiUrl(path: string): string {
 /** Cập nhật public vẫn hoạt động khi tên miền riêng hết hạn; không đổi host phiên đăng nhập. */
 export function resolvePublicUpdateUrl(path: string): string {
   const pathname = path.split('?')[0];
-  if (pathname !== '/api/content-updates' && !pathname.startsWith('/api/media/')) return resolveApiUrl(path);
+  if (
+    pathname !== '/api/content-updates'
+    && pathname !== '/api/app-version'
+    && !pathname.startsWith('/api/media/')
+    && !pathname.startsWith('/api/public-media/')
+  ) return resolveApiUrl(path);
   if (typeof window === 'undefined' || !isCapacitorRuntime()) return path;
   return `${NATIVE_BACKEND_ORIGINS[0]}${path}`;
 }
 
 export function resolvePublicUrl(path: string): string {
-  // Link gửi cho người khác phải mở được trên web, không trỏ về origin WebView/API dự phòng.
-  const origin = typeof window === 'undefined' || isCapacitorRuntime() ? 'https://quangtu.vn' : window.location.origin;
+  // Link native dùng host công khai ổn định, độc lập với host cookie của phiên.
+  const origin = typeof window === 'undefined' ? 'https://quangtu.vn'
+    : isCapacitorRuntime() ? NATIVE_BACKEND_ORIGINS[0] : window.location.origin;
   return new URL(path, origin).toString();
 }
 
 /** JSON writes bypass patched fetch, whose Request strips Origin. Native HTTP
  * uses the service's public app origin (also for its fallback hosts), cookies
  * and the caller's CSRF proof, matching the deployed server's write contract. */
-export async function fetchNativeJsonMutation(input: string, init: RequestInit): Promise<Response | null> {
+export async function fetchNativeJsonMutation(input: string, init: RequestInit, loginOrigin?: string): Promise<Response | null> {
   if (!Capacitor.isNativePlatform()) return null;
   const method = String(init.method ?? 'GET').toUpperCase();
   if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return null;
-  const url = new URL(resolveApiUrl(input));
-  if (url.origin !== savedRemoteOrigin() || !url.pathname.startsWith('/api/')) return null;
-  // Chặn thao tác đã hủy trước khi gửi; sau khi bridge gửi phải giữ receipt để tránh ghi lặp.
+  const loginEndpoint = input === '/api/auth/native-verify' && loginOrigin
+    && NATIVE_BACKEND_ORIGINS.some(origin => origin === loginOrigin);
+  const origin = loginEndpoint ? loginOrigin : savedRemoteOrigin();
+  const url = new URL(loginEndpoint ? input : resolveApiUrl(input), origin);
+  if (url.origin !== origin || !url.pathname.startsWith('/api/')) return null;
+  // Chặn trước khi gửi. Sau khi gửi, abort chỉ dừng caller chờ; SDK không hủy
+  // native task/Set-Cookie hay hoàn tác write, vì vậy caller không được retry mù.
   if (init.signal?.aborted) throw init.signal.reason ?? new DOMException('Aborted', 'AbortError');
   const headers = new Headers(init.headers);
-  headers.set('Origin', 'https://quangtu.vn');
-  const response = await CapacitorHttp.request({
+  // Every write targets an allowlisted NATIVE_BACKEND_ORIGINS host, so use that
+  // exact backend origin to satisfy expectedOrigin() on both Workers and custom domain.
+  headers.set('Origin', url.origin);
+  const rawBody = typeof init.body === 'string' ? init.body.trim() : '';
+  const pending = CapacitorHttp.request({
     url: url.href,
     method,
     headers: Object.fromEntries(headers.entries()),
-    data: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
+    data: rawBody ? JSON.parse(rawBody) : undefined,
     responseType: 'json',
     connectTimeout: 12_000,
     readTimeout: 12_000,
   });
+  // Logout/deletion may expire an HttpOnly cookie. Their auth lease must stay
+  // held until native HTTP and WK cookie sync settle, even after UI cancellation.
+  const cookieMutation = method === 'POST' && ['/api/auth/logout', '/api/auth/delete-account'].includes(url.pathname);
+  const signal = cookieMutation ? null : init.signal;
+  let onAbort: (() => void) | undefined;
+  const response = await (signal ? Promise.race([
+    pending,
+    new Promise<never>((_, reject) => {
+      onAbort = () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+      signal.addEventListener('abort', onAbort, { once: true });
+      if (signal.aborted) onAbort();
+    }),
+  ]).finally(() => { if (onAbort) signal.removeEventListener('abort', onAbort); }) : pending);
+  if (signal?.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
   return new Response([204, 205, 304].includes(response.status) ? null
     : typeof response.data === 'string' ? response.data : JSON.stringify(response.data), {
     status: response.status,

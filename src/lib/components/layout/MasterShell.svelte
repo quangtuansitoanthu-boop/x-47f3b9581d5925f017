@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { browser } from '$app/environment';
+  import { isNativeApp } from '$lib/browser/native-platform';
   import '../../styles/tokens.css';
   import '../../styles/master-shell.css';
   import '../../styles/interaction-performance.css';
   import '../../styles/ui-refresh.css';
   import MobileBottomNav from './MobileBottomNav.svelte';
-  import SiteFooter from './SiteFooter.svelte';
   import SiteHeader from './SiteHeader.svelte';
   import EnglishPackDownload from './EnglishPackDownload.svelte';
   import AudioMiniPlayer from '$lib/components/audio/AudioMiniPlayer.svelte';
@@ -23,7 +23,7 @@
     showFooter?: boolean;
     session?: {
       authenticated: boolean;
-      user: null | { displayName: string; role: 'user' | 'ctv' | 'admin'; email?: string; avatarUrl?: string };
+      user: null | { displayName: string; role: 'user' | 'admin'; email?: string; avatarUrl?: string };
     };
   }
 
@@ -144,7 +144,7 @@
     const sync = () => {
       const screenWidth = window.screen?.width ?? 0;
       const layoutWidth = root.clientWidth;
-      if (screenWidth > 0 && screenWidth < 520 && layoutWidth > screenWidth + 120) {
+      if (!isNativeApp() && screenWidth > 0 && screenWidth < 520 && layoutWidth > screenWidth + 120) {
         root.dataset.narrowScreen = 'true';
         root.style.setProperty('--real-screen-width', `${screenWidth}px`);
       } else {
@@ -177,7 +177,6 @@
     <EnglishPackDownload />
     {@render children()}
   </main>
-  {#if !isAdminArea && showFooter && currentPath.startsWith('/huong-dan')}<SiteFooter />{/if}
   <AudioMiniPlayer />
   <MobileBottomNav {currentPath} {theme} {onThemeToggle} {session} />
 </div>

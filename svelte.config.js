@@ -31,6 +31,7 @@ const config = {
     serviceWorker: {
       register: false,
     },
+    ...(process.env.BUILD_VERSION ? { version: { name: process.env.BUILD_VERSION } } : {}),
   },
 };
 

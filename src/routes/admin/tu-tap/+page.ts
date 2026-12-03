@@ -10,13 +10,13 @@ export const load: PageLoad = async ({ fetch, parent }) => {
     const articles = await fetchAdminPracticeArticles(fetch);
     return {
       articles,
-      role: session.user?.role === 'admin' ? ('admin' as const) : ('ctv' as const),
+      role: 'admin' as const,
       userId: session.user?.id ?? '',
     };
   } catch {
     return {
       articles: [],
-      role: session.user?.role === 'admin' ? ('admin' as const) : ('ctv' as const),
+      role: 'admin' as const,
       userId: session.user?.id ?? '',
     };
   }

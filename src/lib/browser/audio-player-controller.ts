@@ -1,7 +1,8 @@
 import { canAccessAudioAlbum, getOfflineTrack, type OfflineAudioAccess } from './offline-audio-database';
 import { isContentAvailable } from './ios-content-policy';
-import { NativeTalkAudio, hasNativeTalkAudio, cacheNativeTalk, MEDITATION_AUDIO_ALBUM_ID, ROSARY_AUDIO_ALBUM_ID, type NativeAudioState } from './native-talk-audio';
+import { NativeTalkAudio, hasNativeTalkAudio, cacheNativeTalk, nativePlaybackRequested, MEDITATION_AUDIO_ALBUM_ID, ROSARY_AUDIO_ALBUM_ID, type NativeAudioState } from './native-talk-audio';
 import { resolveApiUrl } from './native-api';
+import publicTalkStreams from '$lib/data/public-talk-streams.json';
 import { createAlbumPlayReporter } from './album-plays';
 import { createPracticeEvidenceController, type PracticeEvidenceHandle } from './practice-evidence-controller';
 import {
@@ -25,6 +26,7 @@ import {
   readPlayerSyncPayload,
   readStoredRecentAlbums,
   selectAudioSyncPrincipal,
+  type PlayerSyncPayload,
   type StoredPlayerState,
   writeStoredAlbumPosition,
   writeStoredPlayerState,
@@ -50,6 +52,7 @@ export interface PracticeAudioLease {
   play(): Promise<void>;
   stop(): void;
   refresh(): Promise<void>;
+  setVolume(volume: number): void;
 }
 
 export interface AudioPlayerSnapshot {
@@ -71,6 +74,8 @@ export interface AudioPlayerSnapshot {
 
 const RETRY_DELAYS = [2_000, 4_000, 6_000, 8_000] as const;
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
+const BAO_UNG_HIEN_DOI_ALBUM_ID = 'pt_bao_ung_hien_doi';
+const PUBLIC_TALK_STREAMS: Record<string, Record<string, string>> = publicTalkStreams;
 
 export type AudioPlayerSession = Omit<PracticeSessionClientSession, 'user'> & {
   user: null | { id: string; role?: string };
@@ -116,6 +121,19 @@ function readAvailableRecentAlbums(): string[] {
   catch { return []; }
 }
 
+function playerSyncFingerprint(payload: PlayerSyncPayload): string {
+  const position = (state: StoredPlayerState | null) => state ? [state.albumId, state.trackIndex, state.pos,
+    state.albumTitle ?? '', state.trackTitle ?? '', state.trackUrl ?? '', state.artwork ?? '', state.description ?? ''] : null;
+  return JSON.stringify([position(payload.pt_player_state), Object.entries(payload.pt_album_positions)
+    .sort(([left], [right]) => left.localeCompare(right)).map(([id, state]) => [id, position(state)]),
+  payload.pt_recent_albums, payload.pt_favorite_albums, payload.pt_listen_later_albums, payload.sync_tombstones]);
+}
+
+function readPlayerSyncFingerprint(): string {
+  try { return playerSyncFingerprint(readPlayerSyncPayload()); }
+  catch { return ''; }
+}
+
 export class AudioPlayerController {
   private practicePlayback?: { token: symbol; armed: boolean; onState: (state: NativeAudioState) => void; onInterrupted: () => void; removeAbort: () => void };
   private isPracticeAudio(): boolean {
@@ -143,6 +161,15 @@ export class AudioPlayerController {
   private listeners = new Set<(snapshot: AudioPlayerSnapshot) => void>();
   private reportAlbumPlay = createAlbumPlayReporter();
   private retryTimer?: ReturnType<typeof setTimeout>;
+  private sourceTimeout?: ReturnType<typeof setTimeout>;
+  private fallbackStage = 0;
+  private fallbackTrack?: AudioTrack;
+  private wantsPlayback = false;
+  private videoFrameHolds = new Set<symbol>();
+  private videoPause?: symbol;
+  private videoTrack?: { url: string; generation: number };
+  private startingPlay?: symbol;
+  private announcingPlay = false;
   private pendingMetadataResume?: () => void;
   private pendingResumeTarget?: { generation: number; seconds: number };
   private pendingSeekTarget?: number;
@@ -150,6 +177,7 @@ export class AudioPlayerController {
   private seekRequest?: AbortController;
   private seekMetadataReady?: () => void;
   private loadGeneration = 0;
+  private recoveringCatalog?: { album: AudioAlbum; result: Promise<AudioAlbum | undefined> };
   private playbackIntentGeneration = 0;
   private objectUrl?: string;
   private lastSavedAt = 0;
@@ -158,6 +186,8 @@ export class AudioPlayerController {
   private sleepTimerLastTick = 0;
   private syncTimer?: ReturnType<typeof setTimeout>;
   private lastRemoteSyncAt = 0;
+  private remoteSyncBaseline = '';
+  private remotePushGeneration?: number;
   private session: AudioPlayerSession;
   private principalId: string | null;
   private principalGeneration = 0;
@@ -175,6 +205,10 @@ export class AudioPlayerController {
       this.tickSleepTimer();
     }
     if (document.visibilityState === 'hidden') {
+      if (this.videoFrameHolds.size) {
+        this.videoFrameHolds.clear();
+        if (this.wantsPlayback && this.videoTrack?.generation === this.loadGeneration) void this.play();
+      }
       this.savePosition();
       void this.pushRemoteSync(true);
     }
@@ -222,6 +256,7 @@ export class AudioPlayerController {
     this.principalId = sessionPrincipal(this.session);
     this.nowMs = dependencies.nowMs ?? (() => Date.now());
     selectAudioSyncPrincipal(this.principalId);
+    this.remoteSyncBaseline = readPlayerSyncFingerprint();
     this.snapshot = { ...this.snapshot, recentAlbumIds: readAvailableRecentAlbums() };
     try {
       if (typeof localStorage !== 'undefined') {
@@ -263,14 +298,45 @@ export class AudioPlayerController {
       if (!state?.album || generation !== this.loadGeneration) return;
       if (!isContentAvailable(state.album)) { audio.removeAttribute('src'); return; }
       if ([MEDITATION_AUDIO_ALBUM_ID, ROSARY_AUDIO_ALBUM_ID].includes(state.album.id)) return;
-      this.snapshot = { ...this.snapshot, album: state.album, trackIndex: state.trackIndex,
-        currentTime: state.position, duration: state.duration, playing: state.playWhenReady,
+      let recoveredAlbum = state.album;
+      const sources = PUBLIC_TALK_STREAMS[state.album.id];
+      if (sources && state.album.visibility !== 'private') {
+        // Native recovery stores the actual URL. Keep progress and downloads keyed by the catalog URL.
+        const archiveFirst = state.album.id === BAO_UNG_HIEN_DOI_ALBUM_ID;
+        const tracks = state.album.tracks.map(track => {
+          const match = Object.entries(sources).find(([id, archive]) => track.url === archive || track.url === this.publicDriveUrl(id));
+          if (!match) return track;
+          const original = { ...track, url: archiveFirst ? match[1] : `/api/audio/drive/${match[0]}` };
+          if (track === state.album?.tracks[state.trackIndex]) {
+            this.fallbackTrack = original;
+            this.fallbackStage = track.url === match[1] ? 1 : 2;
+          }
+          return original;
+        });
+        recoveredAlbum = { ...state.album, visibility: 'public', tracks };
+      }
+      // Keep the native transport live while matching the queue against the local catalog.
+      const session = this.session;
+      const catalog = import('./content-catalogs')
+        .then(({ restoreLocalTalkAlbum }) => restoreLocalTalkAlbum(recoveredAlbum, session))
+        .catch(() => undefined);
+      this.recoveringCatalog = { album: recoveredAlbum, result: catalog };
+      this.wantsPlayback = nativePlaybackRequested(state);
+      this.snapshot = { ...this.snapshot, album: recoveredAlbum, trackIndex: state.trackIndex,
+        currentTime: state.position, duration: state.duration, playing: this.wantsPlayback,
         speed: state.speed, repeat: state.repeat ?? 0, volume: state.volume,
         sleepTimerRemainingMs: state.sleepRemainingMs, sleepTimerEndOfTrack: state.sleepAtEnd };
       audio.adopt(state);
-      this.reportAlbumPlay.select(state.album.id, state.album.tracks[state.trackIndex]?.url ?? '');
+      this.reportAlbumPlay.select(state.album.id, this.snapshot.album?.tracks[state.trackIndex]?.url ?? '');
       this.emit();
+      const catalogAlbum = await catalog;
+      if (!catalogAlbum || generation !== this.loadGeneration || this.snapshot.album !== recoveredAlbum) return;
+      const index = this.snapshot.trackIndex;
+      if (this.fallbackTrack === recoveredAlbum.tracks[index]) this.fallbackTrack = catalogAlbum.tracks[index];
+      this.reportAlbumPlay.select(catalogAlbum.id, catalogAlbum.tracks[index]?.url ?? '');
+      this.patch({ album: catalogAlbum });
     } catch { /* No active native session to restore. */ }
+    finally { this.recoveringCatalog = undefined; }
   }
 
   subscribe(listener: (snapshot: AudioPlayerSnapshot) => void): () => void {
@@ -308,6 +374,8 @@ export class AudioPlayerController {
     }
 
     selectAudioSyncPrincipal(nextPrincipalId);
+    this.remoteSyncBaseline = readPlayerSyncFingerprint();
+    this.remotePushGeneration = undefined;
     this.lastRemoteSyncAt = 0;
     this.lastSavedAt = 0;
     this.snapshot = {
@@ -339,16 +407,27 @@ export class AudioPlayerController {
 
   async load(album: AudioAlbum, trackIndex = 0, resumeSeconds = 0): Promise<boolean> {
     if (!isContentAvailable(album)) return false;
-    if (album.visibility === 'private' && (!this.session.authenticated || !['admin', 'ctv'].includes(this.session.user?.role ?? ''))) return false;
-    const track = album.tracks[trackIndex];
-    if (!track) {
+    if (album.visibility === 'private' && (!this.session.authenticated || this.session.user?.role !== 'admin')) return false;
+    if (!album.tracks[trackIndex]) {
       this.patch({ error: 'Bài pháp thoại không tồn tại.' });
       return false;
     }
     const generation = ++this.loadGeneration;
+    if (this.recoveringCatalog?.album === album) {
+      album = await this.recoveringCatalog.result ?? album;
+      if (generation !== this.loadGeneration) return false;
+    }
+    const track = album.tracks[trackIndex];
     const access: OfflineAudioAccess = { session: this.session, album, isCurrent: () => generation === this.loadGeneration };
     if (this.audio instanceof NativeTalkAudio && !await canAccessAudioAlbum(album, access).catch(() => false)) return false;
     if (generation !== this.loadGeneration) return false;
+    // A paused seek may not reach the throttled save before this source is replaced.
+    this.savePosition(false);
+    this.forgetVideoHolds();
+    this.clearPublicSourceTimeout();
+    this.setPlaybackIntent(false);
+    this.fallbackStage = 0;
+    this.fallbackTrack = undefined;
     this.releasePracticePlayback();
     this.finishDharmaTalkEvidence();
     this.pendingSeekTarget = undefined;
@@ -414,8 +493,10 @@ export class AudioPlayerController {
         this.audio.muted = this.snapshot.muted;
       } catch {
         if (generation !== this.loadGeneration) return false;
-        this.patch({ playing: false, error: 'Không thể mở trình phát nền. Vui lòng thử lại.' });
-        return false;
+        if (!this.publicSource() || !this.audio.error) {
+          this.patch({ playing: false, error: 'Không thể mở trình phát nền. Vui lòng thử lại.' });
+          return false;
+        }
       }
     }
     if (generation !== this.loadGeneration) return false;
@@ -441,19 +522,85 @@ export class AudioPlayerController {
     await this.play();
   }
 
+  get videoPlaybackRequested(): boolean { return this.wantsPlayback; }
+
+  private get viewingVideo(): boolean {
+    const track = this.snapshot.album?.tracks[this.snapshot.trackIndex];
+    return Boolean(track && (track.media_type === 'video' || track.url === this.videoTrack?.url));
+  }
+
+  private setPlaybackIntent(requested: boolean): void {
+    if (this.wantsPlayback === requested) return;
+    this.wantsPlayback = requested;
+    this.audio.dispatchEvent(new Event('videoplaybackintent'));
+  }
+
+  private forgetVideoHolds(): void {
+    this.videoFrameHolds.clear();
+    this.videoPause = undefined;
+    this.videoTrack = undefined;
+    this.startingPlay = undefined;
+  }
+
+  private pauseForVideoFrame(): void {
+    if (this.videoPause || (this.audio.paused && !this.startingPlay)) return;
+    const token = this.videoPause = Symbol();
+    const completion = this.audio.pause();
+    // DOM audio dispatches pause when the command takes effect. Native also
+    // acknowledges no-op pauses, which have no corresponding player event.
+    if (completion) void completion.finally(() => { if (this.videoPause === token) this.videoPause = undefined; });
+  }
+
+  holdVideoPlayback(url: string): () => void {
+    if (!url || this.snapshot.album?.tracks[this.snapshot.trackIndex]?.url !== url || document.visibilityState === 'hidden') return () => {};
+    const generation = this.loadGeneration;
+    this.videoTrack = { url, generation };
+    const lease = Symbol();
+    this.videoFrameHolds.add(lease);
+    if (this.videoFrameHolds.size === 1) {
+      this.suspendDharmaTalkEvidence();
+      this.pauseForVideoFrame();
+      if (this.wantsPlayback && !this.snapshot.playing) this.patch({ playing: true });
+    }
+    return () => {
+      if (!this.videoFrameHolds.delete(lease) || this.videoFrameHolds.size || !this.wantsPlayback || generation !== this.loadGeneration) return;
+      void this.play();
+    };
+  }
+
   async play(): Promise<void> {
-    if (!this.audio.src) return;
+    if (!this.audio.src || this.announcingPlay) return;
+    this.announcingPlay = true;
+    try { this.setPlaybackIntent(true); }
+    finally { this.announcingPlay = false; }
+    if (!this.wantsPlayback) return;
+    if (this.videoFrameHolds.size) {
+      this.patch({ playing: true, error: null });
+      return;
+    }
     const generation = this.loadGeneration;
     const intent = this.playbackIntentGeneration;
+    const source = this.audio.src;
+    if (this.audio.error && this.tryPublicSourceFallback()) return;
+    this.armPublicSourceTimeout();
     if (this.seekPreparation) {
       await this.seekPreparation;
-      if (generation !== this.loadGeneration || intent !== this.playbackIntentGeneration) return;
+      if (generation !== this.loadGeneration || intent !== this.playbackIntentGeneration || this.videoFrameHolds.size) return;
     }
+    const attempt = this.startingPlay = Symbol();
     try {
       if (this.audio.ended) this.seek(0);
-      await this.audio.play();
+      if (this.videoFrameHolds.size) return;
+      if (this.audio instanceof NativeTalkAudio) {
+        await this.audio.play(() => generation === this.loadGeneration && intent === this.playbackIntentGeneration
+          && this.wantsPlayback && !this.videoFrameHolds.size && this.startingPlay === attempt);
+      } else await this.audio.play();
+      if (this.startingPlay !== attempt) return;
     } catch (cause) {
-      if (generation !== this.loadGeneration || (cause instanceof Error && cause.name === 'AbortError')) return;
+      if (this.startingPlay !== attempt || this.videoFrameHolds.size || generation !== this.loadGeneration || intent !== this.playbackIntentGeneration || source !== this.audio.src
+        || (cause instanceof Error && cause.name === 'AbortError')) return;
+      if (!(cause instanceof Error && cause.name === 'NotAllowedError') && this.tryPublicSourceFallback()) return;
+      if (this.viewingVideo) this.setPlaybackIntent(false);
       this.patch({
         playing: false,
         error: this.snapshot.retry > 0 ? this.snapshot.error
@@ -462,8 +609,10 @@ export class AudioPlayerController {
             : 'Không thể phát bài — vui lòng kiểm tra kết nối hoặc thử bài khác.',
       });
       return;
+    } finally {
+      if (this.startingPlay === attempt) this.startingPlay = undefined;
     }
-    if (generation !== this.loadGeneration) return;
+    if (this.videoFrameHolds.size || generation !== this.loadGeneration || intent !== this.playbackIntentGeneration || source !== this.audio.src) return;
     const target = this.pendingResumeTarget;
     if (target?.generation === this.loadGeneration) {
       this.seek(target.seconds);
@@ -472,6 +621,8 @@ export class AudioPlayerController {
   }
 
   pause(): void {
+    this.setPlaybackIntent(false);
+    this.clearPublicSourceTimeout();
     this.playbackIntentGeneration += 1;
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
@@ -483,6 +634,7 @@ export class AudioPlayerController {
 
   seek(seconds: number): void {
     if (!Number.isFinite(seconds)) return;
+    this.clearPendingResume();
     if (this.dharmaTalkEvidence) this.dharmaTalkEvidence.seekCount += 1;
     const currentTime = Math.max(0, Math.min(seconds, this.audio.duration || seconds));
     this.pendingSeekTarget = currentTime;
@@ -612,6 +764,9 @@ export class AudioPlayerController {
    * opening the album again can still offer to resume.
    */
   close(): void {
+    this.forgetVideoHolds();
+    this.setPlaybackIntent(false);
+    this.clearPublicSourceTimeout();
     this.releasePracticePlayback();
     this.finishDharmaTalkEvidence();
     this.loadGeneration += 1;
@@ -641,6 +796,9 @@ export class AudioPlayerController {
   }
 
   destroy(): void {
+    this.forgetVideoHolds();
+    this.setPlaybackIntent(false);
+    this.clearPublicSourceTimeout();
     this.releasePracticePlayback();
     this.finishDharmaTalkEvidence();
     this.reportAlbumPlay.reset();
@@ -682,8 +840,9 @@ export class AudioPlayerController {
   async beginPracticePlayback(
     album: AudioAlbum, remainingMs: number,
     onState: (state: NativeAudioState) => void, onInterrupted: () => void, signal?: AbortSignal,
-    options: { finite?: boolean } = {},
+    options: { finite?: boolean; volume?: number; autoplay?: boolean; onStartupStep?: (step: string) => void } = {},
   ): Promise<PracticeAudioLease | null> {
+    options.onStartupStep?.('player-ready');
     const audio = this.audio;
     if (!(audio instanceof NativeTalkAudio) || !Number.isFinite(remainingMs) || remainingMs <= 0 || signal?.aborted) return null;
     const generation = this.loadGeneration;
@@ -698,16 +857,22 @@ export class AudioPlayerController {
     signal?.addEventListener('abort', abort, { once: true });
     slot.removeAbort = () => signal?.removeEventListener('abort', abort);
     try {
+      options.onStartupStep?.('set-queue');
       await audio.setQueue(album, 0, 0);
       if (!owns()) return null;
       audio.playbackRate = 1;
       audio.setRepeat(options.finite ? 0 : 1);
-      audio.volume = this.snapshot.volume;
-      audio.muted = this.snapshot.muted;
+      const hasExplicitVolume = options.volume !== undefined && Number.isFinite(options.volume);
+      audio.muted = hasExplicitVolume ? false : this.snapshot.muted;
+      audio.volume = hasExplicitVolume ? Math.max(0, Math.min(1, options.volume!)) : this.snapshot.volume;
       audio.setSleep(options.finite ? 0 : remainingMs, false);
-      await audio.play();
+      if (options.autoplay !== false) {
+        options.onStartupStep?.('play');
+        await audio.play();
+      }
       if (!owns()) return null;
       slot.armed = true;
+      options.onStartupStep?.('read-player-state');
       await audio.refreshState();
       if (!owns()) return null;
       if (audio.error) throw new Error(audio.error.message);
@@ -720,6 +885,12 @@ export class AudioPlayerController {
       play: async () => { if (owns()) await audio.play(); },
       stop: () => { if (owns()) this.close(); },
       refresh: async () => { if (owns()) await audio.refreshState(); },
+      setVolume: (volume: number) => {
+        if (!owns() || !Number.isFinite(volume)) return;
+        const clamped = Math.max(0, Math.min(1, volume));
+        audio.muted = false;
+        audio.volume = clamped;
+      },
     };
   }
 
@@ -777,15 +948,23 @@ export class AudioPlayerController {
 
   private bindAudioEvents(): void {
     if (this.audio instanceof NativeTalkAudio) {
+      this.audio.addEventListener('nativerepeat', event => {
+        const repeat = (event as CustomEvent<0 | 1 | 2>).detail;
+        if (!this.isPracticeAudio() && this.snapshot.repeat !== repeat) this.patch({ repeat });
+      });
       this.audio.addEventListener('trackchange', event => {
         if (this.isPracticeAudio()) return;
         const index = (event as CustomEvent<number>).detail;
         const album = this.snapshot.album;
         if (!album?.tracks[index] || index === this.snapshot.trackIndex) return;
+        this.forgetVideoHolds();
+        this.setPlaybackIntent(false);
+        this.clearPublicSourceTimeout();
         this.finishDharmaTalkEvidence();
         this.clearPendingResume();
         this.pendingSeekTarget = undefined;
         this.snapshot = { ...this.snapshot, trackIndex: index, currentTime: this.audio.currentTime, duration: this.audio.duration };
+        this.setPlaybackIntent(!this.audio.paused && !this.audio.ended);
         this.reportAlbumPlay.select(album.id, album.tracks[index].url);
         this.emit();
         if (this.snapshot.playing) this.resumeDharmaTalkEvidence();
@@ -796,12 +975,23 @@ export class AudioPlayerController {
           return;
         }
         if (this.audio instanceof NativeTalkAudio && this.audio.isPracticePlayback) return;
-        const state = (event as CustomEvent<{ sleepRemainingMs: number; sleepAtEnd: boolean; speed: number }>).detail;
+        const state = (event as CustomEvent<NativeAudioState>).detail;
+        if (this.videoFrameHolds.size && this.wantsPlayback && !state.playWhenReady && !state.sleepAtEnd
+          && !state.sleepRemainingMs && (this.snapshot.sleepTimerRemainingMs > 0 || this.snapshot.sleepTimerEndOfTrack)) {
+          this.setPlaybackIntent(false);
+          this.patch({ playing: false });
+        }
         this.snapshot = { ...this.snapshot, speed: state.speed, sleepTimerRemainingMs: state.sleepRemainingMs, sleepTimerEndOfTrack: state.sleepAtEnd };
       });
     }
     this.audio.addEventListener('play', () => {
       if (this.isPracticeAudio()) return;
+      if (this.viewingVideo && !this.startingPlay && !this.videoPause) this.setPlaybackIntent(true);
+      if (this.videoFrameHolds.size) {
+        this.pauseForVideoFrame();
+        this.patch({ playing: this.wantsPlayback });
+        return;
+      }
       this.sleepTimerLastTick = this.nowMs();
       this.patch({ playing: true, error: null });
     });
@@ -818,6 +1008,11 @@ export class AudioPlayerController {
         };
         this.sleepTimerLastTick = now;
       }
+      if (this.videoPause) {
+        if (!(this.audio instanceof NativeTalkAudio)) this.videoPause = undefined;
+        if (this.wantsPlayback) return;
+      }
+      if (this.viewingVideo) this.setPlaybackIntent(false);
       this.patch({ playing: false });
     });
     this.audio.addEventListener('loadedmetadata', () => {
@@ -839,17 +1034,27 @@ export class AudioPlayerController {
       if (this.snapshot.sleepTimerRemainingMs > 0 || this.snapshot.sleepTimerEndOfTrack) {
         this.tickSleepTimer();
       }
-      if (Date.now() - this.lastSavedAt > 2_000) this.savePosition();
+      if (!this.videoFrameHolds.size && !this.videoPause && Date.now() - this.lastSavedAt > 2_000) this.savePosition();
     });
     this.audio.addEventListener('playing', () => {
       if (this.isPracticeAudio()) return;
+      if (this.videoFrameHolds.size) {
+        this.pauseForVideoFrame();
+        return;
+      }
+      this.clearPublicSourceTimeout();
       if (this.snapshot.album) void this.reportAlbumPlay.playing();
       this.resumeDharmaTalkEvidence();
       this.patch({ retry: 0, error: this.practiceEvidenceNotice });
     });
-    this.audio.addEventListener('waiting', () => this.suspendDharmaTalkEvidence());
+    this.audio.addEventListener('waiting', () => {
+      this.suspendDharmaTalkEvidence();
+      if (!this.isPracticeAudio()) this.armPublicSourceTimeout();
+    });
     this.audio.addEventListener('ended', () => {
       if (this.isPracticeAudio()) return;
+      if (this.viewingVideo) this.setPlaybackIntent(false);
+      this.clearPublicSourceTimeout();
       this.reportAlbumPlay.ended();
       this.finishDharmaTalkEvidence();
       // Android advances/repeats its complete playlist without waking WebView.
@@ -908,8 +1113,93 @@ export class AudioPlayerController {
     return true;
   }
 
+  private publicSource() {
+    const { album, trackIndex } = this.snapshot;
+    const track = album?.tracks[trackIndex];
+    if (album?.visibility !== 'public' || !track || track.media_type === 'video' || this.objectUrl) return;
+    const sources = PUBLIC_TALK_STREAMS[album.id];
+    if (!sources) return;
+    const proxyId = /^\/api\/audio\/drive\/([\w-]+)$/u.exec(track.url)?.[1];
+    const id = proxyId ?? (album.id === BAO_UNG_HIEN_DOI_ALBUM_ID
+      ? Object.keys(sources).find(key => sources[key] === track.url)
+      : undefined);
+    const archive = id && sources[id];
+    if (id && archive) return { album, track, id, archive, trackIndex };
+  }
+
+  private armPublicSourceTimeout(): void {
+    if (!this.wantsPlayback || this.sourceTimeout || !this.publicSource()) return;
+    this.sourceTimeout = setTimeout(() => {
+      this.sourceTimeout = undefined;
+      if (!this.tryPublicSourceFallback()) {
+        this.wantsPlayback = false;
+        this.audio.pause();
+        this.patch({ playing: false, error: 'Không thể phát bài — vui lòng kiểm tra kết nối mạng.' });
+      }
+    }, 8_000);
+  }
+
+  private clearPublicSourceTimeout(): void {
+    clearTimeout(this.sourceTimeout);
+    this.sourceTimeout = undefined;
+  }
+
+  private publicDriveUrl(id: string): string {
+    return `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`;
+  }
+
+  private tryPublicSourceFallback(): boolean {
+    if (!this.wantsPlayback) return false;
+    const source = this.publicSource();
+    if (!source) return false;
+    if (this.fallbackTrack !== source.track) {
+      this.fallbackTrack = source.track;
+      // Bản Báo Ứng Hiện Đời đã dùng Archive làm URL gốc.
+      this.fallbackStage = source.track.url === source.archive ? 1 : 0;
+    }
+    if (this.fallbackStage >= 2) return false;
+    this.clearPublicSourceTimeout();
+    const stage = ++this.fallbackStage;
+    const url = stage === 1 ? source.archive : this.publicDriveUrl(source.id);
+    const generation = this.loadGeneration;
+    const intent = this.playbackIntentGeneration;
+    const position = this.pendingSeekTarget ?? (this.audio.currentTime || this.snapshot.currentTime);
+    const audio = this.audio;
+    const isCurrent = () => generation === this.loadGeneration && intent === this.playbackIntentGeneration
+      && stage === this.fallbackStage && this.snapshot.album === source.album && this.snapshot.trackIndex === source.trackIndex;
+    const switchSource = async () => {
+      if (audio instanceof NativeTalkAudio) {
+        const tracks = source.album.tracks.map((track, index) => index === source.trackIndex ? { ...track, url } : track);
+        await audio.setQueue({ ...source.album, tracks }, source.trackIndex, position);
+        if (!isCurrent()) return;
+        audio.setRepeat(this.snapshot.repeat);
+        audio.playbackRate = this.snapshot.speed;
+        audio.volume = this.snapshot.volume;
+        audio.muted = this.snapshot.muted;
+        audio.setSleep(this.snapshot.sleepTimerRemainingMs, this.snapshot.sleepTimerEndOfTrack);
+      } else {
+        this.pendingSeekTarget = position > 0 ? position : undefined;
+        audio.src = url;
+      }
+      await this.play();
+    };
+    void switchSource().catch(() => {
+      if (isCurrent() && !this.tryPublicSourceFallback()) {
+        this.patch({ playing: false, error: 'Không thể phát bài — vui lòng kiểm tra kết nối mạng.' });
+      }
+    });
+    return true;
+  }
+
   private handleError(): void {
     if (!this.audio.error || this.audio.error.code === MediaError.MEDIA_ERR_ABORTED) return;
+    if (this.tryPublicSourceFallback()) return;
+    if (this.publicSource() && this.fallbackStage >= 2) {
+      this.clearPublicSourceTimeout();
+      this.wantsPlayback = false;
+      this.patch({ playing: false, retry: 0, error: 'Không thể phát bài — vui lòng kiểm tra kết nối mạng.' });
+      return;
+    }
     console.error('[AudioPlayer] Audio playback error:', {
       code: this.audio.error.code,
       message: this.audio.error.message,
@@ -933,6 +1223,7 @@ export class AudioPlayerController {
       }, RETRY_DELAYS[retry - 1]);
       return;
     }
+    if (this.viewingVideo) this.setPlaybackIntent(false);
     this.patch({ retry: 0, error: 'Không thể phát bài — vui lòng kiểm tra kết nối mạng.' });
   }
 
@@ -1072,6 +1363,9 @@ export class AudioPlayerController {
   }
 
   private stopPlaybackForPrincipalChange(): void {
+    this.forgetVideoHolds();
+    this.setPlaybackIntent(false);
+    this.clearPublicSourceTimeout();
     this.releasePracticePlayback();
     this.loadGeneration += 1;
     clearTimeout(this.retryTimer);
@@ -1096,7 +1390,7 @@ export class AudioPlayerController {
     const track = album?.tracks[this.snapshot.trackIndex];
     updateMediaSessionMetadata(album && track ? {
       title: track.title,
-      artist: album.description || 'Tu Tập',
+      artist: album.description || 'Tu Tập Phật Pháp',
       album: album.title,
       artwork: album.artwork
     } : null);
@@ -1207,6 +1501,7 @@ export class AudioPlayerController {
   private async hydrateRemoteSync(generation: number): Promise<void> {
     const session = this.session;
     if (!session.authenticated || generation !== this.principalGeneration) return;
+    const beforeHydrate = readPlayerSyncFingerprint();
     const controller = new AbortController();
     this.remoteRequests.add(controller);
 
@@ -1219,11 +1514,13 @@ export class AudioPlayerController {
       if (!response.ok || generation !== this.principalGeneration) return;
       const remote = await response.json();
       if (generation !== this.principalGeneration) return;
+      const unchanged = beforeHydrate === readPlayerSyncFingerprint();
       const payload = applyRemotePlayerSync(remote);
       if (payload) {
         this.patch({ recentAlbumIds: payload.pt_recent_albums });
         dispatchAudioStorageEvent('quangtu:player-sync-updated', payload);
       }
+      if (unchanged) this.remoteSyncBaseline = readPlayerSyncFingerprint();
     } catch {
       // Local playback remains available when sync is unreachable.
     } finally {
@@ -1232,6 +1529,12 @@ export class AudioPlayerController {
   }
 
   private async pushRemoteSync(force = false): Promise<void> {
+    if (!this.session.authenticated || !this.session.csrfToken || this.remotePushGeneration === this.principalGeneration) return;
+    let payload: PlayerSyncPayload;
+    try { payload = readPlayerSyncPayload(); }
+    catch { return; }
+    const fingerprint = playerSyncFingerprint(payload);
+    if (fingerprint === this.remoteSyncBaseline) return;
     if (!force && Date.now() - this.lastRemoteSyncAt < 30_000) return;
     if (!force && this.syncTimer) return;
     if (!force) {
@@ -1249,6 +1552,7 @@ export class AudioPlayerController {
     if (!session.authenticated || !session.csrfToken) return;
     const controller = new AbortController();
     this.remoteRequests.add(controller);
+    this.remotePushGeneration = generation;
 
     try {
       const response = await fetchWithSessionRefresh('/api/player-sync', {
@@ -1257,15 +1561,19 @@ export class AudioPlayerController {
           'content-type': 'application/json',
           'x-csrf-token': session.csrfToken
         },
-        body: JSON.stringify(readPlayerSyncPayload()),
+        body: JSON.stringify(payload),
         keepalive: true,
         signal: controller.signal,
       });
-      if (response.ok && generation === this.principalGeneration) this.lastRemoteSyncAt = Date.now();
+      if (response.ok && generation === this.principalGeneration) {
+        this.lastRemoteSyncAt = Date.now();
+        this.remoteSyncBaseline = fingerprint;
+      }
     } catch {
       // Sync retries on the next save/visibility lifecycle.
     } finally {
       this.remoteRequests.delete(controller);
+      if (this.remotePushGeneration === generation) this.remotePushGeneration = undefined;
     }
   }
 }

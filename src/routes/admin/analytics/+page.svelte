@@ -4,5 +4,5 @@
   let { data } = $props();
 </script>
 
-<svelte:head><title>Phân tích truy cập — Quản trị Quang Từ</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
+<svelte:head><title>Phân tích truy cập — Quản trị Tu Tập Phật Pháp</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
 <AdminAnalytics initialData={data.analytics} />

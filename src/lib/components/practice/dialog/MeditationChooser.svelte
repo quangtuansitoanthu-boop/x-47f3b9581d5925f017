@@ -1,6 +1,6 @@
 <script lang="ts">
   import { isNativeApp } from '$lib/browser/native-platform';
-  import { Clock3 } from '@lucide/svelte';
+  import { Clock3, Volume1, Volume2, VolumeX } from '@lucide/svelte';
   import { createInterfaceTranslator } from '$lib/i18n/interface';
   import { meditationTabCopy } from '$lib/i18n/ui-copy';
   const localizeUi = createInterfaceTranslator();
@@ -43,7 +43,9 @@
   let fullscreenVisual = $state(true);
   let motionEnabled = $state(false);
   let musicTrack = $state<MeditationSetup['musicTrack']>(null);
+  let musicVolume = $state(0.8);
   let ambientSound = $state<AmbientSoundType>('none');
+  let ambientVolume = $state(0.6);
   let woodenFishBpm = $state(45);
   let woodenFishEnabled = $state(false);
   let woodenFishPreset = $state<WoodenFishTempoPreset>('slow');
@@ -136,7 +138,9 @@
     fullscreenVisual = initial.fullscreenVisual;
     motionEnabled = initial.motionEnabled;
     musicTrack = initial.musicTrack;
+    musicVolume = initial.musicVolume ?? 0.8;
     ambientSound = initial.ambientSound || 'none';
+    ambientVolume = initial.ambientVolume ?? 0.6;
     woodenFishEnabled = initial.woodenFishEnabled;
     woodenFishPreset = initial.woodenFishPreset;
     woodenFishBpm = resolveWoodenFishBpm(initial.woodenFishPreset, initial.woodenFishBpm);
@@ -164,7 +168,9 @@
       fullscreenVisual,
       motionEnabled,
       musicTrack,
+      musicVolume,
       ambientSound,
+      ambientVolume,
       woodenFishBpm: resolveWoodenFishBpm(woodenFishPreset, woodenFishBpm),
       woodenFishEnabled,
       woodenFishPreset,
@@ -227,6 +233,43 @@
 </fieldset>
             {:else if tab === 'music'}
               <p class="meditation-chooser__panel-note">{localizeUi('Âm thanh nền (không bắt buộc)')}</p>
+              <div class="meditation-volume-card" class:disabled={musicTrack === null}>
+                <div class="meditation-volume-card__header">
+                  <span class="meditation-volume-card__title">
+                    <span aria-hidden="true">🎵</span> {localeStore.current === 'en' ? 'Meditation Music Volume' : 'Âm lượng nhạc thiền'}
+                  </span>
+                  <span class="meditation-volume-card__value">
+                    {musicTrack === null ? (localeStore.current === 'en' ? 'Muted' : 'Đang tắt') : `${Math.round(musicVolume * 100)}%`}
+                  </span>
+                </div>
+                <div class="meditation-volume-card__control">
+                  <button
+                    type="button"
+                    class="meditation-volume-mute-btn"
+                    aria-label={musicVolume === 0 ? (localeStore.current === 'en' ? 'Unmute' : 'Bật âm') : (localeStore.current === 'en' ? 'Mute' : 'Tắt âm')}
+                    onclick={() => musicVolume = musicVolume === 0 ? 0.8 : 0}
+                    disabled={musicTrack === null}
+                  >
+                    {#if musicVolume === 0 || musicTrack === null}
+                      <VolumeX size={18} strokeWidth={2.1} aria-hidden="true" />
+                    {:else if musicVolume < 0.5}
+                      <Volume1 size={18} strokeWidth={2.1} aria-hidden="true" />
+                    {:else}
+                      <Volume2 size={18} strokeWidth={2.1} aria-hidden="true" />
+                    {/if}
+                  </button>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    bind:value={musicVolume}
+                    disabled={musicTrack === null}
+                    aria-label={localeStore.current === 'en' ? 'Meditation music volume' : 'Âm lượng nhạc thiền'}
+                    class="meditation-volume-slider"
+                  />
+                </div>
+              </div>
               <div class="meditation-sound-picker__grid">
             <button class="meditation-sound-picker__tile" class:selected={musicTrack === null} type="button" aria-pressed={musicTrack === null} onclick={() => musicTrack = null}>
               <span class="meditation-sound-picker__icon" aria-hidden="true">{AMBIENT_SOUND_OPTIONS[0].icon}</span>
@@ -274,6 +317,43 @@
               </div>
             {:else if tab === 'ambient'}
               <p class="meditation-chooser__panel-note">{localizeUi('Âm thanh nền (không bắt buộc)')} · {localizeUi('Âm thanh phụ trợ tự nhiên')}</p>
+              <div class="meditation-volume-card" class:disabled={ambientSound === 'none'}>
+                <div class="meditation-volume-card__header">
+                  <span class="meditation-volume-card__title">
+                    <span aria-hidden="true">🌊</span> {localeStore.current === 'en' ? 'Ambient Sound Volume' : 'Âm lượng âm thanh khác'}
+                  </span>
+                  <span class="meditation-volume-card__value">
+                    {ambientSound === 'none' ? (localeStore.current === 'en' ? 'Muted' : 'Đang tắt') : `${Math.round(ambientVolume * 100)}%`}
+                  </span>
+                </div>
+                <div class="meditation-volume-card__control">
+                  <button
+                    type="button"
+                    class="meditation-volume-mute-btn"
+                    aria-label={ambientVolume === 0 ? (localeStore.current === 'en' ? 'Unmute' : 'Bật âm') : (localeStore.current === 'en' ? 'Mute' : 'Tắt âm')}
+                    onclick={() => ambientVolume = ambientVolume === 0 ? 0.6 : 0}
+                    disabled={ambientSound === 'none'}
+                  >
+                    {#if ambientVolume === 0 || ambientSound === 'none'}
+                      <VolumeX size={18} strokeWidth={2.1} aria-hidden="true" />
+                    {:else if ambientVolume < 0.5}
+                      <Volume1 size={18} strokeWidth={2.1} aria-hidden="true" />
+                    {:else}
+                      <Volume2 size={18} strokeWidth={2.1} aria-hidden="true" />
+                    {/if}
+                  </button>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    bind:value={ambientVolume}
+                    disabled={ambientSound === 'none'}
+                    aria-label={localeStore.current === 'en' ? 'Ambient sound volume' : 'Âm lượng âm thanh khác'}
+                    class="meditation-volume-slider"
+                  />
+                </div>
+              </div>
               <div class="meditation-sound-picker__grid">
 
             {#each AMBIENT_SOUND_OPTIONS as option (option.id)}
@@ -385,7 +465,7 @@
 {/if}
 <style>
   .meditation-chooser:not([open]){display:none}
-.meditation-chooser{box-sizing:border-box;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;border:0;position:fixed;z-index:10000;inset:0;display:grid;overflow-y:auto;place-items:center;padding:20px;background:rgba(20,16,28,.7);backdrop-filter:blur(8px);animation:chooser-fade .18s ease-out}
+.meditation-chooser{box-sizing:border-box;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;border:0;position:fixed;z-index:10000;inset:0;display:grid;overflow-y:auto;place-items:center;padding:20px;background:rgba(20,16,28,.7);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);animation:chooser-fade .18s ease-out}
 .meditation-chooser__dialog{box-sizing:border-box;width:min(620px,100%);max-height:calc(100dvh - 40px);overflow-y:auto;padding:24px;border:1px solid var(--border);border-radius:24px;background:var(--white);box-shadow:0 24px 70px rgba(32,22,12,.28);color:var(--text);animation:chooser-rise .22s cubic-bezier(.2,.8,.2,1)}
 header{display:flex;align-items:center;gap:13px;margin-bottom:18px}
 header>span{font-size:38px}
@@ -422,8 +502,7 @@ button:focus-visible,input:focus-visible{outline:3px solid color-mix(in srgb,#72
 }
 
 
-.meditation-chooser{padding:max(20px,var(--app-safe-top,env(safe-area-inset-top,0px))) 20px max(20px,env(safe-area-inset-bottom,0px))}
-.meditation-chooser__dialog{max-height:calc(100dvh - max(20px,var(--app-safe-top,env(safe-area-inset-top,0px))) - max(20px,env(safe-area-inset-bottom,0px)))}.meditation-chooser{padding:max(8px,var(--app-safe-top,env(safe-area-inset-top,0px))) 8px max(8px,env(safe-area-inset-bottom,0px))}
+.meditation-chooser{padding:max(8px,var(--app-safe-top,env(safe-area-inset-top,0px))) 8px max(8px,env(safe-area-inset-bottom,0px))}
 .meditation-chooser__dialog{max-height:calc(100dvh - max(8px,var(--app-safe-top,env(safe-area-inset-top,0px))) - max(8px,env(safe-area-inset-bottom,0px)))}
   button{min-height:44px}
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]){min-height:44px}
@@ -439,9 +518,9 @@ button:focus-visible,input:focus-visible{outline:3px solid color-mix(in srgb,#72
   .meditation-chooser .meditation-chooser__dialog > header h2,.meditation-chooser .meditation-chooser__dialog > header p{color:inherit}
   header p,legend,.meditation-chooser fieldset>small,.meditation-chooser__custom,.meditation-chooser__check,.meditation-chooser__range{color:inherit}
   fieldset{border-color:var(--border2)}
-  .meditation-chooser__tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--radius-sm);padding-bottom:var(--radius-control)}
-  .meditation-chooser__tabs button{min-width:0;min-height:44px;padding:var(--radius-sm);border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:inherit;font:inherit;font-size:var(--font-size-meta);line-height:1.5;white-space:normal;overflow-wrap:break-word}
-  .meditation-chooser__tabs button[aria-selected='true']{border-bottom-color:var(--gold);color:var(--gold);font-weight:700}
+  .meditation-chooser__tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;margin-bottom:var(--radius-control);background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-control)}
+  .meditation-chooser__tabs button{min-width:0;min-height:44px;padding:var(--radius-sm) 4px;border:1px solid transparent;border-radius:calc(var(--radius-control) - 4px);background:transparent;color:var(--text2);font:inherit;font-size:var(--font-size-body);font-weight:600;line-height:1.3;white-space:normal;overflow-wrap:break-word;cursor:pointer;transition:background-color var(--motion-press) var(--ease-standard),border-color var(--motion-press) var(--ease-standard),color var(--motion-press) var(--ease-standard)}
+  .meditation-chooser__tabs button[aria-selected='true']{background:linear-gradient(145deg,var(--gold2) 0%,var(--gold) 65%,color-mix(in srgb,var(--gold) 85%,var(--on-gold)) 100%);border-color:color-mix(in srgb,var(--card) 42%,var(--gold));color:var(--on-gold);font-weight:700;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--card) 45%,transparent),var(--shadow-sm)}
   .meditation-chooser__panels{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:var(--radius-sm)}
   .meditation-chooser__panels .meditation-sound-picker__grid{overflow:visible;overscroll-behavior:auto}
   .meditation-chooser__panel-note{margin:0 0 var(--radius-control);font-size:.75rem;line-height:1.5}
@@ -466,10 +545,73 @@ button:focus-visible,input:focus-visible{outline:3px solid color-mix(in srgb,#72
   .meditation-audio-tile__select { position: absolute; inset: 0; width: 100%; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
   .meditation-tile-status button { position: relative; pointer-events: auto; min-width: 44px; min-height: 44px; }
   .audio-badge-default { font-size: 11px; color: var(--muted); }
-  .audio-badge-saved { font-size: 11px; color: #059669; font-weight: 600; }
+  .audio-badge-saved { font-size: 11px; color: var(--green-ok); font-weight: 600; }
   .audio-badge-busy { font-size: 11px; color: var(--gold); font-weight: 700; }
-  .audio-btn-download { padding: 3px 8px; border-radius: 8px; border: 1px solid var(--gold); background: var(--gold-light); color: var(--brown); font-size: 11px; font-weight: 700; cursor: pointer; min-height: 28px; display: inline-flex; align-items: center; gap: 4px; transition: 0.15s; }
-  .audio-btn-download:hover { background: var(--gold); color: #fff; }
-  .audio-btn-delete { padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border); background: transparent; cursor: pointer; font-size: 11px; min-height: 26px; display: inline-flex; align-items: center; transition: 0.15s; }
-  .audio-btn-delete:hover { background: #fee2e2; border-color: #ef4444; }
+  .audio-btn-download { padding: 3px 8px; border-radius: 8px; border: 1px solid var(--gold); background: var(--gold-light); color: var(--on-gold); font-size: 11px; font-weight: 700; cursor: pointer; min-height: 28px; display: inline-flex; align-items: center; gap: 4px; transition: 0.15s; }
+  .audio-btn-download:hover { background: var(--gold); color: var(--on-gold); }
+  .audio-btn-delete { padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--text2); cursor: pointer; font-size: 11px; min-height: 26px; display: inline-flex; align-items: center; transition: 0.15s; }
+  .audio-btn-delete:hover { background: color-mix(in srgb, var(--red) 14%, transparent); border-color: var(--red); color: var(--danger-text); }
+  .meditation-volume-card {
+    margin: 0 0 12px;
+    padding: 10px 14px;
+    border: 1px solid var(--border2);
+    border-radius: var(--radius-control);
+    background: var(--bg2);
+    color: var(--text);
+    transition: opacity 0.2s ease;
+  }
+  .meditation-volume-card.disabled {
+    opacity: 0.5;
+  }
+  .meditation-volume-card__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+    font-size: var(--font-size-label);
+    font-weight: 600;
+  }
+  .meditation-volume-card__title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .meditation-volume-card__value {
+    color: var(--gold);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .meditation-volume-card__control {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .meditation-volume-mute-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    cursor: pointer;
+    font-size: 1.15rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: inherit;
+  }
+  .meditation-volume-mute-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+  .meditation-volume-slider {
+    flex: 1;
+    min-height: 44px;
+    height: 6px;
+    accent-color: var(--gold);
+    cursor: pointer;
+  }
+  .meditation-volume-slider:disabled {
+    cursor: not-allowed;
+  }
 </style>

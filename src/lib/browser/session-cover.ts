@@ -1,8 +1,11 @@
 import { throwIfAborted } from './abort-signal';
+import { publicMediaFallback } from './public-media-fallback';
 import { coverRemoteFallback } from '$lib/domain/cover-url';
 import { fetchWithDeadline } from './network-deadline';
 import { CONTENT_IMAGE_CACHE } from '$lib/contracts/content-updates';
 import { resolvePublicUpdateUrl } from './native-api';
+import { NATIVE_BACKEND_ORIGINS } from './native-backend-origin';
+import { openOfflineResponseCache, type OfflineResponseCache } from './offline-response-cache';
 
 const CACHE = CONTENT_IMAGE_CACHE;
 interface CoverEntry {
@@ -57,19 +60,21 @@ export function getSessionCover(source: string): Promise<string> {
 }
 
 export function offlineImageRemoteSource(source: string): string {
+  const fallback = coverRemoteFallback(source);
+  if (fallback.startsWith('https://quangtu.vn/covers/')) return fallback;
   try {
     const url = new URL(source, 'https://quangtu.vn');
     if (url.hostname === 'quangtu.vn' && url.pathname.startsWith('/api/media/')) {
       return `https://media.quangtu.vn/${url.pathname.slice('/api/media/'.length)}${url.search}`;
     }
   } catch { /* URL cũ vẫn đi theo resolver bìa hiện có. */ }
-  return coverRemoteFallback(source) || source;
+  return fallback || source;
 }
 
 async function loadCoverBlob(source: string, signal?: AbortSignal, requireFresh = false): Promise<Blob> {
-    let cache: Cache | undefined;
+    let cache: OfflineResponseCache | undefined;
     let saved: Response | undefined;
-    try { cache = await caches.open(CACHE); saved = await cache.match(source); } catch { /* Storage can be unavailable. */ }
+    try { cache = await openOfflineResponseCache(CACHE); saved = await cache.match(source); } catch { /* Storage can be unavailable. */ }
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
     if (!requireFresh && saved && (offline || Date.now() - Number(saved.headers.get('x-cover-saved-at')) < DAY)) {
       return saved.blob();
@@ -84,7 +89,18 @@ async function loadCoverBlob(source: string, signal?: AbortSignal, requireFresh 
       ? source.startsWith('/covers/') ? resolvePublicUpdateUrl(`/api/media${source}`)
         : source.startsWith('/api/media/') ? resolvePublicUpdateUrl(source) : ''
       : '';
-    for (const url of [...new Set([...(requireFresh ? [offlineImageRemoteSource(source)] : []), source, ...(!offline ? [coverRemoteFallback(source)] : []), apiFallback].filter(Boolean))]) {
+    const remoteSource = offlineImageRemoteSource(source);
+    const legacyWorkerSource = source.startsWith('https://quangtu.vn/api/media/')
+      ? NATIVE_BACKEND_ORIGINS[0] + source.slice('https://quangtu.vn'.length)
+      : undefined;
+    const candidates = [
+      ...(requireFresh ? [remoteSource] : []),
+      source,
+      ...(!offline ? [legacyWorkerSource, remoteSource, publicMediaFallback(remoteSource)] : []),
+      apiFallback,
+    ];
+    for (const url of new Set(candidates)) {
+      if (!url) continue;
       try {
         const response = await fetchWithDeadline(url, { credentials: 'omit', cache: requireFresh ? 'reload' : 'force-cache', signal }, 8000);
         if (!response.ok || !(response.headers.get('content-type') || '').startsWith('image/')) { await response.body?.cancel(); continue; }
@@ -105,7 +121,7 @@ export async function saveCoverOffline(source: string, signal?: AbortSignal): Pr
   throwIfAborted(signal);
   const blob = await loadCoverBlob(source, signal, true);
   throwIfAborted(signal);
-  const cache = await caches.open(CACHE);
+  const cache = await openOfflineResponseCache(CACHE);
   await cache.put(source, new Response(blob, { headers: { 'content-type': blob.type, 'x-cover-saved-at': String(Date.now()) } }));
 }
 
@@ -120,10 +136,10 @@ export function savedContentImages(node: HTMLElement) {
       if (seen.has(image)) continue;
       seen.add(image);
       let source = image.getAttribute('src');
-      if (!source || typeof caches === 'undefined') continue;
+      if (!source) continue;
       if (!/^(?:https:|\/|blob:|data:)/u.test(source)) source = `/${source}`;
       try {
-        const response = await (await caches.open(CACHE)).match(source);
+        const response = await (await openOfflineResponseCache(CACHE)).match(source);
         if (!response || disposed || !node.contains(image)) continue;
         const blob = await response.blob();
         if (disposed || !node.contains(image)) continue;
@@ -216,3 +232,4 @@ export function sessionCover(image: HTMLImageElement, source: string) {
     },
   };
 }
+

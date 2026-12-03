@@ -20,6 +20,53 @@ import {
 
 type Repository = ReturnType<typeof createPracticeCommunityRepository>;
 const DEFAULT_TIME_ZONE = 'Asia/Ho_Chi_Minh';
+const LEGACY_BACKFILL_TTL_MS = 5 * 60_000;
+const MAX_BACKFILL_CACHE_ENTRIES = 1_000;
+const legacyBackfillChecked = new WeakMap<object, Map<string, number>>();
+
+async function ensureLegacyBackfillOnce(
+  cacheScope: object | undefined,
+  repository: Repository,
+  owner: string,
+  nowMs: number,
+): Promise<void> {
+  if (!repository.backfillLegacyPracticeLogs) return;
+  if (!cacheScope) {
+    await repository.backfillLegacyPracticeLogs(owner);
+    return;
+  }
+  let ownerMap = legacyBackfillChecked.get(cacheScope);
+  if (!ownerMap) {
+    ownerMap = new Map<string, number>();
+    legacyBackfillChecked.set(cacheScope, ownerMap);
+  }
+  const expiresAt = ownerMap.get(owner);
+  if (expiresAt !== undefined && expiresAt > nowMs) return;
+  await repository.backfillLegacyPracticeLogs(owner);
+  if (ownerMap.size >= MAX_BACKFILL_CACHE_ENTRIES) {
+    const oldestKey = ownerMap.keys().next().value;
+    if (oldestKey !== undefined) ownerMap.delete(oldestKey);
+  }
+  ownerMap.set(owner, nowMs + LEGACY_BACKFILL_TTL_MS);
+}
+
+function mapProfileRow(profileRow: Awaited<ReturnType<Repository['getProfile']>>) {
+  return profileRow ? {
+    leaderboardOptIn: profileRow.leaderboard_opt_in === 1,
+    presenceOptIn: profileRow.presence_opt_in === 1,
+    selectedBadge: profileRow.selected_badge as PracticeBadgeId | null,
+    timeZone: validTimeZone(profileRow.time_zone),
+    publicProfile: profileRow.public_author_id ? {
+      authorId: profileRow.public_author_id, moderationStatus: profileRow.public_moderation_status,
+      moderationReason: profileRow.public_moderation_reason ?? null, revision: profileRow.public_revision,
+    } : null,
+  } : {
+    leaderboardOptIn: true,
+    presenceOptIn: true,
+    selectedBadge: null,
+    timeZone: DEFAULT_TIME_ZONE,
+  };
+}
 
 export function createPracticeCommunityService(
   context: CloudflareRequestContext,
@@ -34,27 +81,9 @@ export function createPracticeCommunityService(
     if (!owner) throw new ServerInputError(401, 'authentication_required', 'Cần đăng nhập.');
     return owner;
   };
+  const backfillScope = () => (bindings?.DB as object | undefined) ?? (repository as object);
 
-  const privateProgress = async () => {
-    const owner = ownerId();
-    await repository.backfillLegacyPracticeLogs?.(owner);
-    const profileRow = await repository.getProfile(owner);
-    const profile = profileRow ? {
-      leaderboardOptIn: profileRow.leaderboard_opt_in === 1,
-      presenceOptIn: profileRow.presence_opt_in === 1,
-      selectedBadge: profileRow.selected_badge as PracticeBadgeId | null,
-      timeZone: validTimeZone(profileRow.time_zone),
-      publicProfile: profileRow.public_author_id ? {
-        authorId: profileRow.public_author_id, moderationStatus: profileRow.public_moderation_status,
-        moderationReason: profileRow.public_moderation_reason ?? null, revision: profileRow.public_revision,
-      } : null,
-    } : {
-      leaderboardOptIn: true,
-      presenceOptIn: true,
-      selectedBadge: null,
-      timeZone: DEFAULT_TIME_ZONE,
-    };
-    const current = now();
+  const computeActivityMetrics = async (owner: string, timeZone: string, current: Date) => {
     const [activitiesResult, totals, breakdownResult] = await Promise.all([
       listAllAcceptedActivities(repository, owner, current.toISOString()),
       repository.acceptedTotals(owner),
@@ -65,8 +94,8 @@ export function createPracticeCommunityService(
       acceptedDurationSeconds: Number(row.accepted_duration_seconds),
       completedAt: row.completed_at,
     }));
-    const aggregates = aggregatePracticeDays(activities, profile.timeZone);
-    const today = dateKeyInTimeZone(current, profile.timeZone);
+    const aggregates = aggregatePracticeDays(activities, timeZone);
+    const today = dateKeyInTimeZone(current, timeZone);
     const streaks = calculatePracticeStreaks(aggregates, today);
     const badges = earnedPracticeBadges({ longestStreak: streaks.longest, totalAcceptedCount: totals.acceptedCount });
     const breakdown = (breakdownResult.results ?? []).map((row) => ({
@@ -80,16 +109,27 @@ export function createPracticeCommunityService(
       acceptedDurationSeconds: Number(row.accepted_duration_seconds),
     }));
     return {
-      profile: {
-        ...profile,
-        selectedBadge: normalizeSelectedPracticeBadge(profile.selectedBadge, badges),
-      },
       heatmap: buildPracticeHeatmap(aggregates, today),
       streaks,
       badges,
       totals,
       breakdown,
       today,
+    };
+  };
+
+  const privateProgress = async () => {
+    const owner = ownerId();
+    const current = now();
+    await ensureLegacyBackfillOnce(backfillScope(), repository, owner, current.getTime());
+    const profile = mapProfileRow(await repository.getProfile(owner));
+    const metrics = await computeActivityMetrics(owner, profile.timeZone, current);
+    return {
+      profile: {
+        ...profile,
+        selectedBadge: normalizeSelectedPracticeBadge(profile.selectedBadge, metrics.badges),
+      },
+      ...metrics,
     };
   };
 
@@ -104,18 +144,28 @@ export function createPracticeCommunityService(
       const selectedCandidate = row.selectedBadge == null || row.selectedBadge === ''
         ? null
         : String(row.selectedBadge) as PracticeBadgeId;
-      const progress = await privateProgress();
-      const selectedBadge = normalizeSelectedPracticeBadge(selectedCandidate, progress.badges);
+      const owner = ownerId();
+      const current = now();
+      await ensureLegacyBackfillOnce(backfillScope(), repository, owner, current.getTime());
+      const metrics = await computeActivityMetrics(owner, timeZone, current);
+      const selectedBadge = normalizeSelectedPracticeBadge(selectedCandidate, metrics.badges);
       if (selectedCandidate && !selectedBadge) {
         throw new ServerInputError(400, 'badge_not_earned', 'Huy hiệu chưa được mở khóa.');
       }
-      await repository.upsertProfile(ownerId(), {
+      await repository.upsertProfile(owner, {
         timeZone, leaderboardOptIn, presenceOptIn, selectedBadge,
       }, now().toISOString());
       if (leaderboardOptIn || presenceOptIn) {
-        await createCommunityModerationRepository(bindings).submitProfile(ownerId(), createId(), now().toISOString());
+        await createCommunityModerationRepository(bindings).submitProfile(owner, createId(), now().toISOString());
       }
-      return privateProgress();
+      const updatedProfile = mapProfileRow(await repository.getProfile(owner));
+      return {
+        profile: {
+          ...updatedProfile,
+          selectedBadge: normalizeSelectedPracticeBadge(updatedProfile.selectedBadge, metrics.badges),
+        },
+        ...metrics,
+      };
     },
 
     async leaderboard() {

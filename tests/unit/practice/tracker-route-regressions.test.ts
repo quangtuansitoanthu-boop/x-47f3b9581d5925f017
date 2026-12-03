@@ -27,12 +27,12 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 function harness() {
   const shown: string[] = [];
   const state = {
-    Date, recommendationClock: new Date(), getVietnamIsoDate, practiceLogUnit,
+    Date, trackerNow: new Date(), getVietnamIsoDate, practiceLogUnit,
     localeStore: { current: 'vi' }, syncSession: { authenticated: false, user: null },
     sessionPrincipalId: () => null, manualLogMutationPending: false,
     manualLogModalOpen: true, isEn: false, logs: [] as PracticeLog[],
     storage: { saveLog: (entry: PracticeLog) => [entry], savePreferences: (next: { trackerOpen: boolean }) => next },
-    preferences: { trackerOpen: false }, recommendationsCollapsed: true, continueReadingCollapsed: true,
+    preferences: { trackerOpen: false }, routineCollapsed: true, continueReadingCollapsed: true,
     showPracticeFeedback: (text: string) => shown.push(text), alertInApp: vi.fn(),
     writeToolUrl: vi.fn(), closeToolUrl: vi.fn(),
     confirmation: 'delete-log', pendingDeleteLogId: 1, pendingDeleteLogIds: [1], t: {},
@@ -73,12 +73,12 @@ describe('practice tracker route day and unit regressions', () => {
     vi.stubGlobal('document', documentEvents); vi.stubGlobal('window', windowEvents);
     const { state } = harness();
     const oldLogs = [log('Lễ Phật')];
-    expect(summarizePracticeStats(oldLogs, 'day', state.recommendationClock).activeDays).toBe(1);
+    expect(summarizePracticeStats(oldLogs, 'day', state.trackerNow).activeDays).toBe(1);
     const dispose = watchCalendarDay(state.refresh);
     expect(vi.getTimerCount()).toBe(1);
     vi.advanceTimersByTime(1101);
-    expect(getVietnamIsoDate(state.recommendationClock)).toBe('2026-11-09');
-    expect(summarizePracticeStats(oldLogs, 'day', state.recommendationClock).activeDays).toBe(0);
+    expect(getVietnamIsoDate(state.trackerNow)).toBe('2026-11-09');
+    expect(summarizePracticeStats(oldLogs, 'day', state.trackerNow).activeDays).toBe(0);
     for (let i = 0; i < 5; i++) state.overlay('cong-phu', true, false);
     expect(vi.getTimerCount()).toBe(1);
     dispose(); expect(vi.getTimerCount()).toBe(0);
@@ -95,13 +95,13 @@ describe('practice tracker route day and unit regressions', () => {
     vi.setSystemTime(new Date('2026-11-10T01:00:00Z'));
     documentEvents.hidden = false;
     documentEvents.dispatchEvent(new Event('visibilitychange'));
-    expect(getVietnamIsoDate(state.recommendationClock)).toBe('2026-11-10');
-    state.recommendationClock = new Date('2026-11-08T16:00:00Z');
+    expect(getVietnamIsoDate(state.trackerNow)).toBe('2026-11-10');
+    state.trackerNow = new Date('2026-11-08T16:00:00Z');
     state.overlay('cong-phu', true, false);
-    expect(getVietnamIsoDate(state.recommendationClock)).toBe('2026-11-10');
+    expect(getVietnamIsoDate(state.trackerNow)).toBe('2026-11-10');
     dispose();
     vi.setSystemTime(new Date('2026-11-11T01:00:00Z'));
     documentEvents.dispatchEvent(new Event('visibilitychange'));
-    expect(getVietnamIsoDate(state.recommendationClock)).toBe('2026-11-10');
+    expect(getVietnamIsoDate(state.trackerNow)).toBe('2026-11-10');
   });
 });

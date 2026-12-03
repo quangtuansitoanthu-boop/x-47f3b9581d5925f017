@@ -38,12 +38,15 @@ export function createRosaryBeadController(
   }
 ): RosaryBeadController {
   const BEAD_GAP = 96;
+  const TAP_SLOP = 5;
   let disposed = false;
   let activePointer: number | null = null;
   let animating = false;
   let currentOffset = 0;
   let lastY = 0;
   let startY = 0;
+  let startX = 0;
+  let maxHorizontalOffset = 0;
   let velocity = 0;
   let resetTimer = 0;
 
@@ -84,6 +87,8 @@ export function createRosaryBeadController(
     if (options.canStartPointer && !options.canStartPointer(event)) return;
     activePointer = event.pointerId;
     startY = event.clientY;
+    startX = event.clientX;
+    maxHorizontalOffset = 0;
     lastY = event.clientY;
     currentOffset = 0;
     velocity = 0;
@@ -96,6 +101,9 @@ export function createRosaryBeadController(
 
   function onPointerMove(event: PointerEvent): void {
     if (event.pointerId !== activePointer || animating) return;
+    if (Number.isFinite(event.clientX)) {
+      maxHorizontalOffset = Math.max(maxHorizontalOffset, Math.abs(event.clientX - startX));
+    }
     velocity = event.clientY - lastY;
     lastY = event.clientY;
     currentOffset = Math.max(-BEAD_GAP * 1.5, Math.min(BEAD_GAP * 1.5, event.clientY - startY));
@@ -110,12 +118,20 @@ export function createRosaryBeadController(
       currentOffset = Math.max(-BEAD_GAP * 1.5, Math.min(BEAD_GAP * 1.5, event.clientY - startY));
     }
     activePointer = null;
+    if (Number.isFinite(event.clientX)) {
+      maxHorizontalOffset = Math.max(maxHorizontalOffset, Math.abs(event.clientX - startX));
+    }
+    if (maxHorizontalOffset >= TAP_SLOP && maxHorizontalOffset >= Math.abs(currentOffset)) {
+      currentOffset = 0;
+      options.onRender(0, true);
+      return;
+    }
     animateResolution(resolveRosaryGesture(
       options.getDirection(),
       currentOffset,
       velocity,
       BEAD_GAP,
-      Math.abs(currentOffset) < 5
+      Math.abs(currentOffset) < TAP_SLOP
     ));
   }
 
@@ -129,17 +145,17 @@ export function createRosaryBeadController(
   }
 
   function onKeyDown(event: KeyboardEvent): void {
-    if (animating) return;
     if (event.target instanceof Element && event.target !== element && event.target.closest('button,input,select,textarea')) return;
-    if ((event.key === 'Enter' || event.key === ' ') && event.target === element) {
+    const tap = (event.key === 'Enter' || event.key === ' ') && event.target === element;
+    if (!tap && event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    if (event.repeat || animating) return;
+    if (tap) {
       animateResolution(resolveRosaryGesture(options.getDirection(), 0, 0, BEAD_GAP, true));
-      event.preventDefault();
       return;
     }
-    if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
     const offset = event.key === 'ArrowDown' ? BEAD_GAP : -BEAD_GAP;
     animateResolution(resolveRosaryGesture(options.getDirection(), offset, 0, BEAD_GAP, false));
-    event.preventDefault();
   }
 
   // Native HTML dragging cancels the pointer stream before a bead can be released.

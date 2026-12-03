@@ -41,7 +41,7 @@
   }
 
   function roleLabel(value: AdminMemberRole): string {
-    return { user: 'Thành viên', ctv: 'Cộng tác viên', admin: 'Quản trị viên' }[value];
+    return value === 'admin' ? 'Quản trị viên' : 'Thành viên';
   }
 
   onMount(() => {
@@ -79,7 +79,7 @@
       <label for="member-role">Vai trò</label>
       <select id="member-role" name="role" bind:value={role} disabled={member.isSelf} aria-describedby={member.isSelf ? 'self-role-note' : undefined}>
         <option value="user">Thành viên</option>
-        <option value="ctv">Cộng tác viên</option><option value="admin">Quản trị viên</option>
+        <option value="admin">Quản trị viên</option>
       </select>
       {#if member.isSelf}<p id="self-role-note" class="field-note">Bạn không thể tự hạ quyền của tài khoản đang đăng nhập.</p>{/if}
       {#if error}<p class="admin-member-form-error" role="alert">{error}</p>{/if}

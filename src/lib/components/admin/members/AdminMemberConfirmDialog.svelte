@@ -1,5 +1,6 @@
 <script lang="ts">
   import { acquireScrollLock } from '$lib/browser/scroll-lock';
+  import { isNativeApp } from '$lib/browser/native-platform';
   let releaseBodyScroll: (() => void) | null = null;
   import { onMount } from 'svelte';
   import type { AdminMember } from './admin-member-types';
@@ -26,10 +27,10 @@
   }
 
   onMount(() => {
-    isMobile = typeof window !== 'undefined' && (
+    isMobile = isNativeApp() || (typeof window !== 'undefined' && (
       window.innerWidth < 768 ||
       /iPad|Tablet|Nexus 7|Nexus 10|SM-T|Mobi|iPhone|Android/i.test(navigator.userAgent)
-    );
+    ));
 
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 

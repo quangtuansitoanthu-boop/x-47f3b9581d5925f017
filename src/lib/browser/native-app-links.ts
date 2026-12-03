@@ -1,8 +1,11 @@
 import type { PluginListenerHandle } from '@capacitor/core';
 import { isNativeApp } from './native-platform';
+import { NATIVE_BACKEND_ORIGINS } from './native-backend-origin';
 import { addNotificationActionListener } from './native-notifications';
 import { CALENDAR_WIDGET_DATE_EVENT, parseCalendarWidgetDate } from './calendar-widget-link';
-import { isPracticeWidgetTarget, PRACTICE_WIDGET_OPEN_EVENT } from './practice-widget-link';
+import { isPracticeWidgetTarget, PRACTICE_WIDGET_NAVIGATE_EVENT, PRACTICE_WIDGET_OPEN_EVENT } from './practice-widget-link';
+
+export const WIDGET_GUIDE_OPEN_EVENT = 'quangtu:widget-guide-open';
 
 export function resolveNativeAppPath(value: unknown): string | null {
   if (typeof value !== 'string' || !value || /[\u0000-\u0020\\]/u.test(value)) return null;
@@ -16,7 +19,7 @@ export function resolveNativeAppPath(value: unknown): string | null {
       if (url.protocol === 'vn.quangtu.tutam:') {
         const path = `/${`${url.hostname}${url.pathname}`.replace(/^\/+/, '')}`;
         url = new URL(`${path}${url.search}${url.hash}`, 'https://quangtu.vn');
-      } else if (url.protocol !== 'https:' || !['quangtu.vn', 'www.quangtu.vn'].includes(url.hostname)) {
+      } else if (url.protocol !== 'https:' || !['quangtu.vn', 'www.quangtu.vn', new URL(NATIVE_BACKEND_ORIGINS[0]).hostname].includes(url.hostname)) {
         return null;
       }
     }
@@ -28,6 +31,28 @@ export function resolveNativeAppPath(value: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+// Android retains the cold URL; iOS can return the most recent warm URL.
+const LAUNCH_CONSUMED_KEY = 'tutam_native_launch_consumed_url_v2';
+const WARM_CONSUMED_KEY = 'tutam_native_warm_consumed_url';
+
+function isLaunchUrlConsumed(path: string): boolean {
+  try {
+    const storage = window.sessionStorage;
+    // Bản app cũ lưu cả URL vào khóa ghi nhận liên kết lúc khởi động.
+    return resolveNativeAppPath(storage.getItem(LAUNCH_CONSUMED_KEY)) === path
+      || storage.getItem(WARM_CONSUMED_KEY) === path;
+  } catch {
+    // A restricted browsing session must still be able to open native links.
+    return false;
+  }
+}
+
+function markUrlConsumed(key: string, path: string): void {
+  try {
+    window.sessionStorage.setItem(key, path);
+  } catch {}
 }
 
 export function startNativeAppLinks(navigate: (path: string) => Promise<unknown> | void, beforeNavigate?: () => Promise<void>): () => void {
@@ -56,16 +81,24 @@ export function startNativeAppLinks(navigate: (path: string) => Promise<unknown>
         // Đóng công cụ không nhất thiết đổi URL; chạm lại widget phải mở lại đúng công cụ.
         window.dispatchEvent(new CustomEvent(PRACTICE_WIDGET_OPEN_EVENT, { detail: { path } }));
       }
+      if (target.pathname === '/huong-dan' && target.hash === '#widget-man-hinh-chinh') {
+        window.dispatchEvent(new Event(WIDGET_GUIDE_OPEN_EVENT));
+      }
       return;
     }
     pendingPath = path;
     const generation = ++navigationGeneration;
     try {
+      const canNavigate = () => typeof window === 'undefined'
+        || !isPracticeWidgetTarget(new URL(path, 'https://quangtu.vn'))
+        || window.dispatchEvent(new CustomEvent(PRACTICE_WIDGET_NAVIGATE_EVENT, { cancelable: true, detail: { path } }));
+      // Ask the mounted practice owner before changing its URL or timer state.
+      if (!canNavigate()) return;
       if (beforeNavigate) {
         try { await beforeNavigate(); }
         catch { console.warn('Không thể cập nhật timer native trước khi điều hướng.'); }
       }
-      if (disposed || generation !== navigationGeneration) return;
+      if (disposed || generation !== navigationGeneration || !canNavigate()) return;
       await navigate(path);
       if (disposed || generation !== navigationGeneration || typeof window === 'undefined') return;
       const target = new URL(path, 'https://quangtu.vn');
@@ -89,13 +122,18 @@ export function startNativeAppLinks(navigate: (path: string) => Promise<unknown>
         const target = resolveNativeAppPath(url);
         if (!target) return;
         receivedWarmUrl = true;
+        markUrlConsumed(WARM_CONSUMED_KEY, target);
         void open(target);
       });
       if (disposed) { await handle.remove(); return; }
       appHandle = handle;
-      const launch = await App.getLaunchUrl();
-      // Sự kiện mới hơn phải thắng URL khởi động trả về muộn.
-      if (!disposed && !receivedWarmUrl && launch) await open(launch.url);
+      const launch = resolveNativeAppPath((await App.getLaunchUrl())?.url);
+      if (!disposed && launch) {
+        const shouldOpen = !receivedWarmUrl && !isLaunchUrlConsumed(launch);
+        // Lưu riêng URL khởi động vì liên kết kế tiếp khi app đang mở sẽ ghi đè khóa của nó.
+        markUrlConsumed(LAUNCH_CONSUMED_KEY, launch);
+        if (shouldOpen) await open(launch);
+      }
     } catch {
       console.warn('Không thể đăng ký liên kết native.');
     }

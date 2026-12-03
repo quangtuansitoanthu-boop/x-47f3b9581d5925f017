@@ -56,6 +56,29 @@ function setupCacheFixture() {
 }
 
 describe('quang-tu-facebook-videos cache and offline manager', () => {
+  it('versions online playback by content so a replaced video bypasses the old HTTP cache', () => {
+    const video = manifest.videos.find((item) => item.chapterId === '13481')!;
+    const html = `<video><source src="${video.src}" type="video/mp4"></video>`;
+    expect(withQuangTuVideoSources(html, new Map())).toContain(`src="${video.src}?v=${video.sha256}"`);
+  });
+
+  it('versions the download request while retaining the existing offline cache key', async () => {
+    const store = setupCacheFixture();
+    const video = manifest.videos.find((item) => item.chapterId === '13481')!;
+    const body = new Uint8Array(16);
+    const fetcher = vi.fn(async (_url: string) => new Response(body, {
+      headers: { 'content-type': 'video/mp4', 'content-length': String(body.byteLength) }
+    }));
+    vi.stubGlobal('fetch', fetcher);
+
+    await downloadSingleVideo(video.filename, new AbortController().signal);
+
+    expect(fetcher.mock.calls[0][0]).toBe(`${video.src}?v=${video.sha256}`);
+    expect(store.has(video.src)).toBe(true);
+    expect(await isSingleVideoCached(video.filename)).toBe(true);
+    expect(await readVideoBlobUrl(video.filename)).toMatch(/^blob:/u);
+  });
+
   it('correctly identifies the book and meta properties', () => {
     expect(isQuangTuFacebookBook('tuyen-tap-phap-facebook-quang-tu')).toBe(true);
     expect(isQuangTuFacebookBook('book_tuyen-tap-phap-facebook-quang-tu')).toBe(true);
@@ -101,7 +124,7 @@ describe('quang-tu-facebook-videos cache and offline manager', () => {
   it('downloads all videos and allows clearing all', async () => {
     const store = setupCacheFixture();
     const fetcher = vi.fn(async (url: string) => {
-      const filename = url.split('/').pop()!;
+      const filename = new URL(url).pathname.split('/').pop()!;
       const item = manifest.videos.find((v) => v.filename === filename);
       const bytes = item ? item.bytes : 1000;
       return new Response(new Uint8Array(bytes), {
@@ -189,6 +212,6 @@ describe('quang-tu-facebook-videos cache and offline manager', () => {
     `;
     const cachedUrls = new Map<string, string>();
     const transformed = withQuangTuVideoSources(sampleHtml, cachedUrls);
-    expect(transformed).toContain('src="https://media.quangtu.vn/videos/fb-video-1590804654-1.mp4"');
+    expect(transformed).toContain(`src="${manifest.videos[0].src}?v=${manifest.videos[0].sha256}"`);
   });
 });

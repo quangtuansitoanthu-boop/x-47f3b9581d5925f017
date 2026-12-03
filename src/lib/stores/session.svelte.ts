@@ -3,8 +3,11 @@ import type { PageSessionDTO } from '$lib/server/auth/types';
 import { announceOfflinePdfPrincipal } from '$lib/browser/offline-pdf-resolver';
 import { resolveApiUrl } from '$lib/browser/native-api';
 import { isNativeApp } from '$lib/browser/native-platform';
+import { requestDeadline } from '$lib/browser/network-deadline';
 import { afterNativeAuthMutation, isNativeAuthMutationActive, nativeAuthMutationRevision } from '$lib/browser/native-auth-transaction';
 import { selectTalkCatalogPrincipal } from '$lib/browser/talk-catalog-cache';
+import '$lib/browser/divination-storage';
+import { pendingSpiritualToolsPurgePrincipals, retryPendingSpiritualToolsPurges, selectSpiritualToolsSession } from '$lib/browser/spiritual-tools-operations';
 
 export const SESSION_CONTEXT = Symbol('quangtu-session');
 const SESSION_CHANGED_EVENT = 'quangtu:session-changed';
@@ -32,8 +35,8 @@ export interface SessionStore {
 let browserSessionStore: SessionStore | null = null;
 let deferredSessionRefresh: { store: SessionStore; snapshot: PageSessionDTO } | null = null;
 
-export function detectUserRole(email?: string, name?: string, serverRole?: string): 'user' | 'ctv' | 'admin' {
-  if (serverRole === 'admin' || serverRole === 'ctv') return serverRole;
+export function detectUserRole(email?: string, name?: string, serverRole?: string): 'user' | 'admin' {
+  if (serverRole === 'admin') return 'admin';
   return 'user';
 }
 
@@ -178,13 +181,17 @@ async function fetchSession(
   if (isNativeAuthMutationActive() || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
     return retained;
   }
+  const deadline = requestDeadline();
   try {
     const response = await fetch(resolveApiUrl('/api/session'), {
+      signal: deadline.signal,
       headers: { accept: 'application/json' },
       cache: 'no-store',
       credentials: 'include',
     });
     if (response.status === 401) {
+      const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
+      if (isNativeApp() && contentType.includes('text/html')) return retained;
       if (ownsRead()) clearLocalSession();
       onVerified();
       return normalizeSession(ANONYMOUS_SESSION);
@@ -211,6 +218,8 @@ async function fetchSession(
   } catch {
     // Mất mạng hoặc server lỗi kết nối: cho phép giữ phiên offline đã lưu để người dùng đọc sách
     return retained;
+  } finally {
+    deadline.dispose();
   }
 }
 
@@ -231,6 +240,20 @@ export function createSessionStore(initial: PageSessionDTO, initialVerified = in
   let expiryTimer: ReturnType<typeof setTimeout> | null = null;
   let active = false;
   let sessionGeneration = 0;
+
+  function selectSpiritualTools(recover: boolean): void {
+    if (typeof window === 'undefined') return;
+    selectSpiritualToolsSession(session.authenticated ? session.user?.id ?? null : null, verifiedPrincipal, session.csrfToken);
+    if (!recover) return;
+    try {
+      if (!pendingSpiritualToolsPurgePrincipals().length) return;
+      const snapshot = session;
+      void retryPendingSpiritualToolsPurges().then(() => {
+        if (session === snapshot) selectSpiritualToolsSession(session.authenticated ? session.user?.id ?? null : null, verifiedPrincipal, session.csrfToken);
+      }).catch(() => undefined); // Receipt stays pending; no new request or recurring retry loop.
+    } catch { /* Retain pending receipts when browser storage is unavailable. */ }
+  }
+  selectSpiritualTools(true);
 
   function emit(): void {
     if (!active || typeof window === 'undefined') return;
@@ -270,6 +293,7 @@ export function createSessionStore(initial: PageSessionDTO, initialVerified = in
     verification = session.authenticated ? verified ? 'verified' : 'cached' : 'anonymous';
     initialResolutionComplete = true;
     verifiedPrincipal = verified;
+    selectSpiritualTools(session.authenticated && verified);
     if (active) selectTalkCatalogPrincipal(session.authenticated ? session.user?.id ?? null : null, session.user?.role ?? 'guest', verified);
     scheduleExpiryRefresh();
     emit();

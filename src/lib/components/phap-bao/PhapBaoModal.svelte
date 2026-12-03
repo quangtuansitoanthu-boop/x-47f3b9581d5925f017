@@ -14,6 +14,7 @@
   import type { PhapBaoItemRecord } from '$lib/server/services/phap-bao';
   import { fetchWithSessionRefresh, requireBrowserCsrf } from '$lib/browser/session-csrf';
   import { isHtmlResponse } from '$lib/browser/native-api';
+  import { isNativeApp, nativePlatform } from '$lib/browser/native-platform';
   import { getLocaleContext } from '$lib/stores/locale.svelte';
 
   interface Props {
@@ -92,18 +93,20 @@
     savingShopeeLink = true;
     saveShopeeMsg = null;
     try {
-      const csrf = await requireBrowserCsrf().catch(() => '');
+      const csrf = await requireBrowserCsrf();
       const res = await fetchWithSessionRefresh('/api/admin/phap-bao/link-shopee', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          ...(csrf ? { 'x-csrf-token': csrf } : {})
+          'x-csrf-token': csrf
         },
         body: JSON.stringify({ link_shopee: trimmed })
       });
-      const data = (await res.json()) as { success?: boolean; error?: string; message?: string };
-      if (!res.ok) {
-        throw new Error(data.message || data.error || 'Không thể lưu đường link Shopee.');
+      const fallbackMessage = isEn ? 'Could not save the Shopee link.' : 'Không thể lưu đường link Shopee.';
+      if (isHtmlResponse(res)) throw new Error(fallbackMessage);
+      const data = (await res.json()) as { success?: boolean; error?: string | { message?: string }; message?: string };
+      if (!res.ok || data.success !== true) {
+        throw new Error(data.message || (typeof data.error === 'string' ? data.error : data.error?.message) || fallbackMessage);
       }
       saveShopeeMsg = { type: 'success', text: '✅ Đã lưu và cập nhật đường link Shopee thành công!' };
       await loadItems();
@@ -431,17 +434,23 @@
 
       // 1. Ghi nhận lịch sử thỉnh ngầm (không await để tránh làm chậm điều hướng)
       if (session.authenticated && session.user?.id) {
-        void fetchWithSessionRefresh('/api/phap-bao/claim', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            itemId: items.find((i) => i.link_shopee === shopeeUrl)?.id || items[0]?.id || null,
-            itemTitle: isEn ? 'Buddhist Scriptures & Dharma Treasures (Shopee fee 5,000₫ · Free items 0₫)' : 'Ấn Phẩm Kinh & Pháp Bảo (Phí sàn 5.000đ · Pháp bảo 0đ)',
-            itemLoai: 'hon_hop',
-            danhHieu: isEn ? (targetTitleConfig.displayNameEn || targetTitleConfig.displayName) : targetTitleConfig.displayName,
-            shopeeUrl
-          })
-        }).catch(() => {});
+        const principal = session.user.id;
+        void (async () => {
+          const csrf = await requireBrowserCsrf();
+          if (!session.authenticated || session.user?.id !== principal) return;
+          const response = await fetchWithSessionRefresh('/api/phap-bao/claim', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+            body: JSON.stringify({
+              itemId: items.find((i) => i.link_shopee === shopeeUrl)?.id || items[0]?.id || null,
+              itemTitle: isEn ? 'Buddhist Scriptures & Dharma Treasures (Shopee fee 5,000₫ · Free items 0₫)' : 'Ấn Phẩm Kinh & Pháp Bảo (Phí sàn 5.000đ · Pháp bảo 0đ)',
+              itemLoai: 'hon_hop',
+              danhHieu: isEn ? (targetTitleConfig.displayNameEn || targetTitleConfig.displayName) : targetTitleConfig.displayName,
+              shopeeUrl
+            })
+          });
+          if (!response.ok) throw new Error('phap-bao-claim-unavailable');
+        })().catch(() => { console.warn('phap-bao-claim-unavailable'); });
       }
 
       // Xoá bản nháp sau khi chuyển sang link Shopee
@@ -450,8 +459,10 @@
 
       // 2. Mở Shopee: Trên điện thoại ưu tiên kích hoạt mở App Shopee
       if (typeof window !== 'undefined') {
-        const isMobile = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-        const isAndroid = /Android/i.test(navigator.userAgent);
+        const native = isNativeApp();
+        const platform = nativePlatform();
+        const isAndroid = native ? platform === 'android' : (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent));
+        const isMobile = native || (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent));
 
         if (isMobile) {
           if (isAndroid) {
@@ -461,8 +472,8 @@
             const intentUrl = `intent://${rawNoProtocol}#Intent;scheme=https;package=com.shopee.vn;S.browser_fallback_url=${encodeURIComponent(shopeeUrl)};end`;
             window.location.href = intentUrl;
           } else {
-            // iOS (iPhone/iPad): Điều hướng trực tiếp bằng window.location kích hoạt Universal Links mở App Shopee
-            window.location.href = shopeeUrl;
+            // iOS: Dùng window.open để không hijack WKWebView và kích hoạt Universal Links mở Safari / Shopee
+            window.open(shopeeUrl, '_blank', 'noopener,noreferrer');
           }
         } else {
           // Máy tính để bàn: Mở tab mới
@@ -731,9 +742,9 @@
               <h3 class="pb-view-heading">{isEn ? 'Select Sacred Name to Recite and Copy' : 'Chọn Danh Hiệu Phát Tâm Chép'}</h3>
               <p class="pb-view-desc">
                 {#if isEn}
-                  <strong class="pb-country-badge">⚠️ Only available when you are in Vietnam.</strong> Devoutly type <strong>108 recitations of the sacred name</strong> to receive Buddhist scriptures and Dharma treasures for practice via Shopee. Each request is <strong>5,000₫</strong> (to cover Shopee platform fees; all Dharma treasures are <strong>free of charge</strong>).
+                  <strong class="pb-country-badge">⚠️ Only available when you are in Vietnam.</strong> Devoutly type <strong>108 recitations of the sacred name</strong> to receive Buddhist scriptures and Dharma treasures for practice via Shopee. Each request is <strong>5,000₫</strong> (to cover Shopee platform fees; all Dharma treasures are <strong>free of charge</strong>). Dharma treasures and scriptures depend on each printing and distribution release, so if items in the cart are out of stock when you request, please kindly understand.
                 {:else}
-                  <strong class="pb-country-badge">⚠️ Chỉ khả dụng khi bạn ở Việt Nam.</strong> Chí thành gõ đủ <strong>108 biến danh hiệu</strong> để thỉnh kinh sách, pháp bảo về tu tập qua Shopee. Mỗi đơn thỉnh có giá <strong>5.000đ</strong> (để duy trì phí sàn Shopee, còn pháp bảo đều được <strong>tặng miễn phí</strong>).
+                  <strong class="pb-country-badge">⚠️ Chỉ khả dụng khi bạn ở Việt Nam.</strong> Chí thành gõ đủ <strong>108 biến danh hiệu</strong> để thỉnh kinh sách, pháp bảo về tu tập qua Shopee. Mỗi đơn thỉnh có giá <strong>5.000đ</strong> (để duy trì phí sàn Shopee, còn pháp bảo đều được <strong>tặng miễn phí</strong>). Pháp bảo và kinh sách sẽ tuỳ theo từng đợt ấn tống, do đó khi thỉnh mà pháp bảo trên giỏ hàng đã hết mong quý vị hoan hỷ cho.
                 {/if}
               </p>
             </div>
@@ -1303,9 +1314,10 @@
   .pb-header {
     background: var(--bg2);
     border-bottom: 1px solid var(--border2);
-    padding: 0 20px;
-    height: 56px;
-    min-height: 56px;
+    box-sizing: border-box;
+    padding: var(--app-safe-top,env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) 0 max(20px,env(safe-area-inset-left,0px));
+    height: calc(56px + var(--app-safe-top,env(safe-area-inset-top,0px)));
+    min-height: calc(56px + var(--app-safe-top,env(safe-area-inset-top,0px)));
     flex-shrink: 0;
     display: flex;
     align-items: center;
@@ -1604,11 +1616,8 @@
   .pb-scam-notice-title {
     font-size: 13px;
     font-weight: 800;
-    color: #dc2626;
+    color: var(--danger-text);
     letter-spacing: 0.3px;
-  }
-  :global([data-theme='dark']) .pb-scam-notice-title {
-    color: #f87171;
   }
   .pb-scam-notice-body {
     display: flex;
@@ -1623,10 +1632,7 @@
     text-align: justify;
   }
   .pb-scam-text strong {
-    color: #b91c1c;
-  }
-  :global([data-theme='dark']) .pb-scam-text strong {
-    color: #fca5a5;
+    color: var(--danger-text);
   }
 
   /* Step 2: Title cards */
@@ -1699,12 +1705,9 @@
   }
   .pb-country-badge {
     display: inline-block;
-    color: #dc2626;
+    color: var(--danger-text);
     font-weight: 700;
     margin-bottom: 4px;
-  }
-  :global([data-theme='dark']) .pb-country-badge {
-    color: #f87171;
   }
   .pb-target-en {
     display: block;
@@ -1801,9 +1804,9 @@
 
   /* Alert paste */
   .pb-alert-paste {
-    background: #fff3cd;
-    border: 1px solid #ffeeba;
-    color: #856404;
+    background: var(--gold-light);
+    border: 1px solid var(--gold);
+    color: var(--brown);
     padding: 10px 16px;
     border-radius: 8px;
     font-size: 13px;
@@ -1819,9 +1822,9 @@
 
   /* Report alert */
   .pb-report-alert {
-    background: #fff8eb;
-    border: 1px solid #f6cf7d;
-    color: #925400;
+    background: var(--gold-light);
+    border: 1px solid var(--gold);
+    color: var(--text);
     padding: 12px 16px;
     border-radius: 10px;
     margin-bottom: 16px;
@@ -1844,9 +1847,9 @@
     margin-top: 4px;
   }
   .pb-line-jump-btn {
-    border: 1px solid #d49520;
-    background: #fff;
-    color: #b36b00;
+    border: 1px solid var(--gold);
+    background: var(--card);
+    color: var(--brown);
     font-size: 11px;
     font-weight: 700;
     padding: 2px 6px;
@@ -1854,7 +1857,7 @@
     cursor: pointer;
   }
   .pb-line-jump-btn:hover {
-    background: #ffe3a8;
+    background: var(--gold-muted);
   }
 
   /* Lines list */
@@ -1883,12 +1886,12 @@
     box-shadow: 0 0 0 2px var(--gold-light);
   }
   .pb-line-row.row-invalid {
-    border-color: #e09920;
-    background: #fffaf0;
+    border-color: var(--gold);
+    background: var(--gold-light);
   }
   .pb-line-row.row-valid {
-    border-color: rgba(34, 197, 94, 0.6);
-    background: #f0fdf4;
+    border-color: var(--green-ok);
+    background: color-mix(in srgb, var(--green-ok) 12%, var(--card));
   }
   .pb-line-num {
     font-size: 12px;
@@ -1979,8 +1982,8 @@
   }
   .pb-congrats-badge {
     display: inline-block;
-    background: linear-gradient(135deg, var(--gold), var(--brown));
-    color: #fff;
+    background: linear-gradient(135deg, var(--gold), var(--gold2));
+    color: var(--on-gold);
     font-size: 11px;
     font-weight: 800;
     padding: 3px 12px;
@@ -2410,7 +2413,7 @@
       display: none;
     }
     .pb-header {
-      padding: max(10px, env(safe-area-inset-top)) 14px 10px;
+      padding: calc(10px + var(--app-safe-top,env(safe-area-inset-top,0px))) max(14px,env(safe-area-inset-right,0px)) 10px max(14px,env(safe-area-inset-left,0px));
       height: auto;
       min-height: 48px;
     }
@@ -2557,4 +2560,5 @@
     background: var(--gold);
     color: #1a140a;
   }
+  .pb-header :is(.pb-btn-header-action,.pb-close-btn){min-width:var(--touch-target-size);min-height:var(--touch-target-size)}
 </style>

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const app = vi.hoisted(() => ({ addListener: vi.fn(), exitApp: vi.fn() }));
 vi.mock('$app/environment', () => ({ browser: true }));
-vi.mock('$lib/browser/native-platform', () => ({ isNativeApp: () => true }));
+vi.mock('$lib/browser/native-platform', () => ({ isNativeApp: () => true, nativePlatform: () => 'android' }));
 vi.mock('@capacitor/app', () => ({ App: app }));
 
 beforeEach(() => {

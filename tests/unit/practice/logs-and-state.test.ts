@@ -7,13 +7,24 @@ import {
   confirmExitConfirmation,
   createPracticeExitDraft,
   filterPracticeCatalog,
+  getSutraPriorityRank,
   isDiaTangScripture,
+  isDuocSuScripture,
   mergePracticeLogs,
   openExitConfirmation,
   sortPracticeCatalog
 } from '../../../src/lib/domain/practice/state';
+import { orderPracticeChapters } from '../../../src/lib/domain/practice/state';
 
 describe('practice logs and exit confirmation', () => {
+  it('shows Vietnamese ritual before Sanskrit without changing bookmark indices or source order', () => {
+    const chapters = [{ index: 0, title: 'NGHI THỨC TRÌ TỤNG BẢN TIẾNG PHẠN' }, { index: 1, title: 'NGHI THỨC TRÌ TỤNG BẢN TIẾNG VIỆT' }, { index: 2, title: 'CÔNG NĂNG' }];
+    expect(orderPracticeChapters(chapters, 'TRÌ CHÚ').map(row => row.index)).toEqual([1, 0, 2]);
+    expect(chapters.map(row => row.index)).toEqual([0, 1, 2]);
+    expect(orderPracticeChapters(chapters, 'KINH PHẬT')).toBe(chapters);
+    const english = [{ title: 'Liturgy (Sanskrit Pronunciation)' }, { title: 'Liturgy (Traditional East-Asian Pronunciation)' }];
+    expect(orderPracticeChapters(english, 'TRÌ CHÚ')).toEqual([english[1], english[0]]);
+  });
   it('removes only the retired Buddha-name ritual from Vietnamese and translated catalogs', () => {
     const base = { category: 'CÁC NGHI THỨC' as const, publishedAt: '', author: '', imageUrl: '', hasTableOfContents: false, tags: [] };
     const articles = [
@@ -81,7 +92,7 @@ describe('practice logs and exit confirmation', () => {
   });
 
   it('identifies Kinh Dia Tang by title, id, or tags', () => {
-    expect(isDiaTangScripture({ title: 'KINH ĐỊA TẠNG BỒ TẤT BỔN NGUYỆN' })).toBe(true);
+    expect(isDiaTangScripture({ title: 'KINH ĐỊA TẠNG BỒ TÁT BỔN NGUYỆN' })).toBe(true);
     expect(isDiaTangScripture({ title: 'Kinh Địa Tạng' })).toBe(true);
     expect(isDiaTangScripture({ title: 'Kinh Thủ Lăng Nghiêm', tags: ['Địa Tạng'] })).toBe(true);
     expect(isDiaTangScripture({ title: 'Kinh Thủ Lăng Nghiêm', id: 'kinh-dia-tang' })).toBe(true);
@@ -91,19 +102,48 @@ describe('practice logs and exit confirmation', () => {
   it('always promotes Kinh Dia Tang to the first position in practice catalog', () => {
     const items = [
       { id: '1', title: 'Nghi thức sám hối', category: 'CÁC NGHI THỨC' as const, author: '', imageUrl: '', hasTableOfContents: false, tags: [], publishedAt: '2026-09-01', updatedAt: '2026-09-10' },
-      { id: '2', title: 'KINH ĐỊA TẠNG BỒ TẤT BỔN NGUYỆN', category: 'KINH PHẬT' as const, author: '', imageUrl: '', hasTableOfContents: false, tags: [], publishedAt: '2026-01-01', updatedAt: '2026-01-01' },
+      { id: '2', title: 'KINH ĐỊA TẠNG BỒ TÁT BỔN NGUYỆN', category: 'KINH PHẬT' as const, author: '', imageUrl: '', hasTableOfContents: false, tags: [], publishedAt: '2026-01-01', updatedAt: '2026-01-01' },
       { id: '3', title: 'Kinh Thủ Lăng Nghiêm', category: 'KINH PHẬT' as const, author: '', imageUrl: '', hasTableOfContents: false, tags: [], publishedAt: '2026-08-01', updatedAt: '2026-08-01' },
     ];
 
     const sorted = sortPracticeCatalog(items);
-    expect(sorted[0]?.title).toBe('KINH ĐỊA TẠNG BỒ TẤT BỔN NGUYỆN');
+    expect(sorted[0]?.title).toBe('KINH ĐỊA TẠNG BỒ TÁT BỔN NGUYỆN');
 
     const filteredAll = filterPracticeCatalog(items, '', 'all');
-    expect(filteredAll[0]?.title).toBe('KINH ĐỊA TẠNG BỒ TẤT BỔN NGUYỆN');
+    expect(filteredAll[0]?.title).toBe('KINH ĐỊA TẠNG BỒ TÁT BỔN NGUYỆN');
 
     const filteredKinh = filterPracticeCatalog(items, '', 'KINH PHẬT');
-    expect(filteredKinh[0]?.title).toBe('KINH ĐỊA TẠNG BỒ TẤT BỔN NGUYỆN');
+    expect(filteredKinh[0]?.title).toBe('KINH ĐỊA TẠNG BỒ TÁT BỔN NGUYỆN');
     expect(filteredKinh[1]?.title).toBe('Kinh Thủ Lăng Nghiêm');
+  });
+
+  it('identifies Kinh Duoc Su by title, id, or tags', () => {
+    expect(isDuocSuScripture({ title: 'KINH DƯỢC SƯ' })).toBe(true);
+    expect(isDuocSuScripture({ title: 'Kinh Dược Sư Lưu Ly Quang Như Lai' })).toBe(true);
+    expect(isDuocSuScripture({ id: 'tt_kinh_duoc_su' })).toBe(true);
+    expect(isDuocSuScripture({ tags: ['Kinh Dược Sư'] })).toBe(true);
+    expect(isDuocSuScripture({ title: 'Kinh Kim Cang' })).toBe(false);
+  });
+
+  it('ranks Kinh Duoc Su after Kinh Lang Nghiem in foundational sutras (#5)', () => {
+    expect(getSutraPriorityRank({ title: 'KINH ĐỊA TẠNG BỒ TÁT BỔN NGUYỆN' })).toBe(1);
+    expect(getSutraPriorityRank({ title: 'Kinh Kim Cang' })).toBe(2);
+    expect(getSutraPriorityRank({ title: 'Kinh Diệu Pháp Liên Hoa' })).toBe(3);
+    expect(getSutraPriorityRank({ title: 'Kinh Thủ Lăng Nghiêm' })).toBe(4);
+    expect(getSutraPriorityRank({ title: 'KINH DƯỢC SƯ' })).toBe(5);
+
+    const items = [
+      { id: '1', title: 'Kinh Dược Sư', category: 'KINH PHẬT' as const, author: '', imageUrl: '', hasTableOfContents: false, tags: [], publishedAt: '2026-09-01', updatedAt: '2026-09-10' },
+      { id: '2', title: 'Kinh Thủ Lăng Nghiêm', category: 'KINH PHẬT' as const, author: '', imageUrl: '', hasTableOfContents: false, tags: [], publishedAt: '2026-08-01', updatedAt: '2026-08-01' },
+      { id: '3', title: 'KINH ĐỊA TẠNG BỒ TÁT BỔN NGUYỆN', category: 'KINH PHẬT' as const, author: '', imageUrl: '', hasTableOfContents: false, tags: [], publishedAt: '2026-01-01', updatedAt: '2026-01-01' },
+    ];
+
+    const sorted = sortPracticeCatalog(items);
+    expect(sorted.map(s => s.title)).toEqual([
+      'KINH ĐỊA TẠNG BỒ TÁT BỔN NGUYỆN',
+      'Kinh Thủ Lăng Nghiêm',
+      'Kinh Dược Sư'
+    ]);
   });
 
   it('safely merges local offline logs with cloud logs without losing records', () => {

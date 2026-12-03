@@ -5,11 +5,17 @@ import { spawnSync } from 'node:child_process';
 import { expect, it } from 'vitest';
 import { configureIosGoogle, resolveIosGoogleClientId } from '../../scripts/lib/ios-google-config.mjs';
 
-it('isolates iOS Facebook account selection from Safari cookies and ignores completions from a cancelled attempt', () => {
-  const source = fs.readFileSync('ios/App/App/TuTapBridgeViewController.swift', 'utf8');
-  expect(source).toMatch(/prefersEphemeralWebBrowserSession\s*=\s*true/);
-  expect(source).toContain('self.pendingCall === call');
-  expect(source).toMatch(/if value.queryItems\?\.first\?\.name == "error", value.queryItems\?\.first\?\.value == "cancelled"\s*\{\s*call.reject\("Login cancelled", "CANCELLED"\); return/);
+it('ships neither the Facebook SDK nor its callback on Android and iOS', () => {
+  const nativeFiles = [
+    'package.json', 'package-lock.json', 'capacitor.config.ts',
+    'ios/App/App/TuTapBridgeViewController.swift', 'ios/App/App/AppDelegate.swift',
+    'ios/App/App/Info.plist', 'ios/App/Podfile',
+    'android/app/src/main/AndroidManifest.xml', 'android/app/src/main/res/values/strings.xml',
+    'android/app/src/main/java/vn/quangtu/tutam/MainActivity.java',
+  ];
+  for (const file of nativeFiles) {
+    expect(fs.readFileSync(file, 'utf8'), file).not.toMatch(/facebook|fbsdk|fb\d{6,}/i);
+  }
 });
 
 it('requires the real iOS client ID for CI and normalizes the same value for web and callback configuration', () => {
@@ -41,7 +47,7 @@ it('adds only the iOS Google callback, preserves existing native callbacks and i
     configureIosGoogle(file, '123456-iosclient.apps.googleusercontent.com');
     const configured = fs.readFileSync(file, 'utf8');
     expect(configured).toContain('com.googleusercontent.apps.123456-iosclient');
-    expect(configured).toContain('fb2174388996483129');
+    expect(configured).not.toMatch(/<string>fb\d+<\/string>/);
     expect(configured).toContain('vn.quangtu.tutam');
     expect(configured).toContain('<string>audio</string>');
     configureIosGoogle(file, '123456-iosclient.apps.googleusercontent.com');

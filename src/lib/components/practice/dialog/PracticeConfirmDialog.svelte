@@ -8,6 +8,7 @@
     cancelLabel: string;
     confirmLabel: string;
     description: string;
+    justifyDescription?: boolean;
     icon?: string;
     open: boolean;
     returnFocusTo?: HTMLElement | null;
@@ -17,6 +18,7 @@
     hideTitle?: boolean;
     showCancel?: boolean;
     busy?: boolean;
+    destructive?: boolean;
     onCancel: () => void;
     onConfirm: () => void;
   }
@@ -25,6 +27,7 @@
     cancelLabel,
     confirmLabel,
     description,
+    justifyDescription = false,
     icon = '',
     open,
     returnFocusTo = null,
@@ -34,6 +37,7 @@
     hideTitle = false,
     showCancel = true,
     busy = false,
+    destructive = false,
     onCancel,
     onConfirm
   }: Props = $props();
@@ -90,11 +94,11 @@
     >
       {#if icon}<div class="practice-confirm__icon" aria-hidden="true">{icon}</div>{/if}
       {#if !hideTitle}<h2 id="practice-confirm-title">{title}</h2>{/if}
-      <p id="practice-confirm-description">{description}</p>
+      <p id="practice-confirm-description" class:justify-description={justifyDescription}>{description}</p>
       {@render children?.()}
       <div class="practice-confirm__actions" class:dialog-actions-balanced={showCancel}>
         {#if showCancel}<button bind:this={cancelButton} type="button" disabled={busy} onclick={onCancel}>{cancelLabel}</button>{/if}
-        <button bind:this={confirmButton} type="button" disabled={busy} class="practice-confirm__primary" onclick={onConfirm}>{confirmLabel}</button>
+        <button bind:this={confirmButton} type="button" disabled={busy} class="practice-confirm__primary" class:destructive onclick={onConfirm}>{confirmLabel}</button>
       </div>
     </div>
   </dialog>
@@ -122,11 +126,13 @@
   .practice-confirm__dialog{max-width:var(--dialog-compact-width);padding:var(--radius-card);border:1px solid var(--dialog-glass-border);border-radius:var(--dialog-corner);background:var(--dialog-glass-background);-webkit-backdrop-filter:var(--dialog-glass-filter);backdrop-filter:var(--dialog-glass-filter);box-shadow:var(--dialog-glass-shadow)}
   h2{font-size:var(--font-size-dialog-title);margin-bottom:var(--radius)}
   p{margin-bottom:var(--radius);font-size:var(--font-size-label);color:var(--text2);line-height:1.5}
+  p.justify-description{text-align:justify;line-height:1.7;overflow-wrap:anywhere}
   .practice-confirm__actions{margin-top:var(--dialog-action-space);gap:var(--dialog-action-gap)}
   button{padding:var(--radius);background:color-mix(in srgb,var(--card) 60%,transparent);border-radius:var(--radius);box-shadow:var(--glass-button-shadow)}
   button:disabled{opacity:.6;cursor:wait}
   .practice-confirm__icon{font-size:var(--font-size-dialog-count);margin-bottom:var(--radius)}
   .practice-confirm__primary{background:var(--gold);color:var(--on-gold);box-shadow:var(--glass-button-shadow)}
+  .practice-confirm__primary.destructive{background:var(--red);color:var(--white)}
   @supports not (backdrop-filter:blur(1px)){.practice-confirm__dialog{background:var(--card)}}
   @supports not (background:color-mix(in srgb,currentColor,transparent)){.practice-confirm__dialog{background:var(--card);border-color:var(--border)}}
   @media(prefers-reduced-transparency:reduce){.practice-confirm__dialog{background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none}}

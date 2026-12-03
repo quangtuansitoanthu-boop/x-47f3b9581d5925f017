@@ -237,7 +237,7 @@ function prepareUpsert(env: CloudflareEnvLike, table: string, value: Record<stri
 
 function requireEditor(principal: AuthPrincipal | null): void {
   if (!principal) throw new ServerInputError(401, 'authentication_required', 'Cần đăng nhập.');
-  if (principal.role !== 'ctv' && principal.role !== 'admin') throw new ServerInputError(403, 'forbidden', 'Không đủ quyền.');
+  if (principal.role !== 'admin') throw new ServerInputError(403, 'forbidden', 'Không đủ quyền.');
 }
 
 function chapterJsonGroups(chapters: Record<string, unknown>[]): string[] {

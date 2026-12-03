@@ -5,7 +5,7 @@
   import { fetchMindfulReactions, MINDFUL_COMMUNITY_QUERY_POLICY } from '$lib/browser/mindful-community-client';
   import { serverStateKeys } from '$lib/browser/server-state';
   import { getLocaleContext } from '$lib/stores/locale.svelte';
-  import { mindfulCommunityCopy } from '$lib/i18n/mindful-community-copy';
+  import { mindfulCommunityCopy, mindfulReactionTemplateText } from '$lib/i18n/mindful-community-copy';
   import type { MindfulPost } from '$lib/contracts/mindful-community';
   import type { MindfulNotification } from '$lib/contracts/mindful-notifications';
   let { post, principalId, onClose, requestedPostId = '', showPost = false, online = true, detailState = null, onRetryDetail, focusedNotification = null, missingFocus = false }: {
@@ -14,7 +14,8 @@
     focusedNotification?: MindfulNotification | null; missingFocus?: boolean;
   } = $props();
   const locale = getLocaleContext();
-  const t = $derived(mindfulCommunityCopy[locale.current === 'en' ? 'en' : 'vi']);
+  const isEn = $derived(locale.current === 'en');
+  const t = $derived(mindfulCommunityCopy[isEn ? 'en' : 'vi']);
   const reactions = createInfiniteQuery(() => {
     const selectedPostId = post?.id ?? requestedPostId;
     return {
@@ -42,9 +43,9 @@
     {:else if reactions.isError}<p role="alert">{t.failed}</p><button type="button" onclick={() => void reactions.refetch()}>{t.retry}</button>
     {:else if !items.length}<p>{t.noReactions}</p>{/if}
     {#if post && online}
-      {#if focusedNotification && !focusedInPage}<article class="focused-reaction"><strong>{focusedNotification.nickname}</strong><p>{focusedNotification.text}</p></article>
+      {#if focusedNotification && !focusedInPage}<article class="focused-reaction"><strong>{focusedNotification.nickname}</strong><p>{mindfulReactionTemplateText(focusedNotification.templateId, focusedNotification.text, isEn)}</p></article>
       {:else if missingFocus}<p role="status">{t.notificationUnavailable}</p>{/if}
-      {#each items as item, index (`${item.createdAt}-${index}`)}<article class:focused-reaction={Boolean(focusedNotification && item.createdAt === focusedNotification.createdAt && item.nickname === focusedNotification.nickname && item.templateId === focusedNotification.templateId && item.text === focusedNotification.text)}><strong>{item.nickname}</strong><p>{item.text}</p></article>{/each}
+      {#each items as item, index (`${item.createdAt}-${index}`)}<article class:focused-reaction={Boolean(focusedNotification && item.createdAt === focusedNotification.createdAt && item.nickname === focusedNotification.nickname && item.templateId === focusedNotification.templateId && item.text === focusedNotification.text)}><strong>{item.nickname}</strong><p>{mindfulReactionTemplateText(item.templateId, item.text, isEn)}</p></article>{/each}
       {#if reactions.hasNextPage}<button type="button" disabled={reactions.isFetchingNextPage} onclick={() => void reactions.fetchNextPage()}>{reactions.isFetchingNextPage ? t.loading : t.more}</button>{/if}
     {/if}
   </section>
@@ -57,5 +58,5 @@
   header{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--space-page)/2)}h2{font-size:var(--font-size-card-title)}
   button{font:inherit;min-height:44px;min-width:44px;padding:calc(var(--space-page)/2);border:1px solid var(--border);border-radius:var(--radius-control);background:var(--bg2);color:var(--text);cursor:pointer}button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}button:disabled{opacity:.6}
   article{padding-block:calc(var(--space-page)/2);border-top:1px solid var(--border2)}p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;color:var(--text2)}
-  .target-post p{font-family:var(--font-reader);font-size:var(--font-size-input);line-height:1.75}
+  .target-post p{font-family:var(--font-reader);font-size:var(--font-size-input);line-height:1.75;text-align:justify;text-align-last:left}
 </style>

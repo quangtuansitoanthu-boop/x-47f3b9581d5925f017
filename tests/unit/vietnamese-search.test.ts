@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { matchesVietnameseSearch, removeVietnameseDiacritics } from '../../src/lib/utils/vietnamese-search';
+import {
+  matchesPreparedVietnameseSearch,
+  matchesVietnameseSearch,
+  prepareVietnameseSearchDocument,
+  removeVietnameseDiacritics,
+} from '../../src/lib/utils/vietnamese-search';
 
 describe('vietnamese-search utility', () => {
   it('removes Vietnamese diacritics accurately', () => {
@@ -41,5 +46,26 @@ describe('vietnamese-search utility', () => {
     fields[1] = 'Nội dung mới';
     expect(matchesVietnameseSearch(fields, 'noi dung cu')).toBe(false);
     expect(matchesVietnameseSearch(fields, 'moi dia')).toBe(true);
+  });
+
+  it('reuses prepared album metadata for accented, unaccented and multi-field queries', () => {
+    const document = prepareVietnameseSearchDocument([
+      'Lời Phật Dạy', ' '.repeat(2100), 'Đức Thế Tôn', 'Kinh Pháp Cú',
+    ]);
+    expect(matchesPreparedVietnameseSearch(document, 'Đức Thế Tôn')).toBe(true);
+    expect(matchesPreparedVietnameseSearch(document, 'phap cu duc the ton')).toBe(true);
+    expect(matchesPreparedVietnameseSearch(document, 'khong co')).toBe(false);
+    expect(matchesPreparedVietnameseSearch(document, ' ')).toBe(true);
+    expect(matchesPreparedVietnameseSearch(prepareVietnameseSearchDocument([' ', null]), '́')).toBe(false);
+  });
+
+  it('can require whole words for short tokens in a multi-word album search', () => {
+    const options = { matchShortWords: true };
+    const unrelated = prepareVietnameseSearchDocument(['Chuyện nhân quả', 'Lời mở đầu', 'Chưa xác định'], options);
+    const album = prepareVietnameseSearchDocument(['Tịnh độ', 'Bản nguyện A Di Đà'], options);
+    expect(matchesPreparedVietnameseSearch(unrelated, 'A Di Đà')).toBe(false);
+    expect(matchesPreparedVietnameseSearch(album, 'a di da')).toBe(true);
+    expect(matchesPreparedVietnameseSearch(album, 'nguyện a di')).toBe(true);
+    expect(matchesPreparedVietnameseSearch(album, 'độ nguyện')).toBe(true);
   });
 });

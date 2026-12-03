@@ -4,5 +4,7 @@
   let { data } = $props();
 </script>
 
-<svelte:head><title>Hoạt động cộng đồng — Quản trị Quang Từ</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
-<AdminCommunity initialData={data.community} />
+<svelte:head><title>Hoạt động cộng đồng — Quản trị Tu Tập Phật Pháp</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
+<AdminCommunity
+  initialData={data.community}
+/>

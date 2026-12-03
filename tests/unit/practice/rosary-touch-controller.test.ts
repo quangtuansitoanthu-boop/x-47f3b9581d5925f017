@@ -35,10 +35,10 @@ describe('rosary touch release lifecycle', () => {
     const controller = createRosaryBeadController(area as unknown as HTMLElement, {
       getDirection: () => 'down', onDelta, onRender,
     });
-    function touch(type: string, y = 100, pointerId = 1, outside = false) {
+    function touch(type: string, y = 100, pointerId = 1, outside = false, x = 100) {
       const event = new Event(type);
       Object.defineProperties(event, {
-        pointerId: { value: pointerId }, clientY: { value: y }, pointerType: { value: 'touch' },
+        pointerId: { value: pointerId }, clientX: { value: x }, clientY: { value: y }, pointerType: { value: 'touch' },
         isPrimary: { value: true }, button: { value: 0 },
       });
       if (outside) window.dispatchEvent(event);
@@ -86,6 +86,35 @@ describe('rosary touch release lifecycle', () => {
     touch('pointerup', 30);
     expect(onDelta).toHaveBeenCalledExactlyOnceWith(-1);
     expect(onRender).toHaveBeenLastCalledWith(-96, true);
+    controller.destroy();
+  });
+
+  it('ignores a horizontal release even when the WebView sends no move event', () => {
+    const { controller, onDelta, touch } = setup();
+    touch('pointerdown');
+    touch('pointerup', 102, 1, true, 180);
+    expect(onDelta).not.toHaveBeenCalled();
+    controller.destroy();
+  });
+
+  it('ignores a horizontal swipe that returns to its starting point', () => {
+    const { controller, onDelta, touch } = setup();
+    touch('pointerdown');
+    touch('pointermove', 100, 1, false, 180);
+    touch('pointerup');
+    expect(onDelta).not.toHaveBeenCalled();
+    touch('pointerdown', 100, 2);
+    touch('pointerup', 102, 2, false, 102);
+    expect(onDelta).toHaveBeenCalledExactlyOnceWith(1);
+    controller.destroy();
+  });
+
+  it.each([[180, 1], [20, -1]])('counts a vertical swipe to %s with minor sideways movement', (y, delta) => {
+    const { controller, onDelta, touch } = setup();
+    touch('pointerdown');
+    touch('pointermove', y, 1, false, 110);
+    touch('pointerup', y, 1, false, 110);
+    expect(onDelta).toHaveBeenCalledExactlyOnceWith(delta);
     controller.destroy();
   });
 

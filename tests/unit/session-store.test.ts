@@ -148,6 +148,36 @@ describe('browser session store', () => {
     expect(store.value.authenticated).toBe(false);
     expect(fetcher).toHaveBeenCalledOnce();
   });
+  it.each(['headers', 'body'] as const)('releases a native cold start when the session %s stalls', async phase => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(isNativeApp).mockReturnValue(true);
+      vi.stubGlobal('navigator', { onLine: true });
+      const remembered = phase === 'body' ? JSON.stringify(authenticatedSession) : null;
+      vi.stubGlobal('localStorage', {
+        getItem: (key: string) => key === 'tutam_native_session' ? remembered : null,
+        setItem: vi.fn(), removeItem: vi.fn(),
+      });
+      const fetcher = vi.fn().mockImplementationOnce((_input: RequestInfo, init: RequestInit) => {
+        const waitForAbort = () => new Promise<never>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
+        });
+        if (phase === 'headers') return waitForAbort();
+        return Promise.resolve({ ok: true, status: 200, headers: new Headers(), json: waitForAbort });
+      }).mockResolvedValueOnce(Response.json(authenticatedSession));
+      vi.stubGlobal('fetch', fetcher);
+      const store = createSessionStore({ authenticated: false, user: null, csrfToken: null, expiresAt: null });
+      const first = store.refresh();
+      await vi.advanceTimersByTimeAsync(12_001);
+      expect(store.initialResolutionComplete).toBe(true);
+      expect((await first).authenticated).toBe(phase === 'body');
+      expect(store.verification).toBe(phase === 'body' ? 'cached' : 'anonymous');
+      await store.refresh();
+      expect(store.verification).toBe('verified');
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('applies native login reactively and announces the new principal', () => {
     vi.mocked(isNativeApp).mockReturnValue(true);
     const setItem = vi.fn();
@@ -399,6 +429,7 @@ describe('browser session store', () => {
 for (const native of [false, true]) {
   it.each([
     () => new Response('unavailable', { status: 503 }),
+    () => new Response('<html>Cloudflare Error 1027</html>', { status: 429, headers: { 'content-type': 'text/html' } }),
     () => new Response('<html>challenge</html>', { status: 403, headers: { 'content-type': 'text/html' } }),
     () => Response.json({ ok: true }),
     () => new Response('{broken', { headers: { 'content-type': 'application/json' } }),
@@ -428,3 +459,14 @@ for (const native of [false, true]) {
     expect(storage.has('tutam_native_session')).toBe(false);
   });
 }
+
+it('retains a cached native account when the session endpoint returns a parking page', async () => {
+  vi.mocked(isNativeApp).mockReturnValue(true);
+  vi.stubGlobal('navigator', { onLine: true });
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>parked</html>', {
+    status: 401, headers: { 'content-type': 'text/html' },
+  })));
+  const store = createSessionStore(authenticatedSession);
+  await store.refresh();
+  expect(store.value).toMatchObject({ authenticated: true, user: { id: authenticatedSession.user!.id } });
+});

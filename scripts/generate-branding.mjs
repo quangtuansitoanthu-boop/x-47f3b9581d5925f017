@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { generateAppIcons } from './generate-app-icons.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const res = path.join(root, 'android/app/src/main/res');
@@ -37,22 +38,9 @@ export async function emblem(size, fraction = .76, transparent = false) {
 }
 
 export async function generateBranding() {
-  const master = await emblem(1024);
-  await write(path.join(root, 'output/branding-lotus/tu-tap-icon-1024.png'), master);
-  await write(path.join(root, 'ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png'), master);
-  const icon = await emblem(512);
-  await write(path.join(root, 'assets/branding/tu-tap-logo.png'), icon);
-  await write(path.join(root, 'store-assets/google-play/app-icon-512x512.png'), icon);
-  for (const [density, scale] of Object.entries({ mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 })) {
-    const dir = path.join(res, `mipmap-${density}`);
-    const size = Math.round(48 * scale);
-    const flat = await emblem(size);
-    await write(path.join(dir, 'ic_launcher.png'), flat);
-    const mask = Buffer.from(`<svg width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${size / 2}" fill="white"/></svg>`);
-    await write(path.join(dir, 'ic_launcher_round.png'), await sharp(flat).composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer());
-    // Adaptive masks remove the outer third. Keep all lotus petals inside the safe circle.
-    await write(path.join(dir, 'ic_launcher_foreground.png'), await emblem(Math.round(108 * scale), .56, true));
-  }
+  await generateAppIcons();
+  const appIcon = await fs.readFile(path.join(root, 'ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png'));
+  await write(path.join(root, 'output/branding-lotus/tu-tap-icon-1024.png'), appIcon);
   await write(path.join(res, 'drawable-nodpi/startup_mark.png'), await emblem(864, .60, true));
   await write(path.join(res, 'values/ic_launcher_background.xml'), Buffer.from(`<?xml version="1.0" encoding="utf-8"?>
 <resources>
@@ -96,7 +84,7 @@ export async function generateBranding() {
     const oldPng = path.join(res, folder, 'splash.png');
     try { await fs.unlink(oldPng); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   }
-  console.log('Generated lotus branding, adaptive icons and 11 compressed startup screens.');
+  console.log('Generated app icons, lotus startup mark and 11 compressed startup screens.');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await generateBranding();

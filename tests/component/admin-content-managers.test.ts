@@ -121,11 +121,11 @@ describe('admin content manager contracts', () => {
     const server = readFileSync('src/routes/admin/phap-thoai/+page.ts', 'utf8');
     const manager = readFileSync('src/lib/components/admin/talks/AdminTalkManager.svelte', 'utf8');
 
-    expect(page).toContain('<title>Quản lý Pháp thoại — Quang Từ</title>');
+    expect(page).toContain('<title>Quản lý Pháp thoại — Tu Tập Phật Pháp</title>');
     expect(page).toContain('name="robots" content="noindex,nofollow"');
     expect(page).toContain('<AdminTalkManager initialAlbums={data.albums} role={data.role} userId={data.userId} />');
     expect(server).toContain('fetchAdminTalkAlbums(fetch)');
-    expect(server).toContain("session.user?.role === 'admin'");
+    expect(server).toContain("role: 'admin' as const");
     expect(manager).toContain('Cần thêm track');
     expect(manager).toContain('showManualAction={false}');
     expect(manager).toContain('editorAlbumId={null}');
@@ -140,11 +140,11 @@ describe('admin content manager contracts', () => {
     const server = readFileSync('src/routes/admin/tu-tap/+page.ts', 'utf8');
     const manager = readFileSync('src/lib/components/admin/practice/AdminPracticeManager.svelte', 'utf8');
 
-    expect(page).toContain('<title>Quản lý Tu tập — Quang Từ</title>');
+    expect(page).toContain('<title>Quản lý Tu tập — Tu Tập Phật Pháp</title>');
     expect(page).toContain('name="robots" content="noindex,nofollow"');
     expect(page).toContain('<AdminPracticeManager initialArticles={data.articles} role={data.role} userId={data.userId} />');
     expect(server).toContain('fetchAdminPracticeArticles(fetch)');
-    expect(server).toContain("session.user?.role === 'admin'");
+    expect(server).toContain("role: 'admin' as const");
     expect(manager).toContain('allowedCategories={PRACTICE_CATEGORIES}');
     expect(manager).toContain('defaultCategory="KINH PHẬT"');
     expect(manager).toContain('getBrowserSession({ force: true })');
@@ -180,10 +180,10 @@ describe('admin content manager contracts', () => {
       status: 200,
       headers: { 'content-type': 'application/json' }
     }));
-    testSession.user = { id: 'ctv-1', role: 'ctv' };
+    testSession.user = { id: 'admin-2', role: 'admin' };
     const practiceResult = await practiceAdminLoad({
       fetch: practiceFetch,
-      parent: async () => ({ session: { user: { id: 'ctv-1', role: 'ctv' } } })
+      parent: async () => ({ session: { user: { id: 'admin-2', role: 'admin' } } })
     } as never);
 
     expect(practiceFetch).toHaveBeenCalledWith('/api/articles?select=id,tieu_de,tom_tat,noi_dung,danh_muc,tags,tac_gia,anh_url,noi_bat,ngay_dang,has_muc_luc,so_tap,trang_thai,pdf_url,link_ngoai,created_at,updated_at&order=created_at.desc&limit=500&offset=0', expect.objectContaining({
@@ -195,8 +195,8 @@ describe('admin content manager contracts', () => {
         expect.objectContaining({ id: 'kinh-1' }),
         expect.objectContaining({ id: 'ritual-1' })
       ]),
-      role: 'ctv',
-      userId: 'ctv-1'
+      role: 'admin',
+      userId: 'admin-2'
     });
   });
 

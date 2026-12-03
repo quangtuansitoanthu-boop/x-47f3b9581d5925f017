@@ -6,7 +6,7 @@
   import { getLocaleContext } from '$lib/stores/locale.svelte';
   const localeStore = getLocaleContext();
   const label = (vi: string, en: string) => localeStore.current === 'en' ? en : vi;
-  import { afterNavigate, goto } from '$app/navigation';
+  import { afterNavigate, goto, onNavigate } from '$app/navigation';
   import { onMount, tick } from 'svelte';
   import { parseAudioArtwork } from '$lib/domain/audio-artwork';
   import { audioPlayer, getAudioPlayer } from '$lib/stores/audio-player.svelte';
@@ -208,14 +208,23 @@
     return () => clearTimeout(timer);
   });
 
-  afterNavigate(({ to }) => {
-    if (to?.url.pathname.startsWith('/phap-thoai')) audioBannerHidden = false;
+  onNavigate(async () => {
     timerMenuOpen = false;
     speedSheetOpen = false;
     mobileExpanded = false;
+    // Finish modal teardown before Kit applies the destination's scroll position.
+    await tick();
+  });
+
+  afterNavigate(({ to }) => {
+    if (to?.url.pathname.startsWith('/phap-thoai')) audioBannerHidden = false;
   });
 
   onMount(() => {
+    const showPlayer = () => {
+      audioBannerHidden = false;
+      miniBarMinimized = false;
+    };
     const outsidePointer = (event: PointerEvent) => {
       if (speedSheetOpen && !mobileSpeedWrap?.contains(event.target as Node)) closeSpeedMenu();
       if (
@@ -233,9 +242,11 @@
         else if (mobileExpanded) mobileExpanded = false;
       }
     };
+    window.addEventListener('quangtu:show-audio-player', showPlayer);
     document.addEventListener('pointerdown', outsidePointer);
     document.addEventListener('keydown', escape);
     return () => {
+      window.removeEventListener('quangtu:show-audio-player', showPlayer);
       document.removeEventListener('pointerdown', outsidePointer);
       document.removeEventListener('keydown', escape);
       if (expandHintTimer) {
@@ -298,7 +309,8 @@
   };
 
   const setVolume = async (event: Event) => {
-    (await getAudioPlayer()).setVolume(Number((event.currentTarget as HTMLInputElement).value));
+    const volume = Number((event.currentTarget as HTMLInputElement).value);
+    (await getAudioPlayer()).setVolume(volume);
   };
 
   const selectSpeed = async (speed: number) => {
@@ -512,13 +524,13 @@
             </svg>
           </button>
           {#if timerMenuOpen && !mobileExpanded}
-            <RosarySelect anchor={timerWrap ?? undefined} bind:open={timerMenuOpen} label={label('Hẹn giờ', 'Sleep timer')} accessibleLabel={label('Hẹn giờ', 'Sleep timer')} value="" options={[]} onChange={() => {}}>
+            <RosarySelect bind:open={timerMenuOpen} label={label('Hẹn giờ tắt nghe Pháp', 'Dharma audio sleep timer')} accessibleLabel={label('Hẹn giờ tắt nghe Pháp', 'Dharma audio sleep timer')} value="" options={[]} onChange={() => {}}>
             <div class="timer-menu" role="menu" aria-label={label("Hẹn giờ tắt nhạc", "Sleep timer")}>
               <strong>
                 {#if $audioPlayer.sleepTimerRemainingMs > 0 || $audioPlayer.sleepTimerEndOfTrack}
                   {label('Đếm ngược:', 'Time remaining:')} {formatCountdown($audioPlayer.sleepTimerRemainingMs)}{$audioPlayer.sleepTimerEndOfTrack ? label(" (hết bài)", " (end of track)") : ''}{!$audioPlayer.playing ? label(" (dừng)", " (paused)") : ''}
                 {:else}
-                  Tắt âm trong:
+                  {label('Tắt âm trong:', 'Turn off in:')}
                 {/if}
               </strong>
               {#each [15, 30, 45, 60, 90, 120] as minutes}
@@ -528,7 +540,10 @@
                   class:active={!$audioPlayer.sleepTimerEndOfTrack && $audioPlayer.sleepTimerRemainingMs > (minutes - 1) * 60_000 && $audioPlayer.sleepTimerRemainingMs <= minutes * 60_000}
                   onclick={() => setTimer(minutes)}
                 >
-                  {minutes < 60 ? `${minutes} ${label('phút', 'minutes')}` : minutes === 60 ? label("1 giờ", "1 hour") : minutes === 90 ? label("1 giờ 30 phút", "1 hour 30 minutes") : label("2 giờ", "2 hours")}
+                  <span>{minutes < 60 ? `${minutes} ${label('phút', 'minutes')}` : minutes === 60 ? label("1 giờ", "1 hour") : minutes === 90 ? label("1 giờ 30 phút", "1 hour 30 minutes") : label("2 giờ", "2 hours")}</span>
+                  {#if !$audioPlayer.sleepTimerEndOfTrack && $audioPlayer.sleepTimerRemainingMs > (minutes - 1) * 60_000 && $audioPlayer.sleepTimerRemainingMs <= minutes * 60_000}
+                    <span aria-hidden="true">✓</span>
+                  {/if}
                 </button>
               {/each}
               <button
@@ -538,7 +553,10 @@
                 class:active={$audioPlayer.sleepTimerEndOfTrack}
                 onclick={() => setTimerEndOfTrack()}
               >
-                {label("Hết bài hiện tại", "End of current track")}
+                <span>{label("Hết bài hiện tại", "End of current track")}</span>
+                {#if $audioPlayer.sleepTimerEndOfTrack}
+                  <span aria-hidden="true">✓</span>
+                {/if}
               </button>
               {#if $audioPlayer.sleepTimerRemainingMs > 0 || $audioPlayer.sleepTimerEndOfTrack}
                 <button type="button" role="menuitem" class="clear" onclick={() => setTimer(0)}>
@@ -927,7 +945,7 @@
               </button>
 
               {#if speedSheetOpen}
-                <RosarySelect anchor={mobileSpeedWrap ?? undefined} bind:open={speedSheetOpen} label={label('Tốc độ phát', 'Playback speed')} accessibleLabel={label('Tốc độ phát', 'Playback speed')} value="" options={[]} onChange={() => {}}>
+                <RosarySelect bind:open={speedSheetOpen} label={label('Tốc độ phát', 'Playback speed')} accessibleLabel={label('Tốc độ phát', 'Playback speed')} value="" options={[]} onChange={() => {}}>
                 <div class="pt-fp-dropdown" role="menu">
                   {#each [0.75, 1, 1.25, 1.5, 2] as s}
                     <button
@@ -936,7 +954,10 @@
                       class:active={$audioPlayer.speed === s}
                       onclick={() => selectSpeed(s)}
                     >
-                      {s}× {s === 1 ? label("(Mặc định)", "(Default)") : ''}
+                      <span>{s}× {s === 1 ? label("(Mặc định)", "(Default)") : ''}</span>
+                      {#if $audioPlayer.speed === s}
+                        <span aria-hidden="true">✓</span>
+                      {/if}
                     </button>
                   {/each}
                 </div>
@@ -964,7 +985,7 @@
               </button>
 
               {#if timerMenuOpen}
-                <RosarySelect anchor={mobileTimerWrap ?? undefined} bind:open={timerMenuOpen} label={label('Hẹn giờ', 'Sleep timer')} accessibleLabel={label('Hẹn giờ', 'Sleep timer')} value="" options={[]} onChange={() => {}}>
+                <RosarySelect bind:open={timerMenuOpen} label={label('Hẹn giờ tắt nghe Pháp', 'Dharma audio sleep timer')} accessibleLabel={label('Hẹn giờ tắt nghe Pháp', 'Dharma audio sleep timer')} value="" options={[]} onChange={() => {}}>
                 <div class="pt-fp-dropdown timer" role="menu">
                   <div class="pt-fp-dropdown-header">
                     {#if $audioPlayer.sleepTimerRemainingMs > 0 || $audioPlayer.sleepTimerEndOfTrack}
@@ -980,7 +1001,10 @@
                       class:active={!$audioPlayer.sleepTimerEndOfTrack && $audioPlayer.sleepTimerRemainingMs > (minutes - 1) * 60_000 && $audioPlayer.sleepTimerRemainingMs <= minutes * 60_000}
                       onclick={() => setTimer(minutes)}
                     >
-                      {minutes < 60 ? `${minutes} ${label('phút', 'minutes')}` : minutes === 60 ? label("1 giờ", "1 hour") : minutes === 90 ? label("1 giờ 30 phút", "1 hour 30 minutes") : label("2 giờ", "2 hours")}
+                      <span>{minutes < 60 ? `${minutes} ${label('phút', 'minutes')}` : minutes === 60 ? label("1 giờ", "1 hour") : minutes === 90 ? label("1 giờ 30 phút", "1 hour 30 minutes") : label("2 giờ", "2 hours")}</span>
+                      {#if !$audioPlayer.sleepTimerEndOfTrack && $audioPlayer.sleepTimerRemainingMs > (minutes - 1) * 60_000 && $audioPlayer.sleepTimerRemainingMs <= minutes * 60_000}
+                        <span aria-hidden="true">✓</span>
+                      {/if}
                     </button>
                   {/each}
                   <button
@@ -989,7 +1013,10 @@
                     class:active={$audioPlayer.sleepTimerEndOfTrack}
                     onclick={() => setTimerEndOfTrack()}
                   >
-                    {label("Hết bài hiện tại", "End of current track")}
+                    <span>{label("Hết bài hiện tại", "End of current track")}</span>
+                    {#if $audioPlayer.sleepTimerEndOfTrack}
+                      <span aria-hidden="true">✓</span>
+                    {/if}
                   </button>
                   {#if $audioPlayer.sleepTimerRemainingMs > 0 || $audioPlayer.sleepTimerEndOfTrack}
                     <button
@@ -1292,8 +1319,10 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 38px;
-    height: 38px;
+    width: var(--touch-target-size);
+    height: var(--touch-target-size);
+    min-width: var(--touch-target-size);
+    min-height: var(--touch-target-size);
     border-radius: 50%;
     border: 1.5px solid color-mix(in srgb, var(--gold) 48%, var(--border));
     background: color-mix(in srgb, var(--gold) 10%, var(--card));
@@ -1735,55 +1764,68 @@
   }
 
   .timer-menu {
-    position: absolute;
-    right: 0;
-    bottom: 55px;
-    z-index: 100;
     display: flex;
-    min-width: 140px;
+    width: 100%;
     flex-direction: column;
-    gap: 2px;
-    padding: 6px;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--white);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+    gap: 4px;
+    padding: 4px 0 8px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
   }
 
   .timer-menu > strong {
-    margin-bottom: 4px;
-    padding: 4px 8px;
-    border-bottom: 1px solid var(--border2);
+    display: block;
+    margin-bottom: 6px;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm, 8px);
+    background: var(--bg);
     color: var(--muted);
-    font-size:var(--font-size-meta);
+    font-size: var(--font-size-meta);
+    font-weight: 700;
     text-align: center;
   }
 
   .timer-menu button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     width: 100%;
-    padding: 8px 12px;
-    border: 0;
-    border-radius: 6px;
+    min-height: 48px;
+    padding: 10px 14px;
+    border: 1px solid transparent;
+    border-radius: var(--radius, 10px);
     background: transparent;
     color: var(--text);
     cursor: pointer;
     font-family: inherit;
-    font-size:var(--font-size-label);
+    font-size: var(--font-size-body);
     font-weight: 600;
-    transition: background 0.15s;
+    transition: background 0.15s, border-color 0.15s;
   }
 
-  .timer-menu button:hover,
+  .timer-menu button:hover {
+    background: var(--gold-light, rgba(200, 150, 62, 0.08));
+  }
+
   .timer-menu button.active {
-    background: var(--bg);
-    color: var(--gold);
+    background: var(--gold-light, rgba(200, 150, 62, 0.15));
+    color: var(--brown);
+    border-color: color-mix(in srgb, var(--gold) 40%, transparent);
+    font-weight: 700;
   }
 
   .timer-menu .clear {
-    margin-top: 4px;
+    margin-top: 6px;
     padding-top: 8px;
-    border-top: 1px solid var(--border2);
+    border: 1px dashed var(--border);
     color: var(--red);
+    justify-content: center;
+  }
+
+  .timer-menu .clear:hover {
+    background: rgba(220, 53, 69, 0.08);
+    border-color: var(--red);
   }
 
   .pt-mp-vol {
@@ -1795,8 +1837,8 @@
 
   .pt-mp-mute {
     display: grid;
-    width: 28px;
-    height: 28px;
+    width: var(--touch-target-size);
+    height: var(--touch-target-size);
     place-items: center;
     padding: 0;
     border: 0;
@@ -1821,15 +1863,15 @@
   .pt-mp-error-toast {
     position: fixed;
     z-index: 9999;
-    bottom: 90px;
+    bottom: calc(max(var(--bottom-nav-clearance,0px),var(--audio-player-top,0px)) + var(--radius-control));
     left: 50%;
     max-width: calc(100vw - 32px);
     overflow: hidden;
     margin: 0;
     padding: 9px 18px;
     border-radius: 20px;
-    background: var(--brown-dark);
-    color: #fff;
+    background: var(--text);
+    color: var(--bg);
     font-size:var(--font-size-body);
     font-weight: 600;
     opacity: 0;
@@ -1847,6 +1889,7 @@
 
   :global([data-theme="dark"]) .pt-mp-error-toast {
     background: var(--gold);
+    color: var(--on-gold);
   }
 
   /* ==========================================================================
@@ -1944,37 +1987,48 @@
 
   .pt-fp-header-tabs {
     display: flex;
+    align-items: center;
     background: var(--bg2, var(--bg));
     padding: 3px;
-    border-radius: 20px;
-    gap: 4px;
-    flex-shrink: 0;
-    max-width: calc(100% - 96px);
+    border-radius: 22px;
+    gap: 2px;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: calc(100% - 104px);
+    overflow: hidden;
   }
 
   .pt-fp-tab {
     min-height: 44px;
-    padding: 6px 12px;
+    min-width: 0;
+    padding: 6px 10px;
     border: 0;
-    border-radius: 16px;
+    border-radius: 18px;
     background: none;
-    color: var(--muted);
+    color: var(--text2);
     font-family: inherit;
-    font-size:var(--font-size-label);
+    font-size: var(--font-size-label);
     font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
-    transition: all 0.2s ease;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
   }
 
   .pt-fp-tab.active {
-    background: var(--white);
-    color: var(--gold);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    background: linear-gradient(145deg, var(--gold2) 0%, var(--gold) 60%, #b5832c 100%);
+    color: var(--on-gold);
+    font-weight: 800;
+    box-shadow:
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.6),
+      inset 0 -2px 0 rgba(90, 56, 8, 0.24),
+      0 4px 10px -2px color-mix(in srgb, var(--gold) 42%, transparent);
   }
 
   :global([data-theme="dark"]) .pt-fp-tab.active {
-    background: #2b2318;
+    background: linear-gradient(145deg, var(--gold2) 0%, var(--gold) 60%, #b5832c 100%);
+    color: var(--on-gold);
   }
 
   .pt-fp-content {
@@ -2227,73 +2281,82 @@
   }
 
   .pt-fp-dropdown {
-    position: absolute;
-    bottom: calc(100% + 8px);
-    left: 50%;
-    transform: translateX(-50%);
-    background: var(--white);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
-    padding: 6px;
     display: flex;
+    width: 100%;
     flex-direction: column;
-    width: calc(var(--space-page) * 9);
-    min-width: 0;
-    max-width: calc(100vw - 2 * var(--space-page));
-    max-height: min(360px, calc(100dvh - 180px));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    z-index: 100;
+    gap: 4px;
+    padding: 4px 0 8px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    max-height: none;
+    overflow: visible;
   }
 
   .pt-fp-dropdown.timer {
     left: auto;
-    right: 0;
+    right: auto;
     transform: none;
   }
 
   :global([data-theme="dark"]) .pt-fp-dropdown {
-    background: #241d14;
-    border-color: rgba(200, 150, 62, 0.25);
+    background: transparent;
+    border-color: transparent;
   }
 
   .pt-fp-dropdown-header {
-    padding: 6px 10px;
-    font-size:var(--font-size-meta);
-    font-weight: 700;
+    display: block;
+    margin-bottom: 6px;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm, 8px);
+    background: var(--bg);
     color: var(--muted);
-    border-bottom: 1px solid var(--border2);
+    font-size: var(--font-size-meta);
+    font-weight: 700;
     text-align: center;
   }
 
   .pt-fp-dropdown-opt {
-    min-height: 44px;
-    padding: 8px 12px;
-    border: 0;
-    border-radius: 8px;
-    background: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 14px;
+    border: 1px solid transparent;
+    border-radius: var(--radius, 10px);
+    background: transparent;
     color: var(--text);
     font-family: inherit;
-    font-size:var(--font-size-label);
-    font-weight: 500;
+    font-size: var(--font-size-body);
+    font-weight: 600;
     text-align: left;
     cursor: pointer;
-    transition: background 0.15s;
+    transition: background 0.15s, border-color 0.15s;
   }
 
-  .pt-fp-dropdown-opt:hover,
+  .pt-fp-dropdown-opt:hover {
+    background: var(--gold-light, rgba(200, 150, 62, 0.08));
+  }
+
   .pt-fp-dropdown-opt.active {
-    background: var(--bg);
-    color: var(--gold);
+    background: var(--gold-light, rgba(200, 150, 62, 0.15));
+    color: var(--brown);
+    border-color: color-mix(in srgb, var(--gold) 40%, transparent);
     font-weight: 700;
   }
 
   .pt-fp-dropdown-opt.clear {
-    margin-top: 4px;
+    margin-top: 6px;
     padding-top: 8px;
-    border-top: 1px solid var(--border2);
+    border: 1px dashed var(--border);
     color: var(--red);
+    justify-content: center;
+  }
+
+  .pt-fp-dropdown-opt.clear:hover {
+    background: rgba(220, 53, 69, 0.08);
+    border-color: var(--red);
   }
 
   /* Tracklist */
@@ -2344,8 +2407,9 @@
   }
 
   .pt-fp-track-item.active {
-    background: rgba(200, 150, 62, 0.12);
-    border: 1px solid rgba(200, 150, 62, 0.3);
+    background: var(--gold-light);
+    border: 1.5px solid var(--gold);
+    box-shadow: var(--shadow-sm);
   }
 
   .pt-fp-track-num {
@@ -2381,12 +2445,14 @@
   }
 
   .pt-fp-track-item.active .pt-fp-track-title {
-    color: var(--gold);
+    color: var(--text);
+    font-weight: 700;
   }
 
   .pt-fp-track-status {
-    font-size:var(--font-size-meta);
-    color: var(--gold);
+    font-size: var(--font-size-meta);
+    font-weight: 700;
+    color: var(--brown);
     margin-top: 2px;
   }
 
@@ -2512,4 +2578,6 @@
   @media(min-width:769px){.pt-mp-restore-float{bottom:var(--radius-feature);right:var(--radius-feature)}}
   .pt-mp-restore-float button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
   @media(prefers-reduced-motion:reduce){.pt-mp-restore-float,.pt-mp-restore-float .pt-mp-spin-ring,.pt-restore-disc.playing .pt-restore-art{animation:none}.pt-restore-ctrl-btn,.pt-restore-main-touch{transition:none}}
+  :global(:root[data-native-app='true']) .pt-mini-player{bottom:var(--bottom-nav-clearance);padding-bottom:0}
+  :global(:root[data-native-app='true']) .pt-mp-restore-float{bottom:calc(var(--bottom-nav-clearance) + var(--radius-control))}
 </style>

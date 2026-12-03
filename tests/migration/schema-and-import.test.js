@@ -72,25 +72,26 @@ describe("D1 schema and prepared importer", () => {
         SELECT tieu_de || ':' || COALESCE(dien_gia, 'none') FROM phap_thoai WHERE id = 'talk-1';
         DELETE FROM app_users WHERE id = 'user-1';
         SELECT COUNT(*) FROM user_sync_data;
-        SELECT group_concat(capability || ':' || schema_version, ',')
-        FROM (
-          SELECT capability, schema_version
-          FROM app_schema_capabilities
-          ORDER BY capability
-        );
+        SELECT capability || ':' || schema_version
+        FROM app_schema_capabilities ORDER BY capability;
         SELECT COUNT(*) FROM pragma_table_info('phap_thoai') WHERE name = 'dien_gia';
         SELECT instr(sql, '''favorite''') > 0 AND instr(sql, '''listen_later''') > 0
         FROM sqlite_master WHERE type = 'table' AND name = 'player_sync_items';
         PRAGMA foreign_key_check;`,
       encoding: "utf8",
-    }).trim();
-    expect(output).toBe([
+    }).trim().split(/\r?\n/u);
+    expect(output).toEqual([
       "Preserved talk:none",
       "0",
-      "audio-library-and-speaker-v1:18,facebook-import-v1:21,practice-community-v1:20,user-activity-foundations-v1:17",
+      "account-deletion-v1:39",
+      "audio-library-and-speaker-v1:18",
+      "facebook-import-v1:21",
+      "practice-community-v1:20",
+      "practice-participation-v1:44",
+      "user-activity-foundations-v1:17",
       "1",
       "1",
-    ].join("\n"));
+    ]);
   });
 
   it("uses short prepared SQL and bounded D1 batches", async () => {

@@ -1,4 +1,5 @@
 export const PRACTICE_WIDGET_OPEN_EVENT = 'quangtu:practice-widget-open';
+export const PRACTICE_WIDGET_NAVIGATE_EVENT = 'quangtu:practice-widget-navigate';
 
 const ACTIONS = new Set([
   'giu-gioi', 'bat-quan-trai', 'thanh-tinh', 'le-phat', 'rosary', 'meditation',

@@ -5,7 +5,7 @@
 </script>
 
 <svelte:head>
-  <title>Bảng điều khiển — Quản trị Quang Từ</title>
+  <title>Bảng điều khiển — Quản trị Tu Tập Phật Pháp</title>
   <meta name="robots" content="noindex,nofollow" />
 </svelte:head>
 

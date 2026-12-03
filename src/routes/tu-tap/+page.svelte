@@ -3,12 +3,13 @@
   import { createBrowserId } from '$lib/browser/random-id';
   import { alertInApp, confirmInApp } from '$lib/browser/app-dialog';
   import { createRosaryCompletion } from '$lib/browser/rosary-completion';
-  import { isPracticeWidgetTarget, PRACTICE_WIDGET_OPEN_EVENT } from '$lib/browser/practice-widget-link';
+  import { isPracticeWidgetTarget, PRACTICE_WIDGET_NAVIGATE_EVENT, PRACTICE_WIDGET_OPEN_EVENT } from '$lib/browser/practice-widget-link';
   import { createInterfaceTranslator } from '$lib/i18n/interface';
   import { practiceLogUnit, practiceUi } from '$lib/i18n/practice-ui';
   import { watchCalendarDay } from '$lib/browser/calendar-day-rollover';
   const localizeUi = createInterfaceTranslator();
   import { restoreCompletedToolLog } from '$lib/domain/practice/completed-logs';
+  import { shouldInterceptPracticeNavigation } from '$lib/domain/practice/state';
   import { buildRosaryLogEvidence, restoreRosarySessionLog } from '$lib/domain/practice/rosary-log-sync';
   import { acknowledgeRestoredToolLogs } from '$lib/browser/practice-log-outbox';
   import { isNativeAdminReadOnly } from '$lib/browser/admin-access';
@@ -25,6 +26,7 @@
   import { resolveOfflineBundledResponse } from '$lib/browser/offline-bundled-resolver';
   import { loadBundledPracticeMantra } from '$lib/browser/bundled-practice-mantras';
   import { isHtmlResponse, resolveApiUrl, fetchNativeJsonMutation } from '$lib/browser/native-api';
+  import { triggerRosaryHaptic } from '$lib/browser/native-haptics';
   import {
     ANONYMOUS_STORAGE_PRINCIPAL,
     copyLegacyKeysToAnonymousNamespace,
@@ -43,7 +45,8 @@
     hasEnglishReadingContent,
     ENGLISH_TRANSLATION_NOTICE,
     prepareLocalizedReadingContent,
-    localizeChapterTitle
+    localizeChapterTitle,
+    resolveVietnameseArticleTitle
   } from '$lib/domain/library/localized-article';
 
   import PracticeCatalog from '$lib/components/practice/catalog/PracticeCatalog.svelte';
@@ -56,7 +59,7 @@
   import PracticePreview from '$lib/components/practice/reader/PracticePreview.svelte';
   import PracticeSession from '$lib/components/practice/reader/PracticeSession.svelte';
   import RosaryScreen from '$lib/components/practice/rosary/RosaryScreen.svelte';
-  import { createRosaryMetronome, type RosaryMetronomeState } from '$lib/browser/rosary-metronome';
+  import { createRosaryMetronome, createRosaryStartupTrace, type RosaryMetronomeState } from '$lib/browser/rosary-metronome';
   import { partitionRosaryDaySegments, rosaryPlaybackAnchor } from '$lib/domain/practice/rosary-day-segments';
   import { validateRosaryRhythm, type RosaryInterval } from '$lib/domain/practice/rosary-rhythm';
   import DailyRoutineSession from '$lib/components/practice/routine/DailyRoutineSession.svelte';
@@ -67,10 +70,13 @@
   import { createMindfulPost } from '$lib/browser/mindful-community-client';
   import { createPersonalPracticeStorage } from '$lib/browser/personal-practice-storage';
   import { cloneDailyRoutine, type DailyRoutine } from '$lib/domain/practice/personal-practice';
+  import { ROUTINE_READING_CATEGORIES, isRoutineReadingMode, isRoutineTextStep, routineStepActivity, type RoutineMode } from '$lib/domain/practice/routine-activities';
+  import { prepareRoutineCopy, takeRoutineCopyReturn } from '$lib/browser/routine-copy-navigation';
   import { loadPracticeDedicationTemplates, type PracticeDedicationTemplate } from '$lib/browser/practice-dedication-templates';
   import { createPersonalSettingsSync } from '$lib/browser/personal-settings-sync';
   import type { PersonalSettingsSnapshot } from '$lib/domain/practice/personal-settings';
-  import type { MindfulPostPage } from '$lib/contracts/mindful-community';
+  import type { MindfulPostPage, MindfulPostReceipt } from '$lib/contracts/mindful-community';
+  import { mergeMindfulReceiptPages, mindfulPostPublishedAt } from '$lib/domain/practice/mindful-post-review';
   import type { InfiniteData } from '@tanstack/svelte-query';
   import LePhatScreen, { type BuddhaInfo } from '$lib/components/practice/le-phat/LePhatScreen.svelte';
   import ThanhTinhScreen from '$lib/components/practice/thanh-tinh/ThanhTinhScreen.svelte';
@@ -149,11 +155,6 @@
   } from '$lib/browser/practice-reader-progress';
   import type { ReaderBookmark } from '$lib/browser/reader-bookmarks';
   import {
-    getPracticeRecommendations,
-    type PracticeRecommendation,
-    type PracticeRecommendationPeriod
-  } from '$lib/browser/practice-recommendations';
-  import {
     ROSARY_DAILY_GOALS,
     ROSARY_MINIMUM_INTERACTION_MS,
     CUSTOM_ROSARY_PHRASES_STORAGE_KEY,
@@ -196,6 +197,7 @@
   import { createReaderTextToSpeech } from '$lib/components/reader/reader-text-to-speech';
   import { isChuLangNghiem } from '$lib/domain/practice/state';
   import { practiceChantText } from '$lib/browser/practice-chant-text';
+  import { orderPracticeChapters } from '$lib/domain/practice/state';
   import { getVietnamIsoDate, summarizePracticeStats } from '$lib/domain/practice/stats';
   import { resolveMediaUrl } from '$lib/domain/domain-priority';
   import '$lib/styles/global.css';
@@ -313,9 +315,9 @@
   let syncSession = $state<PracticeSyncSession>(untrack(() => sessionStore.value.authenticated ? sessionStore.value : guestSession));
   const initialRole = (() => {
     const role = (sessionStore.value.user as { role?: unknown } | null)?.role;
-    return role === 'admin' || role === 'ctv' || role === 'user' ? role : 'guest';
+    return role === 'admin' ? 'admin' : role === 'user' || role === 'ctv' ? 'user' : 'guest';
   })();
-  let clientRole = $state<'guest' | 'user' | 'ctv' | 'admin'>(initialRole);
+  let clientRole = $state<'guest' | 'user' | 'admin'>(initialRole);
   let anonymousAdoptionUserId = $state<string | null>(null);
   let anonymousAdoptionCount = $state(0);
   let adminEditorSequence = 0;
@@ -326,8 +328,17 @@
   let screen = $state<PracticeScreen>('catalog');
   let personalPracticeStorage = $state<ReturnType<typeof createPersonalPracticeStorage> | null>(null);
   let personalPanel = $state<PersonalPracticePanel>();
+  let pendingExitNavigateUrl = $state<string | null>(null);
   beforeNavigate(navigation => {
-    if (personalPanel?.preserveDraft() === false) navigation.cancel();
+    if (personalPanel?.preserveDraft() === false) {
+      navigation.cancel();
+      return;
+    }
+    if (shouldInterceptPracticeNavigation(screen, Boolean(currentArticle), Boolean(pendingExitNavigateUrl))) {
+      navigation.cancel();
+      pendingExitNavigateUrl = navigation.to?.url.href ?? null;
+      requestExitPractice();
+    }
   });
   let upgradeTab = $state<'catalog' | 'personal' | 'community'>('catalog');
   let communityPostId = $state<string | null>(null);
@@ -357,8 +368,32 @@
     url.searchParams.delete('communityReaction');
     window.history.replaceState(window.history.state, '', url.toString());
   }
-  afterNavigate(({ to }) => {
-    if (to?.url.pathname === '/tu-tap') applyCommunityNotificationUrl(new URL(window.location.href));
+  afterNavigate(({ from, to, type }) => {
+    const fromUrl = from?.url;
+    const toUrl = to?.url;
+    if (toUrl?.pathname !== '/tu-tap') return;
+    if (fromUrl) {
+      const principal = sessionPrincipalId(sessionStore.value);
+      const resumed = takeRoutineCopyReturn(fromUrl, principal);
+      if (resumed) {
+        // Chờ trang Tu tập gắn lại đúng owner trước khi khôi phục bước chép.
+        void tick().then(() => {
+          if (!presenceMounted || activeRoutine || sessionPrincipalId(syncSession) !== principal) return;
+          activeRoutine = resumed.routine;
+          routineIndex = resumed.index;
+          routineStartedAt = resumed.startedAt;
+          routineIncomplete = resumed.incomplete;
+          routineStepState = 'returned';
+        });
+        return;
+      }
+    }
+    const url = new URL(window.location.href);
+    if (applyCommunityNotificationUrl(url)) return;
+    // A same-route native goto keeps this component mounted; cold/session recovery remains separate.
+    if (fromUrl?.pathname === '/tu-tap' && fromUrl.href !== toUrl.href && type !== 'popstate') {
+      applyWarmArticleUrl(url);
+    }
   });
   let rhythmState = $state<RosaryMetronomeState>({ count: 0, target: 0, playing: false, completed: false, error: '' });
   let rhythmBusy = $state(false);
@@ -369,6 +404,7 @@
   let routinePaused = $state(false);
   let routineCountdown = $state(0);
   let routineWaiting = $state(false);
+  let routineStepState = $state<'active' | 'returned' | 'unavailable'>('active');
   let routineTimer: ReturnType<typeof setTimeout> | null = null;
   let routineStartedAt = 0;
   let routineIncomplete = false;
@@ -422,7 +458,7 @@
   let currentChapterIndex = $state<number | null>(null);
   let activePeriod = $state<PracticePeriod>('month');
   let trackerHistoryOpen = $state(false);
-  let recommendationsCollapsed = $state(true);
+  let routineCollapsed = $state(true);
   let continueReadingCollapsed = $state(true);
   let manualLogModalOpen = $state(false);
   let manualLogDraft = $state<PracticeLog | null>(null);
@@ -436,6 +472,12 @@
     rosaryDirection: 'up',
     rosarySoundEnabled: false,
     trackerOpen: false
+  });
+  // Presentation follows the shared theme without rewriting practice data on theme changes.
+  $effect(() => {
+    const paper = theme.paper;
+    if (preferences.readBackground === paper && preferences.practiceBackground === paper) return;
+    untrack(() => { preferences = { ...preferences, readBackground: paper, practiceBackground: paper }; });
   });
   let logs = $state<PracticeLog[]>([]);
   let practiceCount = $state(0);
@@ -457,6 +499,7 @@
     stillSampleCount: 0,
   });
   let meditationEvidenceHandle: PracticeEvidenceHandle | null = null;
+  let meditationMusicError = '';
   let meditationLogFinished = false;
   let meditationPendingLog: PracticeLog | null = null;
   let meditationLocalLogSaved = false;
@@ -479,9 +522,7 @@
   let pendingDeleteLogIds = $state<number[]>([]);
   let deletingLogGroup = $state(false);
   let rosaryEvidenceHandle: PracticeEvidenceHandle | null = null;
-  let recommendationPeriod = $state<PracticeRecommendationPeriod>('morning');
-  let recommendationClock = $state(new Date());
-  const trackerNow = $derived(recommendationClock);
+  let trackerNow = $state(new Date());
   let pendingPracticeBookmark = $state<ReaderBookmark | null>(null);
   let practicePositionReady = $state(false);
   let practiceCompatibilityPull: Promise<void> = Promise.resolve();
@@ -568,7 +609,7 @@
     }
     return articles.map((art) => {
       const viMeta = getCanonicalVietnameseArticle(art.id);
-      const originalTitle = art.originalTitle || viMeta?.title;
+      const originalTitle = resolveVietnameseArticleTitle(art.id, art.title, art.originalTitle);
       const originalAuthor = (art as any).originalAuthor || viMeta?.author;
       if (!originalTitle && !originalAuthor) return art;
       if (originalTitle === art.title && (!originalAuthor || originalAuthor === art.author)) return art;
@@ -593,7 +634,7 @@
       };
     }
     const viMeta = getCanonicalVietnameseArticle(currentArticle.id);
-    const originalTitle = currentArticle.originalTitle || viMeta?.title;
+    const originalTitle = resolveVietnameseArticleTitle(currentArticle.id, currentArticle.title, currentArticle.originalTitle);
     const originalAuthor = (currentArticle as any).originalAuthor || viMeta?.author;
     if (!originalTitle && !originalAuthor) return currentArticle;
     if (originalTitle === currentArticle.title && (!originalAuthor || originalAuthor === currentArticle.author)) return currentArticle;
@@ -621,7 +662,7 @@
     articleLoadError = '';
     if (keepIndex !== null) void loadChapter(keepIndex);
   });
-  const canManageContent = $derived(!isNativeAdminReadOnly(clientRole) && (clientRole === 'admin' || clientRole === 'ctv'));
+  const canManageContent = $derived(!isNativeAdminReadOnly(clientRole) && clientRole === 'admin');
   const canDeleteContent = $derived(!isNativeAdminReadOnly(clientRole) && (clientRole === 'admin'));
   const visibleScreenPractice = $derived(screen === 'practice' || screen === 'rosary');
   const currentChapterContent = $derived(
@@ -705,7 +746,6 @@
                 ? t.confirmExitRosaryDesc
                 : t.confirmToggleMoDesc,
   } : null);
-  const practiceRecommendationSet = $derived(getPracticeRecommendations(recommendationClock, recommendationPeriod, localizedArticles, localeStore.current));
   const rosaryProgress = $derived(rosarySession
     ? rosaryGoalProgress({ ...rosarySession, dailyGoal: rosaryDailyGoal })
     : Math.min(1, preferences.rosaryCount / rosaryDailyGoal));
@@ -1074,6 +1114,8 @@
           durationMinutes: Math.max(1, Math.min(1_440, Number(setup.durationMinutes) || 15)),
           motionEnabled: setup.motionEnabled === true,
           musicTrack,
+          musicVolume: typeof setup.musicVolume === 'number' && Number.isFinite(setup.musicVolume) ? Math.max(0, Math.min(1, setup.musicVolume)) : DEFAULT_MEDITATION_SETUP.musicVolume,
+          ambientVolume: typeof setup.ambientVolume === 'number' && Number.isFinite(setup.ambientVolume) ? Math.max(0, Math.min(1, setup.ambientVolume)) : DEFAULT_MEDITATION_SETUP.ambientVolume,
         };
       }
       if (raw.rosaryDate !== today) saveGuidedSettings();
@@ -1127,7 +1169,7 @@
     }
 
     return {
-      author: String(row.tac_gia ?? 'Tu Tập'),
+      author: String(row.tac_gia ?? 'Tu Tập Phật Pháp'),
       category: normalizePracticeCategory(row.danh_muc, row.tieu_de) ?? 'KINH PHẬT',
       content: String(row.noi_dung ?? ''),
       hasTableOfContents: Boolean(row.has_muc_luc),
@@ -1195,7 +1237,7 @@
       content: '',
       category,
       tags: [],
-      author: 'Tu Tập',
+      author: 'Tu Tập Phật Pháp',
       imageUrl: '',
       featured: false,
       publishedAt: getVietnamIsoDate(),
@@ -1242,8 +1284,10 @@
   }
 
   $effect(() => {
-    if (!presenceMounted || screen !== 'catalog' || (!currentSection && upgradeTab === 'catalog')) return;
-    const title = upgradeTab !== 'catalog' ? personalPracticeCopy[isEn ? 'en' : 'vi'].reflectionTab : localeStore.t.header.practiceMode;
+    if (!presenceMounted || screen !== 'catalog' || (routineCollapsed && !currentSection && upgradeTab === 'catalog')) return;
+    const showingRoutine = !routineCollapsed;
+    const title = showingRoutine ? personalPracticeCopy[isEn ? 'en' : 'vi'].routineTopbar
+      : upgradeTab !== 'catalog' ? personalPracticeCopy[isEn ? 'en' : 'vi'].reflectionTab : localeStore.t.header.practiceMode;
     let disposed = false;
     let published = false;
     // Chờ preview dọn header trước khi trả quyền điều hướng cho danh mục.
@@ -1251,13 +1295,17 @@
       await tick();
       if (disposed) return;
       document.dispatchEvent(new CustomEvent('qts:practice-header', {
-        detail: { active: true, title, onBack: () => upgradeTab !== 'catalog' ? void selectUpgradeTab('catalog') : handleBackToHub() },
+        detail: { active: true, owner: 'practice-catalog', title, preserveTitleCase: showingRoutine, onBack: () => {
+          if (showingRoutine) setCatalogOverlay('thoi-khoa', false);
+          else if (upgradeTab !== 'catalog') void selectUpgradeTab('catalog');
+          else handleBackToHub();
+        } },
       }));
       published = true;
     })();
     return () => {
       disposed = true;
-      if (published) document.dispatchEvent(new CustomEvent('qts:practice-header', { detail: { active: false } }));
+      if (published) document.dispatchEvent(new CustomEvent('qts:practice-header', { detail: { active: false, owner: 'practice-catalog' } }));
     };
   });
 
@@ -1494,7 +1542,7 @@
         : artTitle;
       updateMediaSessionMetadata({
         title: specTitle,
-        artist: isEn ? 'Chant Voice · Tu Tap' : 'Giọng tụng mẫu · Tu Tập',
+        artist: isEn ? 'Chant Voice · Tu Tập Phật Pháp' : 'Giọng tụng mẫu · Tu Tập Phật Pháp',
         album: isEn ? 'Daily Chanting' : 'Khóa tụng kinh hằng ngày',
         artwork: '/assets/branding/tu-tap-logo.png'
       });
@@ -1596,9 +1644,10 @@
 
   function startMeditationTickers(): void {
     stopMeditationTickers();
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     // Một ticker đủ cập nhật đồng hồ; RAF song song sẽ nhân vòng lặp theo thời gian.
     meditationTicker = setInterval(() => {
-      if (meditationSession && meditationSession.phase !== 'completed' && meditationSession.phase !== 'cancelled') {
+      if (meditationSession && (meditationSession.phase === 'preparing' || meditationSession.phase === 'active')) {
         stepMeditation(Date.now());
       } else {
         stopMeditationTickers();
@@ -1649,9 +1698,12 @@
       targetDurationSeconds: meditationSession.targetSeconds,
     }) ?? null;
     meditationEvidenceHandle = evidenceHandle;
-    let reportedMusicError = '';
+    meditationMusicError = '';
     let musicUnavailable = false;
     if (setup.musicTrack) {
+      if (typeof setup.musicVolume === 'number') {
+        audio?.setMeditationVolume(setup.musicVolume);
+      }
       const played = await audio?.setMeditationTrack(setup.musicTrack, {
         remainingMs: (meditationSession.preparationSeconds + meditationSession.targetSeconds) * 1_000,
         title: localeStore.t.practice.meditationTitle,
@@ -1659,8 +1711,8 @@
           if (meditationEvidenceHandle !== evidenceHandle || !meditationSession
             || meditationSession.phase === 'completed' || meditationSession.phase === 'cancelled') return;
           applyMeditationTransition(reconcileMeditationPlayback(meditationSession, state.sleepRemainingMs, Date.now(), state.playWhenReady && !state.error));
-          if (state.error && state.error !== reportedMusicError) showPracticeFeedback(localeStore.t.practice.meditationMusicUnavailable);
-          reportedMusicError = state.error;
+          if (state.error && state.error !== meditationMusicError) showPracticeFeedback(localeStore.t.practice.meditationMusicUnavailable);
+          meditationMusicError = state.error;
           refreshAudioState();
         },
         onInterrupted: () => {
@@ -1723,6 +1775,7 @@
       else if (!finishMeditationEvidence(meditationSession)) return;
       if (!meditationLogFinished) return;
     }
+    const endedEarly = meditationSession?.phase !== 'completed';
     audio?.stopMeditationCompletion();
     meditationMotion?.stop();
     stopMeditationTickers();
@@ -1732,7 +1785,12 @@
     meditationLocalLogSaved = false;
     if (screen === 'practice') suspendScriptureEvidence(false);
     if (hadSession && !fromHistory && presenceMounted) closeToolUrl('meditation');
-    if (activeRoutine && !routineAdvancing) endRoutine();
+    if (hadSession) completeRoutineStep('meditation', endedEarly);
+  }
+
+  function endMeditationStep(): void {
+    endGuidedMeditation();
+    if (meditationSession?.phase === 'cancelled' && meditationLogFinished) completeRoutineStep('meditation', true);
   }
 
   function cleanupPracticeResources(): void {
@@ -1746,6 +1804,8 @@
   async function loadChapter(index: number, pushHistory = true): Promise<void> {
     if (!currentArticle) return;
     const articleId = currentArticle.id;
+    const sourceOrder = chapters.find(chapter => chapter.index === index)?.sourceOrder;
+    const sourceOrders = sourceOrder === undefined ? [index, index + 1] : [sourceOrder];
     if (pushHistory && screen === 'preview' && index !== currentChapterIndex && typeof window !== 'undefined') {
       const url = new URL(window.location.href);
       if (url.searchParams.get('chap') !== String(index)) {
@@ -1762,19 +1822,12 @@
       return;
     }
 
-    const queries = [
-      `/api/data/tap_noi_dung?bai_viet_id=eq.${encodeURIComponent(currentArticle.id)}&so_thu_tu=eq.${index}&select=noi_dung,tieu_de,so_thu_tu`,
-      `/api/data/tap_noi_dung?bai_viet_id=eq.${encodeURIComponent(currentArticle.id)}&so_thu_tu=eq.${index + 1}&select=noi_dung,tieu_de,so_thu_tu`
-    ];
+    const queries = sourceOrders.map(order => `/api/data/tap_noi_dung?bai_viet_id=eq.${encodeURIComponent(articleId)}&so_thu_tu=eq.${order}&select=noi_dung,tieu_de,so_thu_tu`);
 
     // Tối ưu tốc độ mở kinh (0-5ms): Luôn nạp từ offline bundle trước
     if (true) {
       try {
-        const enCandidates = [
-          `/api/data/tap_noi_dung?bai_viet_id=eq.${encodeURIComponent(articleId)}&so_thu_tu=eq.${index}&select=noi_dung,tieu_de,so_thu_tu`,
-          `/api/data/tap_noi_dung?bai_viet_id=eq.${encodeURIComponent(articleId)}&so_thu_tu=eq.${index + 1}&select=noi_dung,tieu_de,so_thu_tu`,
-          `/api/articles/${encodeURIComponent(articleId)}/chapters`
-        ];
+        const enCandidates = [...sourceOrders.map(order => `/api/data/tap_noi_dung?bai_viet_id=eq.${encodeURIComponent(articleId)}&so_thu_tu=eq.${order}&select=noi_dung,tieu_de,so_thu_tu`), `/api/articles/${encodeURIComponent(articleId)}/chapters`];
         for (const offlineUrl of enCandidates) {
           const offlineResp = await resolveOfflineBundledResponse(offlineUrl);
           if (offlineResp?.ok) {
@@ -1809,7 +1862,7 @@
               if (resp.ok && !isHtmlResponse(resp)) {
                 const data = await resp.json().catch(() => []);
                 if (Array.isArray(data) && data.length > 0) {
-                  const targetRow = data.find((r: any) => Number(r?.so_thu_tu) === index) ?? data[index] ?? data[0];
+                  const targetRow = data.find((r: any) => Number(r?.so_thu_tu) === (sourceOrder ?? index)) ?? data[index] ?? data[0];
                   if (targetRow && requestSequence === chapterRequestSequence && currentArticle?.id === articleId) {
                     loadedChapters = {
                       ...loadedChapters,
@@ -1863,11 +1916,7 @@
     if (requestSequence !== chapterRequestSequence || currentArticle?.id !== articleId) return;
     // Thử offline bundled resolver nếu chưa tải được nội dung:
     try {
-      const offlineCandidates = [
-        `/api/data/tap_noi_dung?bai_viet_id=eq.${encodeURIComponent(articleId)}&so_thu_tu=eq.${index}&select=noi_dung,tieu_de,so_thu_tu`,
-        `/api/data/tap_noi_dung?bai_viet_id=eq.${encodeURIComponent(articleId)}&so_thu_tu=eq.${index + 1}&select=noi_dung,tieu_de,so_thu_tu`,
-        `/api/articles/${encodeURIComponent(articleId)}/chapters`
-      ];
+      const offlineCandidates = [...sourceOrders.map(order => `/api/data/tap_noi_dung?bai_viet_id=eq.${encodeURIComponent(articleId)}&so_thu_tu=eq.${order}&select=noi_dung,tieu_de,so_thu_tu`), `/api/articles/${encodeURIComponent(articleId)}/chapters`];
       for (const offlineUrl of offlineCandidates) {
         const offlineResp = await resolveOfflineBundledResponse(offlineUrl);
         if (offlineResp?.ok) {
@@ -1911,6 +1960,8 @@
   async function preloadChapter(index: number): Promise<void> {
     const article = currentArticle;
     if (!article || index < 0 || index >= chapters.length || loadedChapters[index]) return;
+    const sourceOrder = chapters.find(chapter => chapter.index === index)?.sourceOrder;
+    const sourceOrders = sourceOrder === undefined ? [index, index + 1] : [sourceOrder];
     const articleSequence = articleRequestSequence;
     const locale = localeStore.current;
     // Foreground chapter navigation must not invalidate useful same-book prefetches.
@@ -1920,7 +1971,7 @@
     if (locale === 'en') {
       try {
         const preResp = await resolveOfflineBundledResponse(
-          `/api/data/tap_noi_dung?bai_viet_id=eq.${encodeURIComponent(article.id)}&so_thu_tu=eq.${index}&select=noi_dung,tieu_de,so_thu_tu`
+          `/api/data/tap_noi_dung?bai_viet_id=eq.${encodeURIComponent(article.id)}&so_thu_tu=eq.${sourceOrder ?? index}&select=noi_dung,tieu_de,so_thu_tu`
         );
         if (!isCurrent()) return;
         if (preResp?.ok) {
@@ -1943,10 +1994,7 @@
       }
     }
 
-    const queries = [
-      `/api/data/tap_noi_dung?bai_viet_id=eq.${encodeURIComponent(article.id)}&so_thu_tu=eq.${index}&select=noi_dung,tieu_de,so_thu_tu`,
-      `/api/data/tap_noi_dung?bai_viet_id=eq.${encodeURIComponent(article.id)}&so_thu_tu=eq.${index + 1}&select=noi_dung,tieu_de,so_thu_tu`
-    ];
+    const queries = sourceOrders.map(order => `/api/data/tap_noi_dung?bai_viet_id=eq.${encodeURIComponent(article.id)}&so_thu_tu=eq.${order}&select=noi_dung,tieu_de,so_thu_tu`);
     for (const url of queries) {
       if (!isCurrent()) return;
       try {
@@ -1982,6 +2030,14 @@
     practicePositionReady = true;
     saveCurrentPracticePosition();
     if (scriptureEvidenceState) scriptureEvidenceState.maximumScrollDepth = currentDocumentScrollDepth();
+  }
+
+  function adjacentPracticeChapter(delta: number): void {
+    if (!currentArticle || currentChapterIndex === null) return;
+    const ordered = orderPracticeChapters(chapters, currentArticle.category);
+    const position = ordered.findIndex(chapter => chapter.index === currentChapterIndex);
+    const next = ordered[position + delta];
+    if (position >= 0 && next) void switchPracticeChapter(next.index);
   }
 
   let pushedTuTapHistory = false;
@@ -2043,21 +2099,21 @@
   }
 
   function dismissCatalogOverlays(): void {
-    recommendationsCollapsed = true;
+    routineCollapsed = true;
     continueReadingCollapsed = true;
     if (preferences.trackerOpen) preferences = { ...preferences, trackerOpen: false };
   }
 
   function refreshTrackerDate(): void {
     const now = new Date();
-    if (getVietnamIsoDate(recommendationClock) !== getVietnamIsoDate(now)) recommendationClock = now;
+    if (getVietnamIsoDate(trackerNow) !== getVietnamIsoDate(now)) trackerNow = now;
   }
 
   function setCatalogOverlay(action: 'cong-phu' | 'thoi-khoa' | 'tiep-tuc-cong-phu', open: boolean, updateHistory = true): void {
     if (action === 'cong-phu') {
       if (open) refreshTrackerDate();
       if (preferences.trackerOpen !== open) preferences = storage?.savePreferences({ trackerOpen: open }) ?? { ...preferences, trackerOpen: open };
-    } else if (action === 'thoi-khoa') recommendationsCollapsed = !open;
+    } else if (action === 'thoi-khoa') routineCollapsed = !open;
     else continueReadingCollapsed = !open;
     if (updateHistory) {
       if (open) writeToolUrl(action, 'catalog-tool');
@@ -2101,6 +2157,12 @@
   }
 
   function backToCatalog(isFromPopState = false): void {
+    const step = activeRoutine?.steps[routineIndex];
+    if (step && screen === 'preview' && currentArticle && currentArticle.id === routineStepActivity(step).articleId) {
+      routineStepState = 'returned';
+    }
+    ++articleRequestSequence;
+    ++chapterRequestSequence;
     currentArticle = null;
     pendingPracticeBookmark = null;
     practicePositionReady = false;
@@ -2127,7 +2189,9 @@
   let handledTargetId = $state<string | null>(null);
   let checkedInitialUrl = $state(false);
   let initialToolRestoring = $state(false);
-  const communityTargetReady = $derived(checkedInitialUrl && !initialToolRestoring);
+  let pendingWarmArticleUrl = $state<{ href: string; generation: number; sequence: number; principal: string | null } | null>(null);
+  // Đợi phiên ban đầu như chuông thông báo để lần xác minh native không hủy lượt đọc riêng đang chạy.
+  const communityTargetReady = $derived(checkedInitialUrl && !initialToolRestoring && sessionStore.initialResolutionComplete !== false);
   async function restoreInitialTool(initialUrl: URL, action: ToolAction): Promise<void> {
     const navigationGeneration = toolNavigationGeneration;
     const previousState = window.history.state;
@@ -2142,8 +2206,9 @@
       const expectedSequence = articleRequestSequence + 1;
       await openArticle(article, false, false, true);
       if (!presenceMounted || navigationGeneration !== toolNavigationGeneration || articleRequestSequence !== expectedSequence || currentArticle?.id !== article.id) return;
-      const chapter = Number(params.get('chap'));
-      if (Number.isInteger(chapter) && chapter > 0) await loadChapter(chapter - 1, false);
+      const chapterValue = params.get('chap');
+      const chapter = chapterValue !== null && /^\d+$/.test(chapterValue) ? Number(chapterValue) : -1;
+      if (Number.isSafeInteger(chapter) && chapter >= 0) await loadChapter(chapter, false);
       if (!presenceMounted || navigationGeneration !== toolNavigationGeneration || articleRequestSequence !== expectedSequence) return;
       window.history.replaceState(previousState, '', initialUrl.toString());
     }
@@ -2167,13 +2232,75 @@
       || (normalizedTarget.includes('dai-bi') && (article.id.includes('dai-bi') || article.id.includes('dai_bi') || article.title.toLowerCase().includes('đại bi')))
       || (normalizedTarget.includes('dia-tang') && (article.id.includes('dia-tang') || article.id.includes('dia_tang') || article.title.toLowerCase().includes('địa tạng'))));
   }
+  function applyWarmArticleUrl(url: URL): void {
+    pendingWarmArticleUrl = null;
+    if (!presenceMounted || !checkedInitialUrl
+      || !['catalog', 'preview'].includes(screen) || meditationSession || meditationChooserOpen
+      || preceptsOpen || confirmation !== null || toolFromUrl(url)) return;
+    const targetId = url.searchParams.get('article') || url.searchParams.get('book')
+      || url.searchParams.get('id') || url.searchParams.get('sach');
+    const article = targetId ? findInitialArticle(targetId) : undefined;
+    if (!article) {
+      // Same-route goto can finish before the existing catalog query publishes its rows.
+      if (targetId && catalogLoading) pendingWarmArticleUrl = { href: url.href, generation: practiceSyncGeneration,
+        sequence: articleRequestSequence, principal: sessionPrincipalId(syncSession) };
+      return;
+    }
+    // A newer article intent also supersedes a cold article/tool restoration still awaiting content.
+    if (initialToolRestoring) {
+      initialToolRestoring = false;
+      ++toolNavigationGeneration;
+    }
+    // Every accepted intent supersedes older article/resume work, even for the open article.
+    ++articleRequestSequence;
+    ++chapterRequestSequence;
+    const chapterValue = url.searchParams.get('chap');
+    const chapter = chapterValue !== null && /^\d+$/.test(chapterValue) ? Number(chapterValue) : -1;
+    const hasChapter = Number.isSafeInteger(chapter) && chapter >= 0;
+    // A partially opened article still lacks authoritative source orders; finish metadata before resolving an index.
+    if (screen === 'preview' && currentArticle?.id === article.id && articleDetailCache.has(article.id)) {
+      if (hasChapter && currentChapterIndex !== chapter) void loadChapter(chapter, false);
+      else if (!hasChapter && currentChapterIndex !== null) {
+        ++chapterRequestSequence;
+        currentChapterIndex = null;
+      }
+      return;
+    }
+    handledTargetId = targetId;
+    const expectedSequence = articleRequestSequence + 1;
+    void openArticle(article, false, false, hasChapter).then(async () => {
+      if (!presenceMounted || articleRequestSequence !== expectedSequence || currentArticle?.id !== article.id) return;
+      if (hasChapter) {
+        screen = 'preview';
+        await loadChapter(chapter, false);
+      }
+    }).catch(() => {
+      if (presenceMounted && articleRequestSequence === expectedSequence) console.warn('Unable to open linked practice content.');
+    });
+  }
+
   $effect(() => {
-    if (checkedInitialUrl || !presenceMounted || (catalogLoading && !articles.length)) return;
-    checkedInitialUrl = true;
+    const pending = pendingWarmArticleUrl;
+    const catalogRows = articles;
+    if (!pending || catalogLoading) return;
+    untrack(() => {
+      pendingWarmArticleUrl = null;
+      if (!catalogRows.length || !presenceMounted || window.location.href !== pending.href
+        || practiceSyncGeneration !== pending.generation || articleRequestSequence !== pending.sequence
+        || sessionPrincipalId(syncSession) !== pending.principal) return;
+      applyWarmArticleUrl(new URL(pending.href));
+    });
+  });
+
+  $effect(() => {
+    if (checkedInitialUrl || !presenceMounted) return;
     if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
     const initialUrl = new URL(window.location.href);
     const tool = toolFromUrl(initialUrl);
+    const params = initialUrl.searchParams;
+    const targetId = params.get('article') || params.get('book') || params.get('id') || params.get('sach');
+    if (targetId && catalogLoading && !articles.length) return;
+    checkedInitialUrl = true;
     if (tool) {
       initialToolRestoring = true;
       void restoreInitialTool(initialUrl, tool).catch(() => {
@@ -2190,14 +2317,23 @@
       if (['#tung-kinh', '#tri-chu', '#nghi-thuc'].includes(url.hash)) url.hash = '';
       window.history.replaceState({ ...window.history.state, section }, '', url.toString());
     }
-    const targetId = params.get('article') || params.get('book') || params.get('id') || params.get('sach');
     if (targetId) {
       handledTargetId = targetId;
       const found = findInitialArticle(targetId);
       if (found) {
         const autoPractice = params.get('mode') === 'practice' || params.get('action') === 'practice' || params.get('start') === '1';
+        const chapterValue = params.get('chap');
+        const chapter = chapterValue !== null && /^\d+$/.test(chapterValue) ? Number(chapterValue) : -1;
+        const hasChapter = Number.isSafeInteger(chapter) && chapter >= 0;
+        const expectedSequence = articleRequestSequence + 1;
         initialToolRestoring = true;
-        void openArticle(found, autoPractice, false).then(() => {
+        void openArticle(found, autoPractice, false, hasChapter).then(async () => {
+          if (!presenceMounted || articleRequestSequence !== expectedSequence || currentArticle?.id !== found.id) return;
+          if (hasChapter) {
+            screen = 'preview';
+            await loadChapter(chapter, false);
+            if (!presenceMounted || articleRequestSequence !== expectedSequence || currentArticle?.id !== found.id) return;
+          }
           if (autoPractice) {
             void startPractice();
           }
@@ -2244,6 +2380,7 @@
         // Gói không khả dụng vẫn dùng luồng đọc/offline hiện có, không xóa dữ liệu.
       }
     }
+    if (requestSequence !== articleRequestSequence) return;
     // Fast path: if article was already loaded in memory, open in 0ms
     const cached = articleDetailCache.get(article.id);
     if (cached) {
@@ -2261,9 +2398,6 @@
       void readerProgress?.load(cached.detail.id).then((resume) => {
         if (requestSequence === articleRequestSequence && currentArticle?.id === cached.detail.id) {
           pendingPracticeBookmark = resume;
-          if (resume?.chapIdx !== null && resume?.chapIdx !== undefined && resume.chapIdx >= 0 && currentChapterIndex === null) {
-            void loadChapter(resume.chapIdx);
-          }
           if (autoStart) {
             confirmation = 'start-practice';
           }
@@ -2356,6 +2490,7 @@
               contentIdentity = null;
               loadedChapterPreviews = enRows.map((row, index) => ({
                 index,
+                sourceOrder: row.so_thu_tu !== null && row.so_thu_tu !== undefined && String(row.so_thu_tu).trim() !== '' && Number.isInteger(Number(row.so_thu_tu)) ? Number(row.so_thu_tu) : undefined,
                 summary: String(row.tom_tat ?? ''),
                 title: String(row.tieu_de ?? '')
               })).filter((chapter) => chapter.title);
@@ -2376,6 +2511,7 @@
                 if (chapterResponse.headers.get('X-Practice-Content-Identity') !== contentIdentity) contentIdentity = null;
                 loadedChapterPreviews = rowsPreview.map((row, index) => ({
                   index,
+                  sourceOrder: row.so_thu_tu !== null && row.so_thu_tu !== undefined && String(row.so_thu_tu).trim() !== '' && Number.isInteger(Number(row.so_thu_tu)) ? Number(row.so_thu_tu) : undefined,
                   summary: String(row.tom_tat ?? ''),
                   title: String(row.tieu_de ?? '')
                 })).filter((chapter) => chapter.title);
@@ -2396,9 +2532,6 @@
       const resume = await resumePromise;
       if (requestSequence === articleRequestSequence && currentArticle?.id === detail.id) {
         pendingPracticeBookmark = resume ?? null;
-        if (resume?.chapIdx !== null && resume?.chapIdx !== undefined && resume.chapIdx >= 0 && currentChapterIndex === null) {
-          void loadChapter(resume.chapIdx);
-        }
         if (autoStart) {
           confirmation = 'start-practice';
         }
@@ -2415,26 +2548,36 @@
     confirmation = 'start-practice';
   }
 
-  async function startPractice(): Promise<void> {
+  async function startPractice(routineReading = false): Promise<void> {
     if (!currentArticle) return;
     const generation = practiceSyncGeneration;
     const principalId = sessionPrincipalId(syncSession);
     const article = currentArticle;
+    const ownsPractice = () => generation === practiceSyncGeneration
+      && principalId === sessionPrincipalId(syncSession) && currentArticle === article && screen === 'practice';
     confirmation = null;
     practiceCount = 0;
     panelOpen = true;
     screen = 'practice';
     if (currentArticle.hasTableOfContents) {
       let waited = 0;
-      while (!chapters.length && waited < 25) {
+      while (!chapters.length && waited < 25 && ownsPractice()) {
         await new Promise((r) => setTimeout(r, 80));
         waited++;
       }
+      if (!ownsPractice()) return;
       const savedChapter = pendingPracticeBookmark?.chapIdx;
-      const chapterIndex = savedChapter !== null && savedChapter !== undefined && savedChapter < chapters.length
-        ? savedChapter
-        : currentChapterIndex ?? 0;
+      const hasSavedChapter = savedChapter !== null && savedChapter !== undefined && savedChapter >= 0 && savedChapter < chapters.length;
+      const chapterIndex = currentChapterIndex
+        ?? (hasSavedChapter ? savedChapter : undefined)
+        ?? orderPracticeChapters(chapters, article.category)[0]?.index
+        ?? 0;
       await loadChapter(chapterIndex);
+      if (routineReading && ownsPractice() && (articleLoadError || currentChapterIndex === null)) {
+        backToCatalog(true);
+        routineStepState = 'unavailable';
+        return;
+      }
     }
     if (
       generation !== practiceSyncGeneration
@@ -2449,7 +2592,8 @@
       || currentArticle !== article
       || screen !== 'practice'
     ) return;
-    if (pendingPracticeBookmark && pendingPracticeBookmark.scrollTop > 0) {
+    const sameResumedChapter = !currentArticle.hasTableOfContents || (pendingPracticeBookmark?.chapIdx ?? null) === currentChapterIndex;
+    if (pendingPracticeBookmark && pendingPracticeBookmark.scrollTop > 0 && sameResumedChapter) {
       const articleId = currentArticle.id;
       restorePracticeWindowScroll(
         pendingPracticeBookmark.scrollTop,
@@ -2489,7 +2633,9 @@
         startedAtMs,
       };
     }
-    history.pushState({ practice: true }, '', window.location.href);
+    if (!routineReading || history.state?.practice !== true) {
+      history.pushState(routineReading ? { ...history.state, practice: true } : { practice: true }, '', window.location.href);
+    }
     void wakeLock?.request();
     showPracticeFeedback(localeStore.current === 'en' ? '🙏 Namo! Practice session began' : '🙏 Nam mô! Công phu bắt đầu');
   }
@@ -2513,6 +2659,9 @@
   }
 
   function confirmExitPractice(): void {
+    const routineStep = activeRoutine?.steps[routineIndex];
+    const activity = routineStep && routineStepActivity(routineStep);
+    const routineReading = activity && isRoutineReadingMode(activity.mode) && activity.articleId === currentArticle?.id;
     confirmation = null;
     saveCurrentPracticePosition();
     const count = practiceCount;
@@ -2540,6 +2689,18 @@
     }
     finishScriptureEvidence();
     cleanupPracticeResources();
+    const destination = pendingExitNavigateUrl;
+    pendingExitNavigateUrl = null;
+    if (destination) {
+      screen = 'preview';
+      void goto(destination);
+      return;
+    }
+    if (routineReading) {
+      backToCatalog(true);
+      void advanceRoutine(false);
+      return;
+    }
     screen = 'preview';
     if (typeof window !== 'undefined' && window.history.state?.practice === true) {
       backAfterHandledTransition();
@@ -2590,8 +2751,10 @@
   }
 
   function closeRosary(isFromPopState = false, showSummary = false): void {
+    const completesRoutineStep = showSummary && activeRoutine?.steps[routineIndex]?.kind === 'rosary';
+    const step = activeRoutine?.steps[routineIndex];
+    const endedEarly = step?.kind === 'rosary' && (rosarySession?.acceptedCount ?? 0) < step.count;
     stopRhythm();
-    if (activeRoutine && !routineAdvancing) endRoutine();
     confirmation = null;
     try {
       if (rosaryEndStage !== 'complete') {
@@ -2612,6 +2775,12 @@
     }
     rosaryEndError = '';
     if (rosaryEndStage !== 'complete') void syncClient?.push(syncSession);
+    if (completesRoutineStep) {
+      rosaryEndStage = null;
+      completeRoutineStep('rosary', endedEarly);
+      return;
+    }
+    if (activeRoutine && !routineAdvancing) endRoutine();
     if (showSummary) { rosaryEndStage = 'complete'; return; }
     rosaryEndStage = null;
     screen = rosaryReturnScreen === 'practice' && currentArticle ? 'practice' : 'catalog';
@@ -2638,6 +2807,8 @@
   }
 
   function closeLePhat(count = 0, buddha?: BuddhaInfo, isFromPopState = false, fromRoutine = false): void {
+    const step = activeRoutine?.steps[routineIndex];
+    const completesRoutineStep = !fromRoutine && !routineAdvancing && step?.kind === 'prostration';
     if (count > 0 && storage && buddha) {
       const today = getVietnamIsoDate(new Date());
       const newLog = createPracticeLog({
@@ -2656,8 +2827,12 @@
     }
     screen = lePhatReturnScreen === 'practice' && currentArticle ? 'practice' : 'catalog';
     if (screen === 'practice') suspendScriptureEvidence(false);
-    if (!isFromPopState) closeToolUrl('le-phat');
-    if (activeRoutine && !routineAdvancing && !fromRoutine) endRoutine();
+    if ((fromRoutine || completesRoutineStep) && typeof window !== 'undefined') {
+      const url = withoutToolUrl(new URL(window.location.href));
+      window.history.replaceState({ ...window.history.state, tuTapAction: null, tuTapScreen: screen }, '', url.toString());
+    } else if (!isFromPopState) closeToolUrl('le-phat');
+    if (completesRoutineStep) completeRoutineStep('prostration', count < step.count);
+    else if (activeRoutine && !routineAdvancing && !fromRoutine) endRoutine();
   }
 
   function openPrecepts(mode: 'daily' | 'eight' = 'daily', updateHistory = true, returnScreen: 'catalog' | 'practice' = screen === 'practice' ? 'practice' : 'catalog'): void {
@@ -2676,6 +2851,8 @@
   }
 
   function closePrecepts(fromHistory = false): void {
+    const mode = preceptMode === 'eight' ? 'eight-precepts' : 'precepts';
+    returnRoutineTool(mode);
     screen = preceptReturnScreen === 'practice' && currentArticle ? 'practice' : 'catalog';
     if (screen === 'practice') suspendScriptureEvidence(false);
     if (!fromHistory) closeToolUrl(preceptMode === 'eight' ? 'bat-quan-trai' : 'giu-gioi');
@@ -2778,6 +2955,7 @@
       writeToolUrl(preceptMode === 'eight' ? 'bat-quan-trai' : 'giu-gioi', 'precepts', !isFromPopState, preceptReturnScreen);
       return;
     }
+    returnRoutineTool('abstinence');
     screen = thanhTinhReturnScreen === 'practice' && currentArticle ? 'practice' : 'catalog';
     if (screen === 'practice') suspendScriptureEvidence(false);
     if (!isFromPopState) closeToolUrl('thanh-tinh');
@@ -2815,13 +2993,14 @@
     }
   }
 
-  function updateReadBackground(value: string): void {
-    if (value !== 'dark') window.localStorage.setItem('tt_light_bg', value);
-    preferences = storage?.savePreferences({ readBackground: value }) ?? preferences;
+  function updateReadBackground(_value: string): void {
+    const paper = theme.paper;
+    preferences = storage?.savePreferences({ readBackground: paper, practiceBackground: paper })
+      ?? { ...preferences, readBackground: paper, practiceBackground: paper };
   }
 
   function updatePracticeBackground(value: string): void {
-    preferences = storage?.savePreferences({ practiceBackground: value }) ?? preferences;
+    updateReadBackground(value);
   }
 
   function adjustFontSize(delta: number): void {
@@ -2883,6 +3062,7 @@
     personalPracticeStorage = {
       ...owner,
       saveRoutine(routine) { const result = owner.saveRoutine(routine); notifyPersonalChange(); return result; },
+      deleteRoutine(id) { const result = owner.deleteRoutine(id); notifyPersonalChange(); return result; },
       saveNickname(value) { const result = owner.saveNickname(value); notifyPersonalChange(); return result; },
     };
     try {
@@ -2911,7 +3091,7 @@
   }
 
   $effect(() => {
-    if (!recommendationsCollapsed) untrack(() => { void prepareRoutineTemplates(); });
+    if (!routineCollapsed) untrack(() => { void prepareRoutineTemplates(); });
   });
 
   async function prepareRoutineTemplates(): Promise<void> {
@@ -2922,7 +3102,7 @@
   }
 
   let pendingShare: { fingerprint: string; id: string } | null = null;
-  async function shareReflection(kind: 'repentance' | 'good_deed', content: string, nickname: string): Promise<void> {
+  async function shareReflection(kind: 'repentance' | 'good_deed', content: string, nickname: string): Promise<MindfulPostReceipt | void> {
     const principal = sessionPrincipalId(syncSession);
     if (!principal) throw new Error('authentication_required');
     const generation = practiceSyncGeneration;
@@ -2936,16 +3116,17 @@
       const family = serverStateKeys.mindfulCommunity.posts(principal, tab);
       for (const [key] of queryClient.getQueriesData<InfiniteData<MindfulPostPage>>({ queryKey: family })) {
       const day = key[family.length];
-      if (typeof day === 'string' && day !== getVietnamIsoDate(new Date(post.createdAt))) continue;
+      if (typeof day === 'string' && day !== getVietnamIsoDate(new Date(tab === 'mine' ? post.createdAt : mindfulPostPublishedAt(post)))) continue;
       queryClient.setQueryData<InfiniteData<MindfulPostPage>>(key, current => {
         if (!current?.pages.length) return current;
-        const pages = current.pages.map(page => ({ ...page, items: page.items.filter(item => item.id !== post.id) }));
-        pages[0] = { ...pages[0], items: [post, ...pages[0].items] };
+        const pages = mergeMindfulReceiptPages(current.pages, post, tab);
         return { ...current, pages };
       });
       }
     }
+    queryClient.setQueryData(serverStateKeys.mindfulCommunity.post(principal, post.id), post);
     pendingShare = null;
+    return post;
   }
 
   function stopRhythm(): void {
@@ -2984,8 +3165,24 @@
     routineBowingSetup = undefined;
     routineCountdown = 0;
     routineWaiting = false;
+    routineStepState = 'active';
     routinePaused = false;
     routineAdvancing = false;
+  }
+
+  function returnRoutineTool(mode: RoutineMode): void {
+    const step = activeRoutine?.steps[routineIndex];
+    if (step && routineStepActivity(step).mode === mode) routineStepState = 'returned';
+  }
+
+  // Ending a step is an explicit action, even when paused or below its target.
+  // Keep actual tool evidence and the incomplete flag separate from navigation.
+  function completeRoutineStep(mode: RoutineMode, incomplete = false): void {
+    const step = activeRoutine?.steps[routineIndex];
+    if (!step || routineStepActivity(step).mode !== mode || routineAdvancing || routineCountdown > 0) return;
+    if (incomplete) routineIncomplete = true;
+    routinePaused = false;
+    void advanceRoutine(false);
   }
 
   async function completeAutomaticRosary(): Promise<void> {
@@ -3021,9 +3218,12 @@
   }
 
   async function launchRoutineStep(): Promise<void> {
-    const step = activeRoutine?.steps[routineIndex];
-    if (!step) return;
+    const routine = activeRoutine;
+    const step = routine?.steps[routineIndex];
+    if (!routine || !step) return;
+    const { mode, articleId } = routineStepActivity(step);
     routineWaiting = false;
+    routineStepState = 'active';
     routineCountdown = 0;
     try {
       if (step.kind === 'prostration') {
@@ -3049,10 +3249,40 @@
           await startRosaryRhythm({ target: step.count, intervalMs: 60_000 / step.bpm });
           if (rhythmState.error) { routinePaused = true; routineWaiting = true; }
         }
+      } else if (isRoutineReadingMode(mode)) {
+        const article = filterPracticeCatalog(articles, '', ROUTINE_READING_CATEGORIES[mode]).find(item => item.id === articleId);
+        if (!article) {
+          routineStepState = 'unavailable';
+          return;
+        }
+        const request = articleRequestSequence + 1;
+        pendingPracticeBookmark = null;
+        await openArticle(article, false, false, true);
+        if (request === articleRequestSequence && routineStepState === 'active'
+          && activeRoutine?.id === routine.id && activeRoutine.steps[routineIndex]?.id === step.id) {
+          if (currentArticle?.id !== article.id || articleLoadError) {
+            backToCatalog(true);
+            routineStepState = 'unavailable';
+          } else await startPractice(true);
+        }
+      } else if (mode === 'precepts' || mode === 'eight-precepts') {
+        openPrecepts(mode === 'precepts' ? 'daily' : 'eight');
+      } else if (mode === 'abstinence') {
+        openThanhTinh();
+      } else if (mode === 'scripture-copying' || mode === 'name-copying') {
+        await goto(prepareRoutineCopy(mode, {
+          routine, index: routineIndex, startedAt: routineStartedAt, incomplete: routineIncomplete,
+          principal: sessionPrincipalId(syncSession),
+        }));
       } else {
         screen = 'catalog';
       }
-    } catch (cause) { routinePaused = true; routineWaiting = true; reportPracticeEvidenceFailure(cause); }
+    } catch (cause) {
+      if (activeRoutine?.id !== routine.id || activeRoutine.steps[routineIndex]?.id !== step.id) return;
+      if (step.kind === 'dedication' && !isRoutineTextStep(mode)) routineStepState = 'unavailable';
+      else { routinePaused = true; routineWaiting = true; }
+      reportPracticeEvidenceFailure(cause);
+    }
   }
 
   function pauseRoutine(): void {
@@ -3071,7 +3301,8 @@
   }
 
   function continueRoutineNow(): void {
-    if (!activeRoutine || routinePaused) return;
+    if (!activeRoutine) return;
+    routinePaused = false;
     if (routineCountdown > 0) {
       if (routineTimer) clearTimeout(routineTimer);
       routineTimer = null;
@@ -3103,6 +3334,10 @@
         stopRhythm(); finishRosaryEvidence();
         if (rosarySession) throw new Error('practice_evidence_not_saved');
         screen = 'catalog';
+        if (typeof window !== 'undefined' && toolFromUrl(new URL(window.location.href)) === 'rosary') {
+          const url = withoutToolUrl(new URL(window.location.href));
+          window.history.replaceState({ ...window.history.state, tuTapAction: null, tuTapScreen: 'catalog' }, '', url.toString());
+        }
       } else if (step.kind === 'meditation' && meditationSession) {
         if (meditationSession.phase !== 'completed') { routineIncomplete = true; endGuidedMeditation(); }
         if (!finishMeditationEvidence(meditationSession)) throw new Error('practice_evidence_not_saved');
@@ -3110,7 +3345,8 @@
       } else if (step.kind === 'prostration' && screen === 'le-phat') {
         if (lePhatScreen?.finish(true) === false) throw new Error('bowing_log_not_saved');
       }
-      if (skipped && step.kind !== 'dedication') routineIncomplete = true;
+      if (skipped && !isRoutineTextStep(routineStepActivity(step).mode)) routineIncomplete = true;
+      routineStepState = 'active';
       routineBowingSetup = undefined;
       if (routineIndex + 1 >= activeRoutine.steps.length) {
         if (!routineIncomplete) {
@@ -3126,11 +3362,21 @@
           personalSummaries = summaries;
           showPracticeFeedback(isEn ? `Completed ${activeRoutine.name}` : `Đã hoàn thành ${activeRoutine.name}`);
         } else showPracticeFeedback(isEn ? 'Routine ended with skipped steps.' : 'Đã kết thúc thời khóa có bước bỏ qua.');
+        if (typeof window !== 'undefined' && window.history.state?.practice === true) {
+          window.history.replaceState({ ...window.history.state, practice: false }, '', window.location.href);
+        }
         endRoutine();
         screen = 'catalog';
         return;
       }
       audio?.playPracticeCue(step.kind === 'meditation' ? step.cue ?? 'bell' : 'bell');
+      if (!skipped && (step.kind === 'rosary' || isRoutineReadingMode(routineStepActivity(step).mode)
+        || (step.kind === 'prostration' && isRoutineReadingMode(routineStepActivity(activeRoutine.steps[routineIndex + 1]).mode)))) {
+        routineIndex += 1;
+        routineAdvancing = false;
+        await launchRoutineStep();
+        return;
+      }
       routineWaiting = true;
       routineCountdown = 5;
       scheduleRoutineCountdown();
@@ -3138,6 +3384,8 @@
   }
 
   async function startRosaryRhythm(input: { intervalMs: number; target: number }): Promise<void> {
+    const trace = createRosaryStartupTrace();
+    trace.step('start');
     if (rhythmBusy || !storage) return;
     const selection = resolveRosarySelection(rosaryPhrase, customRosaryPhrases);
     if (!selection) return;
@@ -3151,17 +3399,20 @@
     let playbackAnchor = Date.now();
     rhythmBusy = true;
     try {
+      trace.step('settle-previous');
       stopRhythm();
       settleRestoredRosaryCount();
       finishRosaryEvidence();
       if (rosarySession) throw new Error('practice_evidence_not_saved');
       ensureCurrentRosaryDay();
       rhythmAccepted = 0;
+      trace.step('save-session');
       rosarySession = createRosarySession({ dailyCountBeforeSession: preferences.rosaryCount, dailyGoal: rosaryDailyGoal, phrase: rosaryPhrase, size: rosarySize, startedAtMs: performance.now() });
       rosaryEvidenceHandle = startPracticeEvidence({ activityType: 'rosary', sourceId: rosaryPhrase, sourceKind: 'guided_rosary', targetCount: rosarySize }) ?? null;
       if (!rosaryEvidenceHandle) throw new Error('practice_evidence_not_saved');
       rhythm?.dispose();
       rhythm = createRosaryMetronome({
+        onStartupStep: trace.step,
         onState: next => {
           if (generation !== practiceSyncGeneration || principal !== sessionPrincipalId(syncSession)) return;
           try {
@@ -3208,13 +3459,16 @@
         },
         onInterrupted: () => { rhythmState = { ...rhythmState, playing: false }; },
       });
+      trace.step('stop-other-audio');
       audio?.stopAll();
       await rhythm.start({ intervalMs: input.intervalMs as RosaryInterval, target: input.target, title: selection.phrase });
+      trace.step('started');
       if (generation !== practiceSyncGeneration || principal !== sessionPrincipalId(syncSession)) stopRhythm();
     } catch (cause) {
+      const detail = trace.failure(cause);
       stopRhythm();
       if (generation === practiceSyncGeneration) {
-        rhythmState = { ...rhythmState, error: isEn ? 'Unable to start the rhythm. Please try again.' : 'Chưa phát được nhịp mõ. Vui lòng thử lại.' };
+        rhythmState = { ...rhythmState, error: detail ? `qa:${detail}` : isEn ? 'Unable to start the rhythm. Please try again.' : 'Chưa phát được nhịp mõ. Vui lòng thử lại.' };
         reportPracticeEvidenceFailure(cause);
       }
     } finally { rhythmBusy = false; }
@@ -3279,11 +3533,7 @@
     } catch {
       // Feedback is optional; the accepted interaction remains counted.
     }
-    try {
-      navigator.vibrate?.(result.completedCycle ? [100, 50, 160] : 10);
-    } catch {
-      // Haptic support and permission vary by browser.
-    }
+    void triggerRosaryHaptic(result.completedCycle || result.reachedDailyGoal);
     if (result.completedCycle) showPracticeFeedback(localizeUi("🌸 Đã hoàn thành 1 chuỗi ({0} hạt)!", rosarySize));
     else if (result.reachedDailyGoal) showPracticeFeedback(localizeUi("🙏 Đã đạt mục tiêu {0} niệm!", rosaryDailyGoal.toLocaleString(localizeUi.locale())));
     const step = activeRoutine?.steps[routineIndex];
@@ -3500,63 +3750,6 @@
     showPracticeFeedback(localeStore.current === 'en' ? '🔇 Meditation music turned off' : '🔇 Đã tắt nhạc thiền');
   }
 
-  function handleRecommendation(recommendation: PracticeRecommendation): void {
-    const { action } = recommendation;
-    if (action === 'meditation') {
-      void requestMeditation();
-      return;
-    }
-    if (action === 'rosary') {
-      requestRosaryStart('catalog');
-      return;
-    }
-    if (action === 'ceremony') {
-      if (recommendation.articleId) {
-        const article = articles.find((a) => a.id === recommendation.articleId);
-        if (article) {
-          void openArticle(article);
-          return;
-        }
-      }
-      const keywords = recommendation.articleKeywords?.map(normalizeRecommendationText) ?? [];
-      const ceremony = articles.find((a) => a.category === 'CÁC NGHI THỨC'
-        && (!keywords.length || keywords.some((kw) => normalizeRecommendationText(a.title).includes(kw))));
-      if (ceremony) {
-        void openArticle(ceremony);
-        return;
-      }
-      openLePhat('catalog');
-      return;
-    }
-
-    if (recommendation.articleId) {
-      const article = articles.find((a) => a.id === recommendation.articleId);
-      if (article) {
-        void openArticle(article);
-        return;
-      }
-    }
-    const articleCategory = recommendation.articleCategory ?? 'KINH PHẬT';
-    const keywords = recommendation.articleKeywords?.map(normalizeRecommendationText) ?? [];
-    const scripture = articles.find((article) => article.category === articleCategory
-      && (!keywords.length || keywords.some((keyword) => normalizeRecommendationText(article.title).includes(keyword))))
-      ?? (!keywords.length ? articles.find((article) => article.category === articleCategory) : undefined);
-    if (scripture) void openArticle(scripture);
-    else {
-      activeCategory = articleCategory;
-      query = recommendation.articleKeywords?.[0] ?? '';
-      showPracticeFeedback(isEn ? `"${recommendation.title}" is not available in the catalog yet.` : `Chưa có “${recommendation.title}” trong danh mục.`);
-    }
-  }
-
-  function normalizeRecommendationText(value: string): string {
-    return value
-      .normalize('NFD')
-      .replace(/\p{M}/gu, '')
-      .replace(/[đĐ]/gu, 'd')
-      .toLocaleLowerCase('vi-VN');
-  }
-
   async function syncPracticeDataFromCloud(): Promise<void> {
     const generation = practiceSyncGeneration;
     const capturedSession = syncSession;
@@ -3691,8 +3884,7 @@
       fabPosition = storage.getFabPosition();
     }
     readGuidedSettings();
-    recommendationClock = new Date();
-    recommendationPeriod = getPracticeRecommendations(recommendationClock).period;
+    trackerNow = new Date();
     const initialPracticeParams = new URLSearchParams(window.location.search);
     const practiceTargetKeys = ['article', 'book', 'id', 'sach'];
     const initialPracticeTarget = practiceTargetKeys.map(key => initialPracticeParams.get(key)).find(Boolean) ?? null;
@@ -3709,7 +3901,7 @@
         && initialPracticeTarget !== null && handledTargetId === initialPracticeTarget && !pushedTuTapHistory
         && (currentTarget === initialPracticeTarget || currentTarget === currentArticle?.id || currentTarget === lastRequestedArticle?.id);
       const role = (nextSession.user as { role?: unknown } | null)?.role;
-      const nextRole = role === 'admin' || role === 'ctv' || role === 'user' ? role : 'guest';
+      const nextRole = role === 'admin' ? 'admin' : role === 'user' || role === 'ctv' ? 'user' : 'guest';
       const nextGeneration = advancePracticeContentGeneration(
         practiceSyncGeneration,
         syncSession,
@@ -3794,6 +3986,7 @@
         const generation = ++meditationVisibilityGeneration;
         const handle = meditationEvidenceHandle;
         const hidden = document.visibilityState === 'hidden';
+        if (hidden) stopMeditationTickers();
         void (async () => {
           const native = audio?.hasNativeMeditation();
           if (native) {
@@ -3815,7 +4008,7 @@
       if (modelChantEvidenceState) {
         updateModelChantElapsed(observedAtMs);
       }
-      recommendationClock = new Date();
+      trackerNow = new Date();
     };
     let practiceScrollTicking = false;
     const updateReadingProgress = () => {
@@ -3846,6 +4039,7 @@
     };
 
     const popState = () => {
+      handledHistoryBackPending = false;
       toolNavigationGeneration += 1;
       if (ignoreNextHandledPopState) { ignoreNextHandledPopState = false; return; }
       const targetUrl = new URL(window.location.href);
@@ -3870,6 +4064,20 @@
         return;
       }
       const targetTool = toolFromUrl(targetUrl);
+      if (screen === 'practice' && activeRoutine && currentArticle
+        && isRoutineReadingMode(routineStepActivity(activeRoutine.steps[routineIndex]).mode)) {
+        const restoredUrl = withoutToolUrl(targetUrl);
+        restoredUrl.searchParams.set('article', currentArticle.id);
+        if (currentChapterIndex === null) restoredUrl.searchParams.delete('chap');
+        else restoredUrl.searchParams.set('chap', String(currentChapterIndex));
+        history.pushState({ ...history.state, practice: true, articleId: currentArticle.id }, '', restoredUrl.toString());
+        if (confirmation === 'exit-practice') {
+          confirmation = null;
+          pendingExitNavigateUrl = null;
+        }
+        else requestExitPractice();
+        return;
+      }
       if (rosaryEndStage) {
         if (rosaryEndStage === 'complete') closeRosary(true);
         else { rosaryEndStage = null; writeToolUrl('rosary', 'rosary', false, rosaryReturnScreen); }
@@ -3878,6 +4086,7 @@
       if (confirmation !== null) {
         const wasRosaryStart = confirmation === 'start-rosary';
         confirmation = null;
+        pendingExitNavigateUrl = null;
         if (wasRosaryStart && targetTool !== 'rosary') return;
         if (screen === 'rosary') writeToolUrl('rosary', 'rosary', false, rosaryReturnScreen);
         else history.pushState(null, '', window.location.href);
@@ -3941,7 +4150,7 @@
         return;
       }
       if (preferences.trackerOpen) setCatalogOverlay('cong-phu', false, false);
-      recommendationsCollapsed = true;
+      routineCollapsed = true;
       continueReadingCollapsed = true;
       if (screen === 'preview') {
         const target = new URL(window.location.href);
@@ -3993,29 +4202,44 @@
       }
     };
 
-    const handlePracticeWidgetOpen = (event: Event) => {
+    const handlePracticeWidgetNavigate = (event: Event) => {
       const path = (event as CustomEvent<{ path?: unknown }>).detail?.path;
       if (typeof path !== 'string') return;
       let target: URL;
       try { target = new URL(path, window.location.origin); }
       catch { return; }
-      if (target.href !== window.location.href || !isPracticeWidgetTarget(target)) return;
+      if (!isPracticeWidgetTarget(target)) return;
+      // Reject before goto: keeping the practice also keeps its current URL/history.
+      if (screen !== 'catalog' || meditationSession || meditationChooserOpen || preceptsOpen || confirmation !== null) event.preventDefault();
+    };
+
+    const handlePracticeWidgetOpen = (event: Event) => {
+      const path = (event as CustomEvent<{ path?: unknown }>).detail?.path;
+      if (typeof path !== 'string') return;
+      let target: URL;
+      try { target = new URL(path, 'https://quangtu.vn'); }
+      catch { return; }
+      const current = new URL(window.location.href);
+      if (target.pathname !== current.pathname || target.search !== current.search || !isPracticeWidgetTarget(target)) return;
       // Chạm lại widget chỉ mở công cụ đã đóng, không khởi động lại phiên đang thực hành.
       if (screen !== 'catalog' || meditationSession || meditationChooserOpen || preceptsOpen || confirmation !== null) return;
       const action = toolFromUrl(target);
       const section = sectionFromUrl(target);
       if (!action && !section) return;
+      upgradeTab = 'catalog';
+      const { tuTapUpgradeTab: _previousUpgradeTab, ...catalogHistory } = window.history.state ?? {};
+      window.history.replaceState(catalogHistory, '', window.location.href);
       checkedInitialUrl = true;
       toolNavigationGeneration += 1;
       if (action) {
         const stage = action === 'rosary' ? 'rosary-start' : action === 'meditation' ? 'meditation-chooser' : action;
         const existingToolEntry = window.history.state?.tuTapAction === action;
         if (!existingToolEntry) {
-          const base = withoutToolUrl(new URL(target));
+          const base = withoutToolUrl(new URL(current));
           window.history.replaceState({ ...window.history.state, tuTapAction: null, tuTapScreen: 'catalog' }, '', base.toString());
         }
         writeToolUrl(action, stage, existingToolEntry, 'catalog');
-        restoreTool(action);
+        restoreTool(action, stage);
       } else if (section) {
         currentSection = section;
         activeCategory = section;
@@ -4027,10 +4251,12 @@
     const retryPracticeSessions = () => {
       // Chỉ phát lại outbox đã có khi kết nối trở lại; owner giữ principal và chống gửi trùng.
       void sessionOutbox?.flush().catch(() => undefined);
+      void readerProgress?.flush().catch(() => undefined);
       if (document.visibilityState === 'visible') void personalSync?.active();
     };
 
     window.addEventListener('quangtu:online', retryPracticeSessions);
+    window.addEventListener(PRACTICE_WIDGET_NAVIGATE_EVENT, handlePracticeWidgetNavigate);
     window.addEventListener(PRACTICE_WIDGET_OPEN_EVENT, handlePracticeWidgetOpen);
     window.addEventListener('quangtu:tab-reset', handleTabReset);
     window.addEventListener('beforeunload', beforeUnload);
@@ -4066,6 +4292,7 @@
       autoScroll?.destroy();
       void wakeLock?.destroy();
       window.removeEventListener('quangtu:online', retryPracticeSessions);
+      window.removeEventListener(PRACTICE_WIDGET_NAVIGATE_EVENT, handlePracticeWidgetNavigate);
       window.removeEventListener(PRACTICE_WIDGET_OPEN_EVENT, handlePracticeWidgetOpen);
       window.removeEventListener('quangtu:tab-reset', handleTabReset);
       window.removeEventListener('beforeunload', beforeUnload);
@@ -4078,7 +4305,7 @@
 </script>
 
 <svelte:head>
-  <title>{isEn ? 'Practice — Cultivate with Quang Tu' : 'Tu Tập — Tu tập cùng Quang Từ'}</title>
+  <title>{isEn ? 'Practice — Tu Tập Phật Pháp' : 'Tu Tập — Tu Tập Phật Pháp'}</title>
   <meta name="description" content={isEn ? 'Buddhist practice portal with scripture catalog, daily liturgies, recitation tracker, and digital rosary.' : 'Chế độ tu tập với catalog kinh, nghi thức, tracker công phu và tràng hạt giả lập.'} />
 </svelte:head>
 
@@ -4091,7 +4318,10 @@
   <DailyRoutineSession routine={rosaryDedication} index={0} paused={false} countdown={0} waiting={false} showControls={false} onPause={() => {}} onNext={() => { rosaryDedication = null; }} onExit={() => { rosaryDedication = null; }} />
 {/if}
 {#if activeRoutine}
-  <DailyRoutineSession routine={activeRoutine} index={routineIndex} paused={routinePaused} countdown={routineCountdown} waiting={routineWaiting} onPause={pauseRoutine} onNext={continueRoutineNow} onExit={endRoutine} />
+  <DailyRoutineSession routine={activeRoutine} index={routineIndex} paused={routinePaused} countdown={routineCountdown} waiting={routineWaiting}
+    returned={routineStepState === 'returned'} unavailable={routineStepState === 'unavailable'}
+    onPause={pauseRoutine} onNext={continueRoutineNow} onExit={endRoutine}
+    onReopen={() => void launchRoutineStep()} onSkip={() => void advanceRoutine(true)} />
 {/if}
 
 <div
@@ -4100,7 +4330,7 @@
   class="tt-page"
 >
       {#if communityPostId && communityTargetReady && screen !== 'catalog'}
-        <MindfulCommunity principalId={sessionPrincipalId(syncSession)} active={true} targetOnly={true}
+        <MindfulCommunity principalId={sessionPrincipalId(syncSession)} canModerate={clientRole === 'admin'} active={true} targetOnly={true}
           targetPostId={communityPostId} targetReactionId={communityReactionId} targetIntent={communityPostIntent} targetVisible={communityPostVisible} onTargetClose={closeCommunityNotification} />
       {/if}
       {#if articleLoadError}
@@ -4113,7 +4343,16 @@
         </div>
       {/if}
       {#if screen === 'catalog'}
-        {#if upgradeTab === 'catalog'}
+        {#if !routineCollapsed}
+          <section class="routine-page" data-practice-route-back aria-labelledby="practice-routines-title">
+            <h1 id="practice-routines-title">{personalPracticeCopy[isEn ? 'en' : 'vi'].myRoutines}</h1>
+            {#if personalPracticeStorage}
+              {#key personalPracticeStorage}<DailyRoutineEditor storage={personalPracticeStorage} articles={localizedArticles} onRun={runRoutine} {dedicationTemplates} />{/key}
+            {:else}
+              <p role="status">{isEn ? 'Loading routines…' : 'Đang tải thời khóa…'}</p>
+            {/if}
+          </section>
+        {:else if upgradeTab === 'catalog'}
         <PracticeCatalog
           activeCategory={activeCategory}
           articles={filteredArticles}
@@ -4157,22 +4396,7 @@
             />
           {/snippet}
           {#snippet recommendations()}
-            <PracticeRecommendations
-              recommendations={practiceRecommendationSet}
-              onAction={handleRecommendation}
-              onPeriodChange={(period) => recommendationPeriod = period}
-              bind:isCollapsed={recommendationsCollapsed}
-              onCollapsedChange={(collapsed) => setCatalogOverlay('thoi-khoa', !collapsed)}
-            >
-              {#snippet routines()}
-                {#if personalPracticeStorage}
-                  <section aria-label={personalPracticeCopy[isEn ? 'en' : 'vi'].myRoutines}>
-                    <h3>{personalPracticeCopy[isEn ? 'en' : 'vi'].myRoutines}</h3>
-                    {#key personalPracticeStorage}<DailyRoutineEditor storage={personalPracticeStorage} onRun={runRoutine} {dedicationTemplates} />{/key}
-                  </section>
-                {/if}
-              {/snippet}
-            </PracticeRecommendations>
+            <PracticeRecommendations onOpen={() => setCatalogOverlay('thoi-khoa', true)} />
           {/snippet}
           {#snippet tracker()}
             <PracticeTracker
@@ -4197,7 +4421,8 @@
           <PersonalPracticePanel bind:this={personalPanel} storage={personalPracticeStorage} onShare={sessionPrincipalId(syncSession) ? shareReflection : undefined} onSignIn={() => window.dispatchEvent(new CustomEvent('quangtu:login-required'))} initialCommunity={upgradeTab === 'community'}>
             {#snippet community()}
               {#if !communityPostId || communityTargetReady}
-              <MindfulCommunity principalId={sessionPrincipalId(syncSession)} nickname={personalPracticeStorage?.getNickname() ?? ''} active={true}
+              <MindfulCommunity principalId={sessionPrincipalId(syncSession)} canModerate={clientRole === 'admin'} nickname={personalPracticeStorage?.getNickname() ?? ''} active={true}
+                onSignIn={returnFocusTo => window.dispatchEvent(new CustomEvent('quangtu:login-required', { detail: { returnFocusTo } }))}
                 targetPostId={communityPostId} targetReactionId={communityReactionId} targetIntent={communityPostIntent} targetVisible={communityPostVisible} onTargetClose={closeCommunityNotification} />
               {/if}
             {/snippet}
@@ -4242,9 +4467,9 @@
           }}
           onStartPractice={requestStartPractice}
           onEnglishContentReady={handleEnglishContentReady}
-          readBackground={theme.value === 'dark' ? 'dark' : preferences.readBackground === 'dark' ? 'cream' : preferences.readBackground}
+          readBackground={preferences.readBackground}
           onFontSizeChange={(size) => preferences = storage?.savePreferences({ fontSize: size }) ?? preferences}
-          onBackgroundChange={(bg) => preferences = storage?.savePreferences({ readBackground: bg }) ?? preferences}
+          onBackgroundChange={updateReadBackground}
           session={sessionStore.value}
         />
       {/if}
@@ -4256,6 +4481,8 @@
           {autoScrollSpeed}
           currentChapterIndex={currentChapterIndex ?? 0}
           navigationReady={practicePositionReady}
+          {chapters}
+          onChapterSelect={(index) => switchPracticeChapter(index)}
           {fabPosition}
           fontSize={preferences.fontSize}
           moActive={audioState.moActive}
@@ -4263,10 +4490,11 @@
           selectedMeditationTrack={audioState.selectedTrack}
           modelChantActive={modelChantActive || modelChantLoading}
           {panelOpen}
-          practiceBackground={theme.value === 'dark' && preferences.practiceBackground === 'cream' ? 'dark' : preferences.practiceBackground}
+          practiceBackground={preferences.practiceBackground}
           practiceBold={preferences.practiceBold}
           {practiceCount}
           {practiceHtml}
+          routineContext={activeRoutine ? `${activeRoutine.name} · ${isEn ? 'Step' : 'Bước'} ${routineIndex + 1}/${activeRoutine.steps.length}` : undefined}
           practiceTitle={currentChapterContent ? (localeStore.current === 'en' ? getLocalizedChapterTitle(currentChapterContent.title) : currentChapterContent.title) : (localizedCurrentArticle?.title ?? currentArticle.title)}
           showChapterNavigation={chapters.length > 1}
           totalChapters={chapters.length}
@@ -4280,9 +4508,9 @@
             storage?.saveFabPosition(position);
           }}
           onFontSizeChange={adjustFontSize}
-          onNextChapter={() => currentChapterIndex !== null && void switchPracticeChapter(Math.min(chapters.length - 1, currentChapterIndex + 1))}
+          onNextChapter={() => adjacentPracticeChapter(1)}
           onPanelToggle={() => panelOpen = !panelOpen}
-          onPreviousChapter={() => currentChapterIndex !== null && void switchPracticeChapter(Math.max(0, currentChapterIndex - 1))}
+          onPreviousChapter={() => adjacentPracticeChapter(-1)}
           onSelectMeditationTrack={handleSelectMeditationTrack}
           onStopMeditationMusic={handleStopMeditationMusic}
           onModelChantToggle={toggleModelChant}
@@ -4291,7 +4519,14 @@
         />
       {/if}
 
+      {#snippet practiceFeedback()}
+        {#if rosaryFeedback}
+          <p class="tt-rosary-feedback" role="status" aria-live="polite">{rosaryFeedback}</p>
+        {/if}
+      {/snippet}
+
       <RosaryScreen routineControls={activeRoutine ? routineControls : undefined}
+        feedback={practiceFeedback}
         count={preferences.rosaryCount}
         dailyGoal={rosaryDailyGoal}
         direction={preferences.rosaryDirection}
@@ -4366,9 +4601,7 @@
         />
       {/if}
 
-      {#if rosaryFeedback}
-        <p class="tt-rosary-feedback" role="status" aria-live="polite">{rosaryFeedback}</p>
-      {/if}
+      {#if screen !== 'rosary'}{@render practiceFeedback()}{/if}
 
       {#if rosaryEndStage && !rosaryDedication}
         <RosaryEndDialog
@@ -4395,6 +4628,7 @@
           onCancel={() => {
             if (confirmation === 'start-rosary') closeToolUrl('rosary');
             confirmation = null;
+            pendingExitNavigateUrl = null;
             pendingDeleteLogId = null;
             pendingDeleteLogIds = [];
           }}
@@ -4433,13 +4667,74 @@
     setup={meditationSetup}
     initialBackgroundArtwork={meditationBackgroundArtwork}
     onClose={() => closeGuidedMeditation()}
-    onEnd={endGuidedMeditation}
+    onEnd={endMeditationStep}
     onPause={pauseGuidedMeditation}
     onResume={resumeGuidedMeditation}
+    onMusicVolumeChange={(vol) => {
+      audio?.setMeditationVolume(vol);
+      meditationSetup = { ...meditationSetup, musicVolume: vol };
+      saveGuidedSettings();
+    }}
+    onAmbientVolumeChange={(vol) => {
+      meditationSetup = { ...meditationSetup, ambientVolume: vol };
+      saveGuidedSettings();
+    }}
+    onMusicTrackChange={async (track) => {
+      meditationSetup = { ...meditationSetup, musicTrack: track };
+      if (track) {
+        if (meditationSession) {
+          const currentSession = meditationSession;
+          const evidenceHandle = meditationEvidenceHandle;
+          await audio?.setMeditationTrack(track, {
+            autoplay: currentSession.phase !== 'paused',
+            remainingMs: Math.max(1_000, (currentSession.preparationSeconds + currentSession.targetSeconds) * 1_000 - (currentSession.preparationElapsedMs + currentSession.activeElapsedMs)),
+            title: localeStore.t.practice.meditationTitle,
+            onNativeState: (state) => {
+              if (meditationEvidenceHandle !== evidenceHandle || !meditationSession
+                || meditationSession.phase === 'completed' || meditationSession.phase === 'cancelled') return;
+              applyMeditationTransition(reconcileMeditationPlayback(meditationSession, state.sleepRemainingMs, Date.now(), state.playWhenReady && !state.error));
+              if (state.error && state.error !== meditationMusicError) showPracticeFeedback(localeStore.t.practice.meditationMusicUnavailable);
+              meditationMusicError = state.error;
+              refreshAudioState();
+            },
+            onInterrupted: () => {
+              if (meditationEvidenceHandle === evidenceHandle && meditationSession
+                && ['active', 'preparing'].includes(meditationSession.phase)) pauseGuidedMeditation();
+            },
+          });
+          if (meditationEvidenceHandle !== evidenceHandle || !meditationSession
+            || meditationSession.phase === 'completed' || meditationSession.phase === 'cancelled') {
+            if (!meditationSession && meditationEvidenceHandle === null) audio?.stopAll();
+            return;
+          }
+          if (meditationSetup.musicTrack !== track) return;
+          if (audio?.hasNativeMeditation()) stopMeditationTickers();
+          else if (['preparing', 'active'].includes(meditationSession.phase)) startMeditationTickers();
+          if (meditationSession.phase === 'paused') {
+            audio?.pauseMeditation();
+          }
+        } else {
+          await audio?.setMeditationTrack(track);
+        }
+      } else {
+        const evidenceHandle = meditationEvidenceHandle;
+        await audio?.setMeditationTrack(null);
+        if (meditationEvidenceHandle !== evidenceHandle || meditationSetup.musicTrack !== track) return;
+        if (meditationSession && ['preparing', 'active'].includes(meditationSession.phase) && !audio?.hasNativeMeditation()) {
+          startMeditationTickers();
+        }
+      }
+      refreshAudioState();
+      saveGuidedSettings();
+    }}
+    onAmbientSoundChange={(sound) => {
+      meditationSetup = { ...meditationSetup, ambientSound: sound };
+      saveGuidedSettings();
+    }}
   />
 {/if}
 
-{#if editingArticle && (clientRole === 'admin' || clientRole === 'ctv')}
+{#if editingArticle && clientRole === 'admin'}
   {#await import('$lib/components/admin/articles/ArticleAdminModal.svelte') then { default: ArticleAdminModal }}
     <ArticleAdminModal
       article={editingArticle}
@@ -4452,13 +4747,15 @@
 {/if}
 
 <style>
+  .routine-page{box-sizing:border-box;width:100%;max-width:var(--practice-dialog-width);margin-inline:auto;padding:var(--space-page);color:var(--text)}
+  .routine-page h1{margin-block:0 var(--space-page);font-size:var(--font-size-section-title)}
   .tt-personal-sync{padding:var(--space-page);background:var(--card);border:1px solid var(--border2);border-radius:var(--radius-card);margin-block:var(--space-page)}
 
   .tt-en-fallback-notice{position:sticky;top:var(--nav-h,56px);z-index:120;margin:8px 16px 0;padding:10px 14px;border:1px solid var(--border2);border-radius:12px;background:var(--bg2);color:var(--text2);font-size:var(--font-size-body);line-height:1.5;text-align:center}
   .tt-admin-notice{position:fixed;z-index:960;left:50%;bottom:max(84px,calc(env(safe-area-inset-bottom,0px) + 76px));max-width:min(480px,calc(100% - 32px));margin:0;padding:12px 18px;transform:translateX(-50%);border-radius:999px;background:#3a2a19;color:#fff;box-shadow:0 12px 36px rgba(0,0,0,.24);font-size:var(--font-size-label);font-weight:700;text-align:center}
   .tt-load-error{display:flex;width:min(700px,calc(100% - 32px));align-items:center;justify-content:space-between;gap:12px;margin:16px auto;padding:12px 14px;border:1px solid color-mix(in srgb,var(--red) 45%,var(--border));border-radius:12px;background:color-mix(in srgb,var(--red) 8%,var(--white));color:var(--text2);font-size:var(--font-size-body)}.tt-load-error button{min-height:44px;flex-shrink:0;padding:0 14px;border:0;border-radius:18px;background:var(--gold);color:var(--on-gold);font-family:inherit;font-size:var(--font-size-label);font-weight:700}
-  .tt-rosary-feedback{position:fixed;z-index:960;left:50%;bottom:max(84px,calc(env(safe-area-inset-bottom,0px) + 76px));max-width:min(420px,calc(100% - 32px));margin:0;padding:12px 18px;transform:translateX(-50%);border:1px solid rgba(255,255,255,.18);border-radius:999px;background:#3a2a19;color:#fff;box-shadow:0 12px 36px rgba(0,0,0,.28);font-size:var(--font-size-label);font-weight:700;text-align:center;animation:tt-feedback-in .18s ease-out}
-  .tt-page{width:100%;margin:0 auto;padding:calc(var(--practice-topbar-height,calc(64px + var(--app-safe-top,env(safe-area-inset-top,0px)))) + 16px) 0 var(--space-page)}
+  .tt-rosary-feedback{position:fixed;z-index:960;left:50%;bottom:max(84px,calc(env(safe-area-inset-bottom,0px) + 76px));max-width:min(420px,calc(100% - 32px));margin:0;padding:12px 18px;transform:translateX(-50%);border:1px solid rgba(255,255,255,.18);border-radius:999px;background:#3a2a19;color:#fff;box-shadow:0 12px 36px rgba(0,0,0,.28);font-size:var(--font-size-label);font-weight:700;text-align:center;pointer-events:none;animation:tt-feedback-in .18s ease-out}
+  .tt-page{width:100%;margin:0 auto;padding:calc(var(--practice-topbar-height,0px) + 16px) 0 var(--space-page)}
   .tt-page--preview{padding:0}
   .tt-page--practice{padding:0}
   @keyframes tt-feedback-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}

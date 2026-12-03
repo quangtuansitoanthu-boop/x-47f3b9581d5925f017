@@ -16,6 +16,7 @@ import {
   downloadPdfForOffline,
   offlinePdfNeedsUpdate,
   probePdfTotalBytes,
+  resolvePdfRequestUrl,
   removePdfOfflineCopy,
 } from '$lib/browser/pdf-offline-downloads';
 
@@ -49,12 +50,54 @@ async function completeRecord(overrides: Partial<OfflinePdfRecord> = {}): Promis
 }
 
 describe('offline PDF storage', () => {
+  it('uses Workers for native PDF traffic while keeping the original offline record identity', async () => {
+    const sourceUrl = 'https://media.quangtu.vn/pdfs/reader.pdf';
+    const workerUrl = 'https://quangtu-web.quangtu-ansitoanthu.workers.dev/api/media/pdfs/reader.pdf';
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(pdfResponse('v1', { 'content-length': '16' }));
+    vi.stubGlobal('window', { dispatchEvent: vi.fn() });
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    try {
+      expect(resolvePdfRequestUrl(sourceUrl)).toBe(workerUrl);
+      expect(resolvePdfRequestUrl('https://other.example/reader.pdf')).toBe('https://other.example/reader.pdf');
+      const record = await downloadPdfForOffline({ documentId: 'worker-pdf', title: 'PDF', sourceUrl }, {
+        estimateStorage: async () => ({}),
+        fetcher,
+        checksumBlob: async () => 'a'.repeat(64),
+        persistRecord: async () => undefined,
+      });
+      expect(fetcher).toHaveBeenCalledExactlyOnceWith(workerUrl, expect.any(Object));
+      expect(record.sourceUrl).toBe(sourceUrl);
+      expect(offlinePdfNeedsUpdate(record, { sourceUrl })).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('reads the complete PDF size from Content-Range instead of the one-byte probe body', async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(null, { status: 405 }))
       .mockResolvedValueOnce(new Response('x', { status: 206, headers: { 'content-length': '1', 'content-range': 'bytes 0-0/123456' } }));
     expect(await probePdfTotalBytes('/range.pdf', fetcher)).toBe(123456);
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('probes the successful direct fallback instead of the failed media proxy', async () => {
+    const sourceUrl = 'https://media.quangtu.vn/pdfs/fallback.pdf';
+    const workerUrl = 'https://quangtu-web.quangtu-ansitoanthu.workers.dev/api/media/pdfs/fallback.pdf';
+    const fetcher = vi.fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError('Proxy unavailable'))
+      .mockResolvedValueOnce(pdfResponse())
+      .mockResolvedValueOnce(new Response(null, { headers: { 'content-length': '16' } }));
+    vi.stubGlobal('window', { dispatchEvent: vi.fn() });
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    try {
+      const record = await downloadPdfForOffline({ documentId: 'direct-fallback', title: 'PDF', sourceUrl }, {
+        fetcher, estimateStorage: async () => ({}), checksumBlob: async () => 'a'.repeat(64), persistRecord: async () => {},
+      });
+      expect(fetcher.mock.calls.map(([url]) => url)).toEqual([workerUrl, sourceUrl, sourceUrl]);
+      expect(fetcher.mock.calls[2][1]).toMatchObject({ method: 'HEAD' });
+      expect(record.sourceUrl).toBe(sourceUrl);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('ignores unsuccessful HEAD and range response sizes', async () => {
@@ -144,6 +187,15 @@ describe('offline PDF storage', () => {
     expect(persistRecord).toHaveBeenCalledOnce();
     expect(persistRecord).toHaveBeenCalledWith(record);
     expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ percent: 100 }));
+  });
+
+  it('does not commit a partial PDF beginning with a valid PDF signature', async () => {
+    const persistRecord = vi.fn();
+    await expect(downloadPdfForOffline({ documentId: 'partial', title: 'PDF', sourceUrl: '/file.pdf' }, {
+      fetcher: async () => new Response('%PDF-1.7', { status: 206, headers: { 'content-range': 'bytes 0-7/4000' } }),
+      persistRecord,
+    })).rejects.toThrow();
+    expect(persistRecord).not.toHaveBeenCalled();
   });
 
   it('rejects incomplete/corrupt records and treats browser eviction as unavailable', async () => {

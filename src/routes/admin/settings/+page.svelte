@@ -6,7 +6,7 @@
   let { data } = $props();
 </script>
 
-<svelte:head><title>Cài đặt hệ thống — Quang Từ</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
+<svelte:head><title>Cài đặt hệ thống — Tu Tập Phật Pháp</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
 <AdminSettingsTable system={data.system}>
   {#key data.ownerId}
     <FacebookImportSettings initial={data.facebook} ownerId={data.ownerId} />

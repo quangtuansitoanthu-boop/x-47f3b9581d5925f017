@@ -11,11 +11,14 @@
  */
 
 import { browser } from '$app/environment';
+import { getBrowserSessionSnapshot, SESSION_CHANGE_EVENT } from '$lib/stores/session.svelte';
 import { getLunarEvent, getLunarEventForLunarDay } from '$lib/components/lunar/lunar-events';
 import { nativePlatform } from './native-platform';
 import { replaceDurableReminderPlan, clearDurablePersonalReminders, sendDurableTestNotification, type DurableReminderPlan } from './durable-reminders';
 import {
+  beginNativeNotificationQA,
   getPendingReminderNotifications,
+  isIosTransactionalReplacementSupported,
   isReminderNotification,
   cancelUnifiedNotifications,
   clearDeliveredPersonalReminderNotifications,
@@ -91,6 +94,22 @@ export function resolvePersonalReminderConfig(settings: Pick<PracticeReminderSet
 }
 
 export const STORAGE_KEY_PRACTICE_REMINDERS = 'tutam_practice_reminders_v1';
+
+const DEFAULT_SCHEDULE_TEXT_EN: Record<string, string> = {
+  'Thời khóa sáng': 'Morning Practice',
+  'Thời khóa tối': 'Evening Practice',
+  'Lễ Phật & Kinh sáng': 'Prostrations & Morning Sutra',
+  'Tụng kinh & Niệm Phật': 'Sutra Chanting & Buddha Recitation',
+  'Thời khóa thêm': 'Custom Session',
+  'Thiền trưa & Trì chú': 'Noon Meditation & Mantras',
+  'Thời khóa': 'Practice Session',
+};
+
+export function localizeDefaultScheduleText(text: string | undefined, isEn: boolean): string {
+  const trimmed = text?.trim() ?? '';
+  if (!trimmed || !isEn) return trimmed;
+  return DEFAULT_SCHEDULE_TEXT_EN[trimmed] ?? trimmed;
+}
 
 export const DEFAULT_PRACTICE_REMINDER_SETTINGS: PracticeReminderSettings = {
   masterEnabled: true,
@@ -247,7 +266,7 @@ export function buildUpcomingNotificationBatch(
   const isEn = locale === 'en';
   const batch: UnifiedNotificationScheduleOptions[] = [];
   const now = context?.now ?? new Date();
-  const nowMs = now.getTime();
+  const minFutureMs = now.getTime() + 5_000;
 
   // 1. Daily practice schedules
   // Using native repeat rules where possible
@@ -260,13 +279,13 @@ export function buildUpcomingNotificationBatch(
     const days = [...new Set(item.days.filter(day => Number.isInteger(day) && day >= 0 && day <= 6))];
 
     const notifId = 1000 + index;
-    const practiceName = item.practice?.trim();
+    const practiceName = localizeDefaultScheduleText(item.practice, isEn);
     const defaultSlotLabel =
       item.id === 'morning'
         ? (isEn ? 'Morning Practice' : 'Thời khóa sáng')
         : item.id === 'evening'
           ? (isEn ? 'Evening Practice' : 'Thời khóa tối')
-          : (item.label || (isEn ? 'Practice Session' : 'Thời khóa tu tập'));
+          : (localizeDefaultScheduleText(item.label, isEn) || (isEn ? 'Practice Session' : 'Thời khóa tu tập'));
 
     const title = practiceName
       ? `⏰ ${practiceName}`
@@ -332,7 +351,7 @@ export function buildUpcomingNotificationBatch(
         continue;
       }
 
-      const lunarDayStr = `${lunarInfo.lunarDay}/${lunarInfo.lunarMonth} Âm lịch`;
+      const lunarDayStr = `${lunarInfo.lunarDay}/${lunarInfo.lunarMonth} ${isEn ? 'lunar' : 'Âm lịch'}`;
       const viaTitle = isViaPhat ? lunarInfo.viaName || '' : '';
 
       // (A) Eve Before Notification (19:30 on the evening before)
@@ -341,7 +360,7 @@ export function buildUpcomingNotificationBatch(
         eveDate.setDate(eveDate.getDate() - 1);
         eveDate.setHours(19, 30, 0, 0);
 
-        if (eveDate.getTime() > nowMs) {
+        if (eveDate.getTime() > minFutureMs) {
           let eveTitle = '';
           let eveBody = '';
 
@@ -408,7 +427,7 @@ export function buildUpcomingNotificationBatch(
         const morningDate = new Date(eventDate);
         morningDate.setHours(6, 0, 0, 0);
 
-        if (morningDate.getTime() > nowMs) {
+        if (morningDate.getTime() > minFutureMs) {
           let mornTitle = '';
           let mornBody = '';
 
@@ -488,7 +507,7 @@ export function buildUpcomingNotificationBatch(
         if (eve) at.setDate(at.getDate() - timing.daysBefore);
         const [hour, minute] = (eve ? timing.beforeTime : timing.dayTime).split(':').map(Number);
         at.setHours(hour, minute, 0, 0);
-        if (at.getTime() <= nowMs) continue;
+        if (at.getTime() <= minFutureMs) continue;
         batch.push({
           id: makeNotificationId(eve ? 4 : 5, date.getFullYear(), date.getMonth() + 1, date.getDate(), 0),
           title: eve && timing.daysBefore > 1
@@ -608,23 +627,45 @@ async function performReminderSync(
   let schedulerCapacity: number | undefined;
   if (ios) {
     // Conservative app-wide budget based on published scheduler experience;
-    // reserve other tools' requests and retain recurring practice rules first.
-    const foreignCount = new Set(allPending.filter(item => !isReminderNotification(item)).map(item => item.id)).size;
-    const capacity = Math.max(0, 64 - foreignCount);
-    schedulerCapacity = capacity;
+    // reserve other tools' requests (and legacy non-transactional pending IDs) and retain recurring practice rules first.
     const recurring = batch.filter(item => item.schedule?.repeats);
-    if (recurring.length > capacity || (batch.length > 0 && capacity === 0)) return { scheduledCount: 0, success: false, details: { mode, reason: 'capacity', requestedCount, capacity, horizonDays: 45, limited: true } };
-    if (batch.length > capacity) {
+    if (isIosTransactionalReplacementSupported()) {
+      const foreignCount = new Set(allPending.filter(item => !isReminderNotification(item)).map(item => item.id)).size;
+      const capacity = Math.max(0, 64 - foreignCount);
+      schedulerCapacity = capacity;
+      if (recurring.length > capacity || (batch.length > 0 && capacity === 0)) {
+        return { scheduledCount: 0, success: false, details: { mode, reason: 'capacity', requestedCount, capacity, horizonDays: 45, limited: true } };
+      }
+      if (batch.length > capacity) {
+        const upcoming = batch.filter(item => !item.schedule?.repeats)
+          .sort((a, b) => a.schedule!.at!.getTime() - b.schedule!.at!.getTime());
+        batch = [...recurring, ...upcoming.slice(0, capacity - recurring.length)];
+      }
+    } else {
+      const pendingIdSet = new Set(allPending.map(item => item.id));
+      const combined = new Set([...pendingIdSet, ...recurring.map(item => item.id)]);
+      const capacity = Math.max(0, 64 - pendingIdSet.size);
+      schedulerCapacity = capacity;
+      if (combined.size > 64 || (batch.length > 0 && pendingIdSet.size >= 64 && batch.some(item => !pendingIdSet.has(item.id)))) {
+        return { scheduledCount: 0, success: false, details: { mode, reason: 'capacity', requestedCount, capacity, horizonDays: 45, limited: true } };
+      }
       const upcoming = batch.filter(item => !item.schedule?.repeats)
         .sort((a, b) => a.schedule!.at!.getTime() - b.schedule!.at!.getTime());
-      batch = [...recurring, ...upcoming.slice(0, capacity - recurring.length)];
+      const keptUpcoming: typeof upcoming = [];
+      for (const item of upcoming) {
+        if (combined.has(item.id) || combined.size < 64) {
+          combined.add(item.id);
+          keptUpcoming.push(item);
+        }
+      }
+      batch = [...recurring, ...keptUpcoming];
     }
   }
-  const success = await scheduleUnifiedNotifications(batch);
-  if (success) {
-    const nextIds = new Set(batch.map(item => item.id));
-    await cancelUnifiedNotifications(pending.filter(item => !nextIds.has(item.id)).map(item => item.id), true);
-  }
+  const nextIds = new Set(batch.map(item => item.id));
+  const obsoleteIds = pending.filter(item => !nextIds.has(item.id)).map(item => item.id);
+  const success = await scheduleUnifiedNotifications(batch, ios
+    ? { obsoleteIds, pendingIds: allPending.map(item => item.id) } : undefined);
+  if (success && !ios) await cancelUnifiedNotifications(obsoleteIds, true);
   const acceptedOneOffTimes = success && ios && batch.length < requestedCount
     ? batch.filter(item => !item.schedule?.repeats).map(item => item.schedule?.at?.getTime() ?? Number.NaN).filter(Number.isFinite)
     : [];
@@ -648,7 +689,9 @@ export function subscribeReminderSyncStatus(listener: (result: ReminderSyncResul
   syncResultListeners.add(listener); listener(latestSyncResult);
   return () => syncResultListeners.delete(listener);
 }
+let explicitSyncSequence = 0;
 export function syncRemindersWithSystem(customSettings?: PracticeReminderSettings, locale = 'vi'): Promise<ReminderSyncResult> {
+  if (customSettings) explicitSyncSequence += 1;
   // Settings use the same JSON format as device storage. Svelte $state proxies
   // cannot be structuredClone'd; serialize now so queued writes keep this edit.
   const settings: PracticeReminderSettings | undefined = customSettings ? JSON.parse(JSON.stringify(customSettings)) : undefined;
@@ -664,24 +707,45 @@ export function syncRemindersWithSystem(customSettings?: PracticeReminderSetting
 /** Refresh after edits, account switches, locale changes and return from background. */
 export function startReminderSystemSync(getLocale: () => string): () => void {
   let disposed = false;
+  let personalChangeTimer: ReturnType<typeof setTimeout> | undefined;
+  const getOwner = () => {
+    const session = getBrowserSessionSnapshot();
+    return session.authenticated ? session.user?.id ?? null : null;
+  };
+  let owner = getOwner();
   const refresh = () => {
     if (!disposed) void syncRemindersWithSystem(undefined, getLocale()).catch(() => undefined);
   };
+  const onPersonalEventsChanged = () => {
+    const sequence = explicitSyncSequence;
+    if (personalChangeTimer) clearTimeout(personalChangeTimer);
+    personalChangeTimer = setTimeout(() => {
+      personalChangeTimer = undefined;
+      if (disposed || explicitSyncSequence !== sequence) return;
+      refresh();
+    }, 0);
+  };
   const accountChanged = () => {
+    const nextOwner = getOwner();
+    if (nextOwner === owner) return;
+    owner = nextOwner;
     principalCleanupRevision += 1;
     publishSyncResult(null);
     refresh();
   };
   const visible = () => { if (document.visibilityState === 'visible') refresh(); };
-  const events = ['quangtu:personal-events-changed', 'quangtu:personal-events-notify-toggled', 'quangtu:locale-changed'];
+  const events = ['quangtu:personal-events-notify-toggled', 'quangtu:locale-changed'];
+  window.addEventListener('quangtu:personal-events-changed', onPersonalEventsChanged);
   events.forEach(event => window.addEventListener(event, refresh));
-  window.addEventListener('quangtu:session-changed', accountChanged);
+  window.addEventListener(SESSION_CHANGE_EVENT, accountChanged);
   document.addEventListener('visibilitychange', visible);
   refresh();
   return () => {
     disposed = true;
+    if (personalChangeTimer) clearTimeout(personalChangeTimer);
+    window.removeEventListener('quangtu:personal-events-changed', onPersonalEventsChanged);
     events.forEach(event => window.removeEventListener(event, refresh));
-    window.removeEventListener('quangtu:session-changed', accountChanged);
+    window.removeEventListener(SESSION_CHANGE_EVENT, accountChanged);
     document.removeEventListener('visibilitychange', visible);
   };
 }
@@ -690,24 +754,40 @@ export function startReminderSystemSync(getLocale: () => string): () => void {
  * Send an immediate test notification to verify display, sound, and vibration
  */
 export async function sendTestNotification(locale = 'vi'): Promise<boolean> {
+  const qa = beginNativeNotificationQA('sample-service');
+  qa?.('start');
   const isEn = locale === 'en';
   const settings = loadReminderSettings();
   if (settings.vibrateEnabled) triggerHaptic('medium');
 
-  const title = isEn ? '🔔 Tu Tap Test Notification' : '🔔 Kiểm tra thông báo Tu Tập';
+  const title = isEn ? '🔔 Tu Tập Phật Pháp Test Notification' : '🔔 Kiểm tra thông báo Tu Tập Phật Pháp';
   const body = isEn
     ? 'Practice reminder is active! Notifications for Shou Kang Bao Jian, Fasting Days, and daily sessions are set.'
     : 'Nhắc nhở tu tập hoạt động tốt! Các ngày Thọ Khang Bảo Giám, Thập Trai và thời khóa tu tập đã sẵn sàng.';
 
-  const permission = await getUnifiedNotificationPermission();
-  if (permission !== 'granted') {
+  if (nativePlatform() === 'ios') {
+    // Người dùng đã chọn gửi thử; không chờ lần đọc quyền có thể chưa trả về.
+    qa?.('request-start');
     const requested = await requestUnifiedNotificationPermission();
+    qa?.('request-settled', requested);
     if (requested !== 'granted') return false;
+  } else {
+    qa?.('check-start');
+    const permission = await getUnifiedNotificationPermission();
+    qa?.('check-settled', permission);
+    if (permission !== 'granted') {
+      qa?.('request-start');
+      const requested = await requestUnifiedNotificationPermission();
+      qa?.('request-settled', requested);
+      if (requested !== 'granted') return false;
+    }
   }
 
   if (nativePlatform() === 'android') {
     return (await sendDurableTestNotification({ title, body, sound: settings.soundEnabled, vibrate: settings.vibrateEnabled })).shown;
   }
+  qa?.('schedule-start');
   await showUnifiedNotification(title, body, 999999, settings.soundEnabled ? 'default' : undefined);
+  qa?.('schedule-settled');
   return true;
 }

@@ -83,7 +83,7 @@ test.describe('native guide search and navigation', () => {
     await expect(page).toHaveURL(/#faq-xoa-trinh-duyet$/u);
     await expect(faq).toHaveAttribute('open', '');
     await expect(faq.locator('summary')).toBeFocused();
-    await expect(faq).toContainText('đăng nhập bằng Google hoặc Facebook');
+    await expect(faq).toContainText('đăng nhập bằng Google');
   });
 
   test('search and content remain usable at 320px', async ({ page }) => {
@@ -99,4 +99,18 @@ test.describe('native guide search and navigation', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await expect(page.locator('body')).not.toHaveCSS('overflow-x', 'scroll');
   });
+});
+
+test('home banners open the matching topic in the Personal study guide', async ({ page }) => {
+  await page.goto('/');
+  await settleClient(page);
+  const banners = page.locator('.fixed-practice-banners');
+  for (const topic of ['huong-dan-nguoi-moi', 'bo-thi-may-nghe-phap']) {
+    await banners.locator('a[href$="#' + topic + '"]').click();
+    await expect(page).toHaveURL('/huong-dan?phan=tu-hoc#' + topic);
+    await expect(page.locator('#' + topic)).toHaveAttribute('open', '');
+    await expect(page.locator('#gioi-thieu-tac-gia, #dung-web')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Quay lại', exact: true }).click();
+    await expect(page).toHaveURL('/');
+  }
 });

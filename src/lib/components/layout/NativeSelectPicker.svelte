@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { isNativeApp, nativePlatform } from '$lib/browser/native-platform';
   import RosarySelect, { type RosarySelectOption } from '$lib/components/practice/rosary/RosarySelect.svelte';
   import { getLocaleContext } from '$lib/stores/locale.svelte';
   import { nativeSelectCopy } from '$lib/i18n/ui-copy';
@@ -11,6 +12,8 @@
   let value = $state('');
   let label = $state('');
   let options = $state<RosarySelectOption[]>([]);
+  let pointerOpened = false;
+  let disposed = false;
 
   function eligible(select: HTMLSelectElement): boolean {
     // Giữ nguyên picker nhiều lựa chọn/listbox và control do editor riêng sở hữu.
@@ -41,10 +44,11 @@
       || nativeSelectCopy[locale.current === 'en' ? 'en' : 'vi'];
   }
 
-  function show(event: Event): void {
+  function show(event: Event, pointer = false): void {
     const select = event.target;
     if (!(select instanceof HTMLSelectElement) || !eligible(select)) return;
     event.preventDefault();
+    pointerOpened = pointer;
     select.focus({ preventScroll: true });
     label = selectLabel(select);
     readOptions(select);
@@ -71,6 +75,8 @@
   $effect(() => {
     if (!open || !anchor) return;
     const select = anchor;
+    const openingRoute = route;
+    const openingPrincipal = principal;
     const observer = new MutationObserver(() => {
       if (!eligible(select)) open = false;
       else readOptions(select);
@@ -78,7 +84,17 @@
     observer.observe(select, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'label', 'value', 'hidden', 'selected', 'multiple', 'size'] });
     const lifecycle = new MutationObserver(() => { if (!eligible(select)) open = false; });
     lifecycle.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'hidden', 'inert', 'aria-hidden', 'aria-disabled', 'style', 'class'] });
-    return () => { observer.disconnect(); lifecycle.disconnect(); };
+    return () => {
+      observer.disconnect(); lifecycle.disconnect();
+      // modalDialog restores its opener during teardown. Release pointer-opened
+      // iOS SELECT focus after that update, before the next real gesture begins.
+      void tick().then(() => {
+        if (!disposed && !open && pointerOpened && anchor === select
+          && route === openingRoute && principal === openingPrincipal
+          && isNativeApp() && nativePlatform() === 'ios'
+          && eligible(select) && document.activeElement === select) select.blur();
+      });
+    };
   });
 
   onMount(() => {
@@ -90,6 +106,10 @@
       // Lượt tương tác kế tiếp là của người dùng, không phải click tương thích còn lại.
       openingClick = false;
       pressed = null;
+      // Giữ focus trả về select cho bàn phím; chỉ nhường focus khi người dùng
+      // bắt đầu tương tác con trỏ mới ở ngoài picker đã đóng.
+      if (!open && anchor && document.activeElement === anchor && event.target !== anchor
+        && event.button === 0 && event.isPrimary !== false) anchor.blur();
       if (event.button === 0 && event.isPrimary !== false
         && event.target instanceof HTMLSelectElement && eligible(event.target)) {
         event.preventDefault();
@@ -104,11 +124,12 @@
       pressed = null;
       if (!current || current.pointerId !== event.pointerId || current.moved || event.target !== current.select || !eligible(current.select)) return;
       openingClick = true;
-      show(event);
+      show(event, true);
     };
     const cancel = () => { pressed = null; };
     const keyboard = (event: KeyboardEvent) => {
       pressed = null; openingClick = false;
+      pointerOpened = false;
       if (!event.isComposing && ['Enter', ' ', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) show(event);
     };
     const click = (event: MouseEvent) => {
@@ -128,6 +149,7 @@
     document.addEventListener('click', click, true);
     document.addEventListener('close', closed, true);
     return () => {
+      disposed = true;
       document.removeEventListener('pointerdown', pointer, true);
       document.removeEventListener('pointermove', move, true);
       document.removeEventListener('pointerup', release, true);

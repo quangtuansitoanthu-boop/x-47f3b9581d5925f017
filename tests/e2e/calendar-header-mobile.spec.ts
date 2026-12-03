@@ -1,7 +1,59 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { settleClient } from './runtime-helpers';
+import { deferStartupNotification, settleClient } from './runtime-helpers';
 
 test.use(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {});
+test.beforeEach(async ({ page }) => deferStartupNotification(page));
+
+for (const [mode, palette, scheme, paper] of [
+  ['0', 'white', 'light', 'rgb(255, 255, 255)'],
+  ['0', 'cream', 'light', 'rgb(250, 246, 238)'],
+  ['0', 'gray', 'light', 'rgb(232, 232, 232)'],
+  ['0', 'purple', 'light', 'rgb(238, 230, 250)'],
+  ['1', 'purple', 'light', 'rgb(28, 24, 18)'],
+  ['auto', 'purple', 'dark', 'rgb(28, 24, 18)'],
+  ['auto', 'purple', 'light', 'rgb(250, 246, 238)'],
+] as const) {
+  test(`home calendar follows ${mode}/${palette}/${scheme} in the card, week and month`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width: 375, height: 900 });
+    await page.clock.setFixedTime(new Date('2026-11-15T05:00:00Z'));
+    await page.addInitScript(({ mode, palette }) => {
+      localStorage.setItem('tutam_dark_mode', mode);
+      localStorage.setItem('tutam_app_light_palette', palette);
+    }, { mode, palette });
+    await page.goto('/');
+    await settleClient(page);
+    const art = page.locator('.buddhist-daily-art-card');
+    for (const selector of ['.art-left-panel', '.art-visual', '.art-footer', '.art-shuffle-btn']) {
+      await expect(art.locator(selector)).toHaveCSS('background-color', paper);
+    }
+    await expect(art.locator('.art-main')).toHaveCSS('background-image', 'none');
+    const strip = page.locator('.weekly-lunar-strip');
+    const selectedWeek = strip.locator('.day-col.is-selected');
+    const { gold, ink } = await selectedWeek.evaluate(el => {
+      const sample = document.createElement('span');
+      sample.style.backgroundColor = 'var(--gold)';
+      sample.style.color = 'var(--on-gold)';
+      el.append(sample);
+      const style = getComputedStyle(sample);
+      const expected = { gold: style.backgroundColor, ink: style.color };
+      sample.remove();
+      return expected;
+    });
+    const selectedBackground = await selectedWeek.evaluate(el => getComputedStyle(el).backgroundImage);
+    expect(selectedBackground).toContain('linear-gradient(');
+    expect(selectedBackground).toContain(gold);
+    for (const label of ['.day-weekday', '.day-solar-num', '.day-lunar-num']) {
+      await expect(selectedWeek.locator(label)).toHaveCSS('color', ink);
+    }
+    await strip.locator('.strip-expand-btn').click();
+    const selectedMonth = strip.locator('.month-day-cell.is-selected');
+    await expect(selectedMonth).toHaveCSS('background-image', selectedBackground);
+    for (const label of ['.month-cell-solar', '.month-cell-lunar']) {
+      await expect(selectedMonth.locator(label)).toHaveCSS('color', ink);
+    }
+  });
+}
 
 async function expectCompactHeader(calendar: Locator): Promise<void> {
   const title = await calendar.locator('.strip-title-box').boundingBox();

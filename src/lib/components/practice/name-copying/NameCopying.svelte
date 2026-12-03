@@ -1,28 +1,47 @@
 <script lang="ts">
+  import { routineCopyChoice } from '$lib/browser/routine-copy-navigation';
   import { recordCompletedNameCopyingRound } from '$lib/browser/name-copying-storage';
   import { onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
-  import { getLocaleContext } from '$lib/stores/locale.svelte';
   import { createInterfaceTranslator } from '$lib/i18n/copying-interface';
-  import { NAME_COPYING_PHRASES, NAME_COPYING_ROUND_SIZE, matchesNameCopyingPhrase, type NameCopyingPhrase } from '$lib/domain/practice/name-copying';
+  import { getLocaleContext } from '$lib/stores/locale.svelte';
+  import { NAME_COPYING_PHRASES, NAME_COPYING_ROUND_SIZE, nameCopyingChoiceId, nameCopyingPhraseForLocale, matchesNameCopyingPhrase, reconcileNameCopyingInput, isNameCopyingNextKey, shouldAdvanceNameCopyingKey, type NameCopyingPhrase } from '$lib/domain/practice/name-copying';
   import { NAME_COPYING_COPY as copy } from '$lib/domain/practice/name-copying-copy';
   import { createNameCopyingDraft, readNameCopyingDraft, saveNameCopyingDraft, completeNameCopyingRound, nameCopyingTotal, completeNameCopyingSession, resetNameCopyingData, type NameCopyingDraft } from '$lib/browser/name-copying-storage';
   import PracticeConfirmDialog from '$lib/components/practice/dialog/PracticeConfirmDialog.svelte';
 
   let { principal }: { principal: string | null } = $props();
   const t = createInterfaceTranslator();
-  const localeStore = getLocaleContext();
+  const locale = getLocaleContext();
+  const activeLocale = $derived<'vi' | 'en'>(locale.current === 'en' ? 'en' : 'vi');
   let draft = $state(createNameCopyingDraft());
   let ready = $state(false);
   let storageBlocked = $state(false);
   let notice = $state('');
   let saveError = $state(false);
-  const inputs: HTMLInputElement[] = [];
+  const inputs: Array<HTMLInputElement | undefined> = [];
+  function registerInput(node: HTMLInputElement, idx: number) {
+    inputs[idx] = node;
+    return {
+      update(nextIdx: number) {
+        if (inputs[idx] === node) inputs[idx] = undefined;
+        idx = nextIdx;
+        inputs[idx] = node;
+      },
+      destroy() {
+        if (inputs[idx] === node) inputs[idx] = undefined;
+      },
+    };
+  }
   let composing = false;
+  let lastAdvanceTime = 0;
   let roundNotice = $state('');
+  let lineMismatchNotice = $state('');
+  let lineMismatchTimeout: ReturnType<typeof setTimeout> | null = null;
   let showCompleteConfirm = $state(false);
   let resetCounter = $state(0);
   const target = $derived(draft.selected);
+  const displayTarget = $derived(nameCopyingPhraseForLocale(target, activeLocale));
   const lines = $derived(draft.lines[draft.selected]);
   const valid = $derived(lines.map(line => matchesNameCopyingPhrase(line, draft.selected)));
   const count = $derived(valid.filter(Boolean).length);
@@ -31,21 +50,46 @@
   onMount(() => {
     try { draft = readNameCopyingDraft(localStorage, principal); }
     catch { storageBlocked = true; notice = copy.unreadable; saveError = true; }
+    const choice = routineCopyChoice(new URL(window.location.href), principal);
+    const phrase = NAME_COPYING_PHRASES.find(item => nameCopyingChoiceId(item) === choice);
+    if (phrase) draft.selected = phrase;
     ready = true;
     if (!storageBlocked) void finishRound();
   });
   $effect(() => {
     if (!ready) return;
     document.dispatchEvent(new CustomEvent('qts:practice-header', {
-      detail: { active: true, title: localeStore.t.header.practiceMode, onBack: () => void goto('/tu-tap') },
+      detail: { active: true, title: t(copy.title), onBack: () => void goto('/tu-tap') },
     }));
     return () => document.dispatchEvent(new CustomEvent('qts:practice-header', { detail: { active: false } }));
   });
+
+  $effect(() => {
+    return () => {
+      if (lineMismatchTimeout) clearTimeout(lineMismatchTimeout);
+    };
+  });
+
+  function triggerLineMismatchNotice(index: number) {
+    if (lineMismatchTimeout) clearTimeout(lineMismatchTimeout);
+    lineMismatchNotice = t(copy.lineMismatchNotice, index + 1);
+    lineMismatchTimeout = setTimeout(() => {
+      lineMismatchNotice = '';
+      lineMismatchTimeout = null;
+    }, 2500);
+  }
 
   function save(value: NameCopyingDraft = draft): boolean {
     if (storageBlocked) return false;
     try { saveNameCopyingDraft(localStorage, principal, value); saveError = false; notice = copy.saved; return true; }
     catch { saveError = true; notice = copy.unavailable; return false; }
+  }
+
+  function focusLine(index: number) {
+    const input = inputs[index];
+    if (!input) return;
+    input.focus({ preventScroll: true });
+    input.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
   }
 
   async function finishRound() {
@@ -58,7 +102,7 @@
     draft = next;
     roundNotice = copy.roundComplete;
     await tick();
-    inputs[0]?.focus();
+    focusLine(0);
   }
 
   async function advanceFromCompletedLine(index: number) {
@@ -67,17 +111,33 @@
     if (count === NAME_COPYING_ROUND_SIZE) { await finishRound(); return; }
     await tick();
     if (draft !== currentDraft || target !== currentTarget || document.activeElement !== inputs[index]) return;
-    inputs[Math.min(index + 1, NAME_COPYING_ROUND_SIZE - 1)]?.focus();
+    lastAdvanceTime = Date.now();
+    focusLine(Math.min(index + 1, NAME_COPYING_ROUND_SIZE - 1));
   }
 
   function inputLine(value: string, index: number, compositionCommitted = false) {
     const previouslyComplete = matchesNameCopyingPhrase(draft.lines[draft.selected][index], target);
-    draft.lines[draft.selected][index] = composing ? value : value.toLocaleUpperCase('vi-VN');
+    const input = inputs[index];
+    const atEnd = input?.selectionStart === value.length && input.selectionEnd === value.length;
+    // Sửa giữa dòng giữ nguyên DOM/range của bàn phím; chỉ tự khớp khi đang viết tiếp cuối dòng.
+    const nextValue = composing || !atEnd ? value : reconcileNameCopyingInput(target, value, false, activeLocale);
+    draft.lines[draft.selected][index] = nextValue;
     roundNotice = '';
+    if (lineMismatchNotice) lineMismatchNotice = '';
     save();
     // Không ngắt bộ gõ Telex/IME khi người dùng còn đang hoàn thiện dấu.
-    if (!composing && matchesNameCopyingPhrase(value, target) && (compositionCommitted || !previouslyComplete)) {
+    if (!composing && atEnd && matchesNameCopyingPhrase(nextValue, target) && (compositionCommitted || !previouslyComplete)) {
       void advanceFromCompletedLine(index);
+    }
+  }
+
+  function commitLine(index: number) {
+    const current = draft.lines[draft.selected][index];
+    if (!current || !current.trim()) return;
+    const reconciled = reconcileNameCopyingInput(target, current, true, activeLocale);
+    if (reconciled !== current) {
+      draft.lines[draft.selected][index] = reconciled;
+      save();
     }
   }
 
@@ -86,15 +146,30 @@
     composing = false;
     draft.selected = kind;
     roundNotice = '';
+    if (lineMismatchNotice) lineMismatchNotice = '';
     save();
   }
 
   function focusNext(event: KeyboardEvent, index: number) {
-    if (event.key !== 'Enter' || event.isComposing) return;
-    event.preventDefault();
-    if (!matchesNameCopyingPhrase(lines[index], target)) return;
+    if (isNameCopyingNextKey(event.key, event.keyCode)) {
+      event.preventDefault();
+    }
+    const shouldAdvance = shouldAdvanceNameCopyingKey({
+      key: event.key,
+      keyCode: event.keyCode,
+      isComposing: event.isComposing,
+      currentLine: lines[index],
+      target,
+      lastAdvanceTime
+    });
+    if (!shouldAdvance) return;
+    commitLine(index);
+    if (!matchesNameCopyingPhrase(draft.lines[draft.selected][index], target)) {
+      triggerLineMismatchNotice(index);
+    }
     if (count === NAME_COPYING_ROUND_SIZE) { void finishRound(); return; }
-    inputs[Math.min(index + 1, NAME_COPYING_ROUND_SIZE - 1)]?.focus();
+    lastAdvanceTime = Date.now();
+    focusLine(Math.min(index + 1, NAME_COPYING_ROUND_SIZE - 1));
   }
 
   function blockPaste(event: Event) {
@@ -114,7 +189,7 @@
         : t(copy.completeSuccessEmpty);
       roundNotice = '';
       saveError = false;
-      void tick().then(() => inputs[0]?.focus());
+      void tick().then(() => focusLine(0));
     } catch {
       saveError = true;
       notice = copy.unavailable;
@@ -123,6 +198,18 @@
 </script>
 
 <main class="name-copying" data-practice-route-back>
+  {#if lineMismatchNotice}
+    <div class="line-mismatch-toast" role="status" aria-live="polite">
+      <span class="toast-icon" aria-hidden="true">ℹ️</span>
+      <span class="toast-text">{lineMismatchNotice}</span>
+      <button
+        type="button"
+        class="toast-close"
+        onclick={() => (lineMismatchNotice = '')}
+        aria-label={t('Đóng')}
+      >✕</button>
+    </div>
+  {/if}
   <header><h1>{t(copy.title)}</h1><p>{t(copy.intro)}</p></header>
   <div class="total-bar">
     <p class="total" role="status">{t(copy.total, total.toLocaleString(t.locale()))}</p>
@@ -145,13 +232,13 @@
     <legend id="name-copying-title-label">{t(copy.choose)}</legend>
     <select id="name-copying-title" aria-labelledby="name-copying-title-label" value={draft.selected} onchange={event => choose(event.currentTarget.value as NameCopyingPhrase)}>
       {#each NAME_COPYING_PHRASES as kind (kind)}
-        <option value={kind}>{kind}</option>
+        <option value={kind}>{nameCopyingPhraseForLocale(kind, activeLocale)}</option>
       {/each}
     </select>
   </fieldset>
-  <section class="paper" aria-label={target}>
+  <section class="paper" aria-label={displayTarget}>
     <div class="guide">
-      <h2>{target}</h2>
+      <h2>{displayTarget}</h2>
       <strong>{t(copy.progress)}: {count} / {NAME_COPYING_ROUND_SIZE}</strong>
       <progress max={NAME_COPYING_ROUND_SIZE} value={count} aria-label={t(copy.progress)}></progress>
       <p>{t(copy.guidance)}</p>
@@ -164,8 +251,8 @@
         {#each lines as line, index (index)}
           <div class="line" class:valid={valid[index]}>
             <label for={`name-line-${index}`}><span aria-hidden="true">{index + 1}.</span><span class="sr-only">{t(copy.line, index + 1)}</span></label>
-            <input bind:this={inputs[index]} id={`name-line-${index}`} name={`name-line-${index}`} bind:value={() => draft.lines[draft.selected][index], (value: string) => inputLine(value, index)} maxlength="200" autocomplete="off" spellcheck="false" placeholder={target}
-              oncompositionstart={() => composing = true} oninput={event => { composing = event instanceof InputEvent && event.isComposing; }} oncompositionend={event => { composing = false; inputLine(event.currentTarget.value, index, true); }} onblur={() => void finishRound()}
+            <input use:registerInput={index} id={`name-line-${index}`} name={`name-line-${index}`} bind:value={() => draft.lines[draft.selected][index], (value: string) => inputLine(value, index)} maxlength="200" autocomplete="off" spellcheck="false" enterkeyhint={index === NAME_COPYING_ROUND_SIZE - 1 ? 'done' : 'next'} placeholder={displayTarget}
+              oncompositionstart={() => composing = true} oninput={event => { composing = event instanceof InputEvent && event.isComposing; }} oncompositionend={event => { composing = false; inputLine(event.currentTarget.value, index, true); }} onblur={() => { commitLine(index); void finishRound(); }}
               onkeydown={event => focusNext(event, index)} onpaste={blockPaste} ondrop={blockPaste}
               aria-describedby={line.trim() ? `name-status-${index}` : undefined} />
             <span id={`name-status-${index}`} class="status" class:checked={valid[index]}>
@@ -199,10 +286,10 @@
   .name-copying{max-width:var(--practice-dialog-width);margin:auto;padding:var(--radius-card);padding-bottom:var(--radius-card);color:var(--text)}
   header{text-align:center}h1{font-size:1.5rem}h2{font-size:1.1rem;color:var(--brown);overflow-wrap:anywhere}p{line-height:1.7}
   .local-note{color:var(--text2);font-size:.875rem}fieldset{border:0;padding:0;min-width:0}legend{font-weight:600;margin-bottom:var(--radius-sm)}
-  select{width:100%;min-width:0;min-height:44px;padding:var(--radius) var(--radius-sm);margin-bottom:var(--radius-card);border:1px solid var(--border);border-radius:var(--radius-control);background:var(--card);color:var(--text);font:inherit;font-size:.875rem;cursor:pointer}
+  select{width:100%;min-width:0;min-height:var(--touch-target-size);padding:var(--radius) var(--space-page) var(--radius) var(--radius);margin-bottom:var(--radius-card);border:1px solid var(--border);border-radius:var(--radius-control);background:var(--card);color:var(--text);font:inherit;font-size:.875rem;cursor:pointer}
   .paper{background:var(--card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow);overflow:hidden}
   .guide{padding:var(--radius-card);background:var(--gold-light)}.guide p{margin-bottom:0;font-size:.875rem}.guide strong{color:var(--brown)}
-  .total-bar{position:sticky;top:var(--nav-h);z-index:2;display:flex;align-items:center;gap:var(--radius-sm);margin-bottom:var(--radius-sm)}
+  .total-bar{display:flex;align-items:center;gap:var(--radius-sm);margin-bottom:var(--radius-sm)}
   .total-bar .total{flex:1;min-width:0;margin:0;position:static;text-align:center;font-weight:700;color:var(--brown);padding:var(--radius-control);background:var(--gold-light);border:1px solid var(--border);border-radius:var(--radius-control)}
   .complete-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;padding:0 var(--radius-card);border:1px solid color-mix(in srgb,var(--border) 60%,rgba(255,255,255,.35));border-radius:var(--radius-control);background:color-mix(in srgb,var(--card) 65%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:var(--brown);font:inherit;font-size:.875rem;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.06),inset 0 1px 1px rgba(255,255,255,.4);white-space:nowrap;transition:opacity .15s ease,background .15s ease,border-color .15s ease,transform .15s ease}
   .complete-btn:hover{background:color-mix(in srgb,var(--gold-light) 65%,transparent);border-color:color-mix(in srgb,var(--gold) 50%,rgba(255,255,255,.4))}
@@ -222,7 +309,13 @@
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select{min-height:44px}
   /* Giữ tiêu đề, ô nhập và bộ đếm dưới thanh đầu trang khi bàn phím thay đổi viewport. */
   .name-copying{padding-top:calc(var(--copying-header-height) + var(--radius-card))}
-  .total-bar{top:var(--copying-header-height)}
   input{scroll-margin-top:calc(var(--copying-header-height) + var(--radius-feature) + var(--radius-feature))}
   :global(body:has(.name-copying) .tt-topbar button){min-width:44px;min-height:44px}
+
+  .line-mismatch-toast{position:fixed;top:calc(var(--copying-header-height) + var(--radius-sm));left:50%;transform:translateX(-50%);z-index:60;display:inline-flex;align-items:center;gap:var(--radius-sm);max-width:min(calc(100vw - 32px),var(--practice-dialog-width));padding:var(--radius-sm) var(--radius-card);background:var(--gold-light);color:var(--brown);border:1px solid var(--border);border-radius:var(--radius-control);box-shadow:0 4px 16px rgba(0,0,0,.12);font-size:.875rem;font-weight:600;animation:toastSlideDown .2s ease-out;pointer-events:auto}
+  @keyframes toastSlideDown{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
+  .toast-icon{font-size:.95rem;line-height:1}
+  .toast-text{flex:1;min-width:0}
+  .toast-close{border:none;background:transparent;color:inherit;cursor:pointer;padding:0;font-size:.875rem;line-height:1;opacity:.7;border-radius:var(--radius-xs);display:inline-flex;align-items:center;justify-content:center;min-height:var(--touch-target-size);min-width:var(--touch-target-size)}
+  .toast-close:hover{opacity:1}
 </style>

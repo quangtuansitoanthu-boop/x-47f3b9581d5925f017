@@ -4,7 +4,7 @@
   let { generatedAt, totalVisitors, visitors }: Props = $props();
   const numberFormat = new Intl.NumberFormat('vi-VN');
   const relative = new Intl.RelativeTimeFormat('vi-VN', { numeric: 'auto' });
-  const roleLabel = (role: string) => ({ admin: 'Admin', ctv: 'CTV', user: 'Thành viên', guest: 'Khách' })[role] || 'Khách';
+  const roleLabel = (role: string) => ({ admin: 'Admin', user: 'Thành viên', guest: 'Khách' })[role] || 'Khách';
   const accountTypeLabel = (type: 'guest' | 'member' | 'internal') => ({ guest: 'Ẩn danh', member: 'Thành viên', internal: 'Nội bộ' })[type];
   const pathLabel = (path: string) => {
     if (path === '/') return 'Thư viện';

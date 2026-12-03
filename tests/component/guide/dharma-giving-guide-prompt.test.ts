@@ -36,12 +36,12 @@ describe('DharmaGivingGuidePrompt contract', () => {
     expect(snippetContent).toContain('<DharmaGivingGuidePrompt');
   });
 
-  it('renders dharmaGivingPrompt directly below the newbie guide banner in PracticeCatalog', () => {
+  it('links the Home Dharma giving banner to the study guide after the beginner banner', () => {
     const banners = readFileSync('src/lib/components/guide/FixedPracticeGuideBanners.svelte','utf8');
     const page = readFileSync('src/routes/+page.svelte','utf8');
     expect(page).toContain('<FixedPracticeGuideBanners');
-    expect(banners).toContain('href="/huong-dan#bo-thi-may-nghe-phap"');
-    expect(banners.indexOf('tt-newbie-guide-banner')).toBeLessThan(banners.indexOf('tt-dharma-giving-banner'));
+    expect(banners).toContain('href="/huong-dan?phan=tu-hoc#bo-thi-may-nghe-phap"');
+    expect(banners.indexOf('tt-newbie-banner')).toBeLessThan(banners.indexOf('tt-dharma-giving-banner'));
   });
 });
 

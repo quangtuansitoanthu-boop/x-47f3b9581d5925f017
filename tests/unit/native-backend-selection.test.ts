@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$app/environment', () => ({ browser: true }));
 vi.mock('$lib/stores/session.svelte', () => ({ getBrowserSessionSnapshot: vi.fn(() => ({ authenticated: false })) }));
 import { getBrowserSessionSnapshot } from '$lib/stores/session.svelte';
-import { initUrlFallback, refreshRemoteOrigin } from '../../src/lib/browser/url-fallback';
+import { commitNativeLoginOrigin, initUrlFallback, refreshRemoteOrigin, selectNativeLoginOrigin } from '../../src/lib/browser/url-fallback';
 import { beginNativeAuthMutation } from '../../src/lib/browser/native-auth-transaction';
 
 it('keeps the cookie host fixed while native authentication is in flight', async () => {
@@ -42,6 +42,18 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('native backend selection', () => {
+  it('selects a verified Worker for explicit login without replacing the old cookie host before verification', async () => {
+    storage.set('quangtu_active_url', 'https://quangtu.vn');
+    fetcher.mockResolvedValueOnce(new Response('<html>parked</html>', {
+      headers: { 'content-type': 'text/html' },
+    }));
+    const candidate = await selectNativeLoginOrigin(() => true);
+    expect(candidate).toBe(primary);
+    expect(storage.get('quangtu_active_url')).toBe('https://quangtu.vn');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    commitNativeLoginOrigin(candidate);
+    expect(storage.get('quangtu_active_url')).toBe(primary);
+  });
   it('revalidates and migrates a recently saved Vercel redirect to the direct canonical backend', async () => {
     storage.set('quangtu_active_url', 'https://quangtu.vercel.app');
     storage.set('quangtu_origin_verified_at', String(Date.now()));

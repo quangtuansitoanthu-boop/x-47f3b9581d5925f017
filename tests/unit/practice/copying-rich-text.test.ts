@@ -35,4 +35,40 @@ describe('plain draft inside the formatted editor', () => {
     expect(richCopySelection(root)).toEqual([0, 11]);
     root.remove();
   });
+  it('preserves Enter line breaks when WebView splits a formatted data-copy-line container (A1)', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<div data-copy-line="0"><span>Nam mô</span></div><div data-copy-line="0"><span>Phật</span></div>';
+    expect(richCopyText(root)).toBe('Nam mô\nPhật');
+    root.innerHTML = '<div data-copy-line="0"><span>Nam mô</span></div><div data-copy-line="0"><br></div><div data-copy-line="0"><br></div>';
+    expect(richCopyText(root)).toBe('Nam mô\n\n');
+  });
+
+  it('serializes data-copy-break blocks as single newlines and round-trips caret offsets across blank lines', () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    try {
+      root.innerHTML = '<div data-copy-line="0"><span>Nam mô Phật</span></div><div data-copy-line="1" data-copy-break=""><br data-copy-placeholder=""></div>';
+      expect(richCopyText(root)).toBe('Nam mô Phật\n');
+      setRichCopySelection(root, 12, 12);
+      const line1 = root.querySelector('[data-copy-line="1"]')!;
+      expect(line1.contains(window.getSelection()!.anchorNode)).toBe(true);
+      expect(richCopySelection(root)).toEqual([12, 12]);
+
+      root.innerHTML = '<div data-copy-line="0"><span>A</span></div><div data-copy-line="0" data-copy-break=""><br data-copy-placeholder=""></div><div data-copy-line="0" data-copy-break=""><span>B</span></div>';
+      expect(richCopyText(root)).toBe('A\n\nB');
+      for (let offset = 0; offset <= 4; offset++) {
+        setRichCopySelection(root, offset, offset);
+        expect(richCopySelection(root)).toEqual([offset, offset]);
+      }
+
+      root.innerHTML = '<div data-copy-line="0"><br data-copy-placeholder=""></div><div data-copy-line="1" data-copy-break=""><br data-copy-placeholder=""></div>';
+      expect(richCopyText(root)).toBe('\n');
+      setRichCopySelection(root, 0, 0);
+      expect(richCopySelection(root)).toEqual([0, 0]);
+      setRichCopySelection(root, 1, 1);
+      expect(richCopySelection(root)).toEqual([1, 1]);
+    } finally {
+      root.remove();
+    }
+  });
 });

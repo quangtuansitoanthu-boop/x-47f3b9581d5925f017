@@ -338,9 +338,9 @@ export const ROSARY_PHRASE_EN: Record<string, string> = {
   'Nam mô Đại Thế Chí Bồ Tát': 'Namo Mahasthamaprapta Bodhisattva',
   'Nam mô Chuẩn Đề Vương Bồ Tát': 'Namo Cundi Bodhisattva',
   'Án Ma Ni Bát Mê Hồng': 'Om Mani Padme Hum',
-  'Diệt Định Nghiệp Chân Ngôn — Ôm Pờ Ra Ma Ni Đa Ni Xoa Ha': 'Diệt Định Nghiệp Chân Ngôn — Ôm Pờ Ra Ma Ni Đa Ni Xoa Ha',
-  'Tâm Chú Lăng Nghiêm — Ôm, A Na Lê, Vi Sa Đê, Vi Ra Va Chờ Ra Đa Rê, Ban Đa, Ban Đa Ni, Va Chờ Ra Ba Ni, Phạt, Hùm, Trùm, Phạt, Soa ha.': 'Tâm Chú Lăng Nghiêm — Ôm, A Na Lê, Vi Sa Đê, Vi Ra Va Chờ Ra Đa Rê, Ban Đa, Ban Đa Ni, Va Chờ Ra Ba Ni, Phạt, Hùm, Trùm, Phạt, Soa ha.',
-  'Ngũ Đại Tâm Chú Lăng Nghiêm — Che Đa Nim, A Ca La, Mơ Ri Tiu, Pa Ri, Tờ Ra Da, Na Ca Rim': 'Ngũ Đại Tâm Chú Lăng Nghiêm — Che Đa Nim, A Ca La, Mơ Ri Tiu, Pa Ri, Tờ Ra Da, Na Ca Rim',
+  'Diệt Định Nghiệp Chân Ngôn — Ôm Pờ Ra Ma Ni Đa Ni Xoa Ha': 'Mantra for Eradicating Fixed Karma — Oṃ pramardane svāhā',
+  'Tâm Chú Lăng Nghiêm — Ôm, A Na Lê, Vi Sa Đê, Vi Ra Va Chờ Ra Đa Rê, Ban Đa, Ban Đa Ni, Va Chờ Ra Ba Ni, Phạt, Hùm, Trùm, Phạt, Soa ha.': 'Śūraṅgama Heart Mantra — Oṃ anale anale viśade viśade vīra vajradhare bandha bandhani vajrapāṇi phaṭ hūṃ trūṃ phaṭ svāhā.',
+  'Ngũ Đại Tâm Chú Lăng Nghiêm — Che Đa Nim, A Ca La, Mơ Ri Tiu, Pa Ri, Tờ Ra Da, Na Ca Rim': 'Five Great Heart Mantras of Śūraṅgama — Chedanī akāla-mṛtyu paritrāṇa-karī',
   'Tùy chọn': 'Custom',
 };
 
@@ -409,7 +409,7 @@ export function acceptRosaryInteraction(
   const totalAfter = input.dailyCountBeforeSession + acceptedCount;
   return {
     accepted: true,
-    completedCycle: acceptedCount % input.size === 0,
+    completedCycle: totalAfter % input.size === 0,
     reachedDailyGoal: totalBefore < input.dailyGoal && totalAfter >= input.dailyGoal,
     state: {
       ...input,

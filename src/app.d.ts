@@ -26,6 +26,12 @@ declare global {
   };
 
   namespace App {
+    interface PageState {
+      articleId?: string | null;
+      homeDivination?: true;
+      dreamDetail?: string;
+    }
+
     interface Locals {
       session: InternalSession | null;
     }
@@ -44,6 +50,7 @@ declare global {
         MEDIA: WorkerR2Binding;
         MEDIA_PUBLIC_BASE_URL: string;
         MIGRATION_SEAL_REQUIRED?: string;
+        NATIVE_APP_UPDATES?: string;
         PRESENCE_ENABLED?: string;
         PRESENCE_RATE_LIMITER?: WorkerRateLimiter;
         RATE_LIMIT_SALT?: string;

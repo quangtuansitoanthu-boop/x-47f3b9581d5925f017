@@ -5,12 +5,43 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { copyMobileTree, createAssetManifest, verifyAssetManifest, resolveMobilePlatforms, isOptionalBookImage, removeOptionalBookImages } from '../../scripts/lib/mobile-assets.mjs';
 import * as mobileAssets from '../../scripts/lib/mobile-assets.mjs';
 import missionImages from '../../src/lib/data/mission-book-images.json';
+import { createHash } from 'node:crypto';
+import { pruneSupersededBookImages } from '../../scripts/lib/mobile-assets.mjs';
 
 const roots: string[] = [];
 const temp = () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tutam-assets-')); roots.push(dir); return dir; };
 afterEach(() => roots.splice(0).forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
 
 describe('mobile artifact integrity', () => {
+  const imageFixture = () => {
+    const root = temp();
+    const directory = path.join(root, 'assets/book-content/converted');
+    fs.mkdirSync(directory, { recursive: true });
+    const original = 'a'.repeat(64) + '.png', target = 'a'.repeat(64) + '.webp', protectedFile = 'b'.repeat(64) + '.webp';
+    for (const [file, value] of [[original, 'original'], [target, 'mobile'], [protectedFile, 'buddha']]) fs.writeFileSync(path.join(directory, file), value);
+    const hash = (file: string) => createHash('sha256').update(fs.readFileSync(path.join(directory, file))).digest('hex');
+    const plan = { version: 1, superseded: [{ source: original, target, sourceSHA256: hash(original), sha256: hash(target) }], protected: [{ file: protectedFile, sha256: hash(protectedFile) }] };
+    const save = () => fs.writeFileSync(path.join(root, 'assets/book-content/mobile-image-variants.json'), JSON.stringify(plan));
+    return { root, directory, original, target, protectedFile, plan, save };
+  };
+  it('prunes only a verified superseded output image and keeps protected images unchanged', () => {
+    const f = imageFixture(); f.save();
+    expect(pruneSupersededBookImages(f.root)).toBe(1);
+    expect(fs.existsSync(path.join(f.directory, f.original))).toBe(false);
+    expect(fs.readFileSync(path.join(f.directory, f.target), 'utf8')).toBe('mobile');
+    expect(fs.readFileSync(path.join(f.directory, f.protectedFile), 'utf8')).toBe('buddha');
+    expect(pruneSupersededBookImages(f.root)).toBe(0);
+  });
+  it.each(['missing', 'corrupt', 'protected', 'traversal'] as const)('fails before deleting originals when the image plan is %s', kind => {
+    const f = imageFixture();
+    if (kind === 'missing') fs.unlinkSync(path.join(f.directory, f.target));
+    if (kind === 'corrupt') fs.writeFileSync(path.join(f.directory, f.target), 'broken');
+    if (kind === 'protected') fs.writeFileSync(path.join(f.directory, f.protectedFile), 'changed');
+    if (kind === 'traversal') f.plan.superseded[0].source = '../outside.png';
+    f.save();
+    expect(() => pruneSupersededBookImages(f.root)).toThrow();
+    expect(fs.existsSync(path.join(f.directory, f.original))).toBe(true);
+  });
   const bootstrapFixture = (htmlId = 'l3muin', clientId = htmlId, version = '1793780765159') => {
     const root = temp();
     fs.mkdirSync(path.join(root, '_app/immutable/chunks'), { recursive: true });

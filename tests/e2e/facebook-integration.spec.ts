@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { loginAsAdmin, settleClient } from './runtime-helpers';
 
 test.describe('Facebook login and import management', () => {
-  test('rejects malformed browser handoffs and cross-origin redemption without a session cookie', async ({ request }) => {
+  test('rejects malformed browser handoffs and cross-origin redemption without a session cookie', async ({ request, baseURL }) => {
     const start = await request.get('/api/auth/facebook/native?challenge=invalid', { maxRedirects: 0 });
     expect(start.status()).toBe(400);
     expect(start.headers()['set-cookie']).toBeUndefined();
@@ -13,17 +13,17 @@ test.describe('Facebook login and import management', () => {
     expect(invalidOrigin.status()).toBe(403);
     expect(invalidOrigin.headers()['set-cookie']).toBeUndefined();
     const missingCsrf = await request.post('/api/auth/facebook/native/redeem', {
-      headers: { Origin: 'http://localhost:8787' }, data: { code: 'a'.repeat(43), verifier: 'b'.repeat(64) },
+      headers: { Origin: baseURL ? new URL(baseURL).origin : 'http://localhost:8787' }, data: { code: 'a'.repeat(43), verifier: 'b'.repeat(64) },
     });
     expect(missingCsrf.status()).toBe(403);
     expect(missingCsrf.headers()['set-cookie']).toBeUndefined();
   });
-  test('offers Facebook Login beside Google without requesting import consent', async ({ page }) => {
+  test('offers Google login without Facebook or import consent', async ({ page }) => {
     await page.goto('/ca-nhan?tab=account');
     await settleClient(page);
     await expect(page.getByRole('button', { name: 'Đăng nhập bằng Google' })).toBeVisible();
     const facebook = page.getByRole('button', { name: 'Đăng nhập bằng Facebook' });
-    await expect(facebook).toBeVisible();
+    await expect(facebook).toHaveCount(0);
     await expect(page.getByText('user_posts')).toHaveCount(0);
   });
 

@@ -34,7 +34,8 @@ async function seek(page: Page, value: number) {
 test('web seek uses one local Blob for a source without byte ranges and preserves paused state', async ({ page }) => {
   let fullFetches = 0;
   await page.route(`**${path}*`, route => {
-    if (!route.request().headers().range) fullFetches++;
+    // WebKit có thể tải audio ban đầu không có Range; chỉ đếm fetch Blob của app khi tua.
+    if (route.request().resourceType() === 'fetch' && !route.request().headers().range) fullFetches++;
     return route.fulfill({ status: 200, contentType: 'audio/mpeg', body: recording });
   });
   await openAudio(page);
@@ -55,7 +56,7 @@ test('pause during a deferred web seek cancels playback and the latest seek wins
   const gate = new Promise<void>(resolve => release = resolve);
   let started = false;
   await page.route(`**${path}*`, async route => {
-    if (!route.request().headers().range) { started = true; await gate; }
+    if (route.request().resourceType() === 'fetch' && !route.request().headers().range) { started = true; await gate; }
     await route.fulfill({ status: 200, contentType: 'audio/mpeg', body: recording });
   });
   await openAudio(page);

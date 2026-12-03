@@ -18,6 +18,7 @@
   import { getLocaleContext } from '$lib/stores/locale.svelte';
   import { triggerHaptic } from '$lib/utils/haptics';
   import {
+    beginNativeNotificationQA,
     getUnifiedNotificationPermission,
     requestUnifiedNotificationPermission,
     getExactReminderPermission,
@@ -25,6 +26,7 @@
   } from '$lib/browser/native-notifications';
   import {
     loadReminderSettings,
+    localizeDefaultScheduleText,
     saveReminderSettings,
     syncRemindersWithSystem,
     subscribeReminderSyncStatus,
@@ -263,6 +265,7 @@
       } else {
         const { id: _id, createdAt: _created, ...input } = draft;
         addPersonalLunarEvent({ ...input, title: input.title.trim() });
+        void alertInApp(copy.eventAddedMessage, { title: copy.eventAddedTitle, presentation: 'personal-event' });
       }
       clearPersonalDraft();
       personalEventsList = loadPersonalLunarEvents();
@@ -308,6 +311,9 @@
     permissionStatus = permission;
     permissionChecked = true;
     exactPermission = await getExactReminderPermission();
+    if (permission === 'granted' && settings.masterEnabled && lastSyncResult && !lastSyncResult.success && lastSyncResult.details?.reason === 'permission-required') {
+      void triggerSync();
+    }
   }
 
   // Opening a reminder section is the user's first use of notifications, even
@@ -317,6 +323,7 @@
       || !settings.masterEnabled || !['lunar', 'personal', 'daily'].includes(activeSection)
       || iosPermissionAttempted) return;
     iosPermissionAttempted = true;
+    beginNativeNotificationQA('ios-section-gate')?.('start', permissionStatus);
     void handleRequestPermission();
   });
 
@@ -331,16 +338,30 @@
   }
 
   async function handleRequestPermission() {
+    const qa = beginNativeNotificationQA('permission-ui');
+    qa?.('start');
     triggerHaptic('light');
+    qa?.('await');
     const result = await requestUnifiedNotificationPermission();
+    qa?.('settled', result);
     if (!feedbackAlive) return;
     permissionStatus = result;
     if (result === 'granted') {
       showFeedback(t.permissionGranted);
+      qa?.('sync-start');
+      if (platform === 'android' && (await getExactReminderPermission()) === 'denied') {
+        try {
+          await requestExactReminderPermission();
+        } catch {
+          // Ignore exact alarm prompt failures
+        }
+      }
       await triggerSync();
+      qa?.('sync-settled');
     } else if (platform === 'ios') {
       showFeedback(result === 'unsupported' ? platformText.iosUnavailable : platformText.iosHelp, true);
     }
+    qa?.('end');
   }
 
   function showFeedback(msg: string, isError = false, personal = false) {
@@ -483,17 +504,25 @@
 
   async function handleTest() {
     testing = true;
+    const qa = beginNativeNotificationQA('sample-ui');
+    qa?.('start');
     try {
+      qa?.('await');
       const ok = await sendTestNotification(localeStore.current);
+      qa?.('settled', ok);
       if (ok) {
         showFeedback(t.testSuccess);
       } else {
+        qa?.('fallback-start');
         await handleRequestPermission();
+        qa?.('fallback-settled');
       }
     } catch {
+      qa?.('failed');
       showFeedback(isEn ? 'Could not send the test notification. Please try again.' : 'Chưa gửi được thông báo kiểm tra. Vui lòng thử lại.', true);
     } finally {
       testing = false;
+      qa?.('end');
     }
   }
 
@@ -525,12 +554,20 @@
     window.addEventListener('quangtu:personal-events-changed', refreshEvents);
     window.addEventListener(SESSION_CHANGE_EVENT, sessionChanged);
     const refreshPermission = () => { if (document.visibilityState === 'visible') void checkPermission(); };
+    const onPermissionGranted = () => {
+      void checkPermission();
+      if (settings.masterEnabled) {
+        void triggerSync();
+      }
+    };
     document.addEventListener('visibilitychange', refreshPermission);
+    window.addEventListener('quangtu:notification-permission-granted', onPermissionGranted);
     return () => {
       feedbackAlive = false;
       feedbackGeneration += 1;
       stopSyncStatus();
       window.removeEventListener('quangtu:personal-events-changed', refreshEvents);
+      window.removeEventListener('quangtu:notification-permission-granted', onPermissionGranted);
       window.removeEventListener(SESSION_CHANGE_EVENT, sessionChanged);
       document.removeEventListener('visibilitychange', refreshPermission);
       if (feedbackTimer) clearTimeout(feedbackTimer);
@@ -566,6 +603,22 @@
       <span class="reminder-switch-thumb"></span>
     </button>
   </div>
+
+  {#if settings.masterEnabled && platform === 'android' && exactPermission === 'denied'}
+    <div class="reminder-perm-banner reminder-exact-warning-banner" role="alert">
+      <div class="reminder-perm-icon">🔔</div>
+      <div class="reminder-perm-info">
+        <p class="reminder-perm-text">
+          {isEn
+            ? 'Alarm & reminder permission is needed for timely alerts when the screen is off.'
+            : 'Cần cấp quyền Báo thức & lời nhắc để ứng dụng nhắc đúng giờ khi máy tắt màn hình.'}
+        </p>
+        <button type="button" class="reminder-perm-btn" onclick={enableExactReminders}>
+          {isEn ? 'Allow exact reminders' : 'Cho phép nhắc đúng giờ'}
+        </button>
+      </div>
+    </div>
+  {/if}
 
   {#if settings.masterEnabled}
     <!-- ========================================================================= -->
@@ -899,9 +952,9 @@
                   <div class="personal-inline-footer">
                   <div class="personal-conversion-badge" class:is-solar={getEventMode(event) === 'solar'}>
                     {#if getEventMode(event) === 'solar'}
-                      <span>{isEn ? 'Lunar equivalent:' : 'Âm lịch tương ứng:'} <strong>{getEquivalentLunarText(event)}</strong></span>
+                      <span>{personalEventsUi[isEn ? 'en' : 'vi'].lunarEquivalentYear(currentYear)} <strong>{getEquivalentLunarText(event)}</strong></span>
                     {:else}
-                      <span>{isEn ? 'Solar equivalent:' : 'Dương lịch tương ứng:'} <strong>{getEquivalentSolarText(event)}</strong></span>
+                      <span>{personalEventsUi[isEn ? 'en' : 'vi'].solarEquivalentYear(currentYear)} <strong>{getEquivalentSolarText(event)}</strong></span>
                     {/if}
                   </div>
                   </div>
@@ -955,7 +1008,7 @@
                   ? t.morningSlot
                   : slot.id === 'evening'
                     ? t.eveningSlot
-                    : slot.label}
+                    : localizeDefaultScheduleText(slot.label, isEn)}
               </span>
             </div>
             <div class="reminder-slot-actions">
@@ -965,7 +1018,7 @@
                 class:active={slot.enabled}
                 onclick={() => toggleDailySlot(idx)}
                 aria-pressed={slot.enabled}
-                aria-label={slot.label}
+                aria-label={slot.id === 'morning' ? t.morningSlot : slot.id === 'evening' ? t.eveningSlot : localizeDefaultScheduleText(slot.label, isEn)}
               >
                 <span class="reminder-switch-thumb"></span>
               </button>
@@ -994,7 +1047,7 @@
                 type="text"
                 class="reminder-practice-input"
                 placeholder={t.practiceContentPlaceholder}
-                value={slot.practice ?? ''}
+                value={localizeDefaultScheduleText(slot.practice, isEn)}
                 oninput={(e) => updateSlotPractice(idx, e.currentTarget.value)}
               />
             </div>
@@ -1089,7 +1142,7 @@
         {testing ? '...' : t.testBtn}
       </button>
       {#if syncing}
-        <span class="reminder-sync-indicator">⏳ Đang đồng bộ...</span>
+        <span class="reminder-sync-indicator">{isEn ? '⏳ Syncing...' : '⏳ Đang đồng bộ...'}</span>
       {/if}
     </div>
     </SettingsSection>
@@ -1326,6 +1379,7 @@
 
   .reminder-check-row {
     display: flex;
+    min-height: var(--touch-target-size);
     align-items: flex-start;
     gap: 10px;
     margin-bottom: 10px;
@@ -1584,19 +1638,20 @@
   .personal-summary-text span { color: var(--text2); font-size: var(--font-size-label); line-height: 1.6; }
   .personal-edit-btn { min-width: var(--touch-target-size); min-height: calc(var(--touch-target-size) + var(--dialog-action-gap) / 2); padding: var(--dialog-action-gap) var(--dialog-action-space); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); color: var(--text); font: inherit; font-size: var(--font-size-body); font-weight: 600; cursor: pointer; }
   .personal-editor-actions { display: flex; flex-direction: column; gap: var(--dialog-action-gap); }
-  .personal-edit-done { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
+  .personal-edit-done { background: var(--gold); border: 0; border-radius: 12px; color: var(--on-gold); font-weight: 800; }
+  .personal-inline-summary .personal-edit-btn { touch-action: manipulation; }
   .personal-inline-editor { display: flex; flex-direction: column; gap: var(--dialog-action-space); min-width: 0; }
   .personal-inline-row1, .personal-inline-row3 { display: flex; flex-direction: column; min-width: 0; }
-  .personal-mode-segmented, .personal-frequency-segmented { display: flex; padding: calc(var(--dialog-action-gap) / 2); gap: calc(var(--dialog-action-gap) / 2); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); }
-  .personal-mode-btn, .personal-frequency-btn { flex: 1; min-width: 0; min-height: var(--touch-target-size); padding: var(--dialog-action-gap); border: 0; border-radius: var(--radius); background: transparent; color: var(--text); font: inherit; font-size: var(--font-size-body); font-weight: 600; cursor: pointer; }
-  .personal-mode-btn.active { background: var(--gold); color: var(--on-gold); }
+  .personal-mode-segmented, .personal-frequency-segmented { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; gap: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg2); }
+  .personal-mode-btn, .personal-frequency-btn { min-width: 0; min-height: var(--touch-target-size); padding: 8px; border: 1.5px solid transparent; border-radius: 9px; background: transparent; color: var(--text2); font: inherit; font-weight: 600; cursor: pointer; }
+  .personal-mode-btn.active { background: var(--gold); border-color: var(--gold); color: var(--on-gold); font-weight: 700; box-shadow: 0 2px 8px color-mix(in srgb, var(--gold) 28%, transparent); }
   .personal-frequency { display: flex; flex-direction: column; gap: var(--dialog-action-gap); }
-  .personal-frequency-btn[aria-pressed='true'] { background: var(--gold-light); color: var(--text); }
+  .personal-frequency-btn[aria-pressed='true'] { background: var(--card); border-color: var(--gold); color: var(--brown); font-weight: 700; box-shadow: var(--shadow-sm); }
   .personal-inline-row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--dialog-action-space); align-items: start; }
   .personal-pill-col { display: flex; flex-direction: column; gap: var(--dialog-action-gap); min-width: 0; }
   .personal-col-label, .personal-name-label { color: var(--text2); font-size: var(--font-size-body); line-height: 1.6; }
   .personal-name-label { margin-bottom: var(--dialog-action-gap); font-weight: 600; }
-  .personal-select-sm, .personal-type-select, .personal-inline-title-input { box-sizing: border-box; width: 100%; min-width: 0; min-height: calc(var(--touch-target-size) + var(--dialog-action-gap) / 2); padding: var(--dialog-action-gap); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); color: var(--text); font: inherit; font-size: var(--font-size-input); }
+  .personal-select-sm, .personal-type-select, .personal-inline-title-input { box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--touch-target-size); padding: 9px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--text); font: inherit; font-size: var(--font-size-input); }
   .personal-select-sm:disabled { background: var(--bg3); color: var(--text2); cursor: not-allowed; }
   .personal-inline-footer { min-width: 0; }
   .personal-conversion-badge { color: var(--text2); font-size: var(--font-size-body); line-height: 1.6; overflow-wrap: anywhere; }

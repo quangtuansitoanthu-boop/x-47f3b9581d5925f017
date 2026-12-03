@@ -39,6 +39,7 @@ export function createAdminMembersService(env: CloudflareEnvLike, actor: Interna
           email, role, status, suspended_at, avatar_url, created_at, updated_at
         FROM app_users
         ORDER BY created_at DESC, id ASC
+        LIMIT 500
       `).all<D1ResultRow>();
       return { members: (result.results ?? []).map((row) => mapMember(row, actor)) };
     },
@@ -119,7 +120,7 @@ async function findMember(env: CloudflareEnvLike, id: string) {
 
 function mapMember(row: D1ResultRow, actor: InternalSession): AdminMemberDTO {
   const id = String(row.id);
-  const role: SessionRole = row.role === 'admin' || row.role === 'ctv' ? row.role : 'user';
+  const role: SessionRole = row.role === 'admin' ? 'admin' : 'user';
   const status: AdminMemberStatus = row.status === 'suspended' ? 'suspended' : 'active';
   return {
     kind: 'member',

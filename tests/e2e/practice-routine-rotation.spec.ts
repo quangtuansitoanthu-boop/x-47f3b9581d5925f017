@@ -1,51 +1,114 @@
 import { expect, test } from '@playwright/test';
-import { useNativeApiWithLocalBackend } from './runtime-helpers';
+import { deferStartupNotification, useNativeApiWithLocalBackend } from './runtime-helpers';
 
 test.afterEach(async ({ page }, info) => {
   if (info.title.startsWith('bowing principal settlement')) await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
-test('routine rotates the requested rituals, keeps scripture choices and opens bowing', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.clock.setFixedTime(new Date('2026-10-26T01:00:00Z'));
+test('personal routine saves and starts bowing with the standalone fullscreen layout', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 844 });
   await page.addInitScript(() => localStorage.setItem('tutam_locale', 'vi'));
   await page.route('**/api/**', route => route.fulfill({ json: new URL(route.request().url()).pathname === '/api/session' ? { authenticated: false, user: null, csrfToken: null, expiresAt: null } : [] }));
-  await page.route('**/api/articles?**', route => route.fulfill({ json: [
-    { id: 'tt_1781274943336', tieu_de: 'NGHI THỨC TRÌ TỤNG CHÚ ĐẠI BI', danh_muc: 'TRÌ CHÚ' },
-    { id: 'tt_1781275267452', tieu_de: 'NGHI THỨC TRÌ TỤNG THẦN CHÚ THỦ LĂNG NGHIÊM', danh_muc: 'TRÌ CHÚ' },
-    { id: 'tt_1781615695204', tieu_de: 'NGHI THỨC SÁM HỐI OAN GIA TRÁI CHỦ', danh_muc: 'NGHI THỨC KHÁC' },
-    { id: 'unrelated', tieu_de: 'NGHI THỨC SÁM HỐI THAI NHI', danh_muc: 'NGHI THỨC KHÁC' },
-    { id: 'sutra', tieu_de: 'KINH ĐỊA TẠNG', danh_muc: 'KINH PHẬT' },
-    { id: 'unrelated-sutra', tieu_de: 'KINH TRƯỜNG BỘ', danh_muc: 'KINH PHẬT' },
-  ] }));
-  await page.goto('/tu-tap');
+  await page.goto('/tu-tap', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-mounted="1"]');
-  await page.getByRole('button', { name: /^Thời khóa gợi ý/ }).click();
-  const dialog = page.getByRole('dialog', { name: 'Thời khóa gợi ý', exact: true });
-  const steps = dialog.locator('.practice-recommendations__grid article');
-  await expect(steps).toHaveCount(3);
-  await expect(steps.first()).toContainText('Ngày 17/9 âm lịch');
-  await expect(steps.nth(1)).toContainText('KINH ĐỊA TẠNG');
-  await expect(steps.nth(2)).toContainText('NGHI THỨC SÁM HỐI OAN GIA TRÁI CHỦ');
-  await expect(steps.nth(2).getByRole('button', { name: 'Sám hối', exact: true })).toBeVisible();
-  await expect(dialog).not.toContainText('NGHI THỨC SÁM HỐI THAI NHI');
-  await expect(dialog).not.toContainText('KINH TRƯỜNG BỘ');
-  await dialog.screenshot({ path: 'plans/2026-10-25-remaining-app-audit/round-4/routine-updated-390-light.png' });
-  const reads: string[] = [];
-  page.on('request', request => {
-    if (/\/api\/(?:articles|data\/)/.test(request.url())) reads.push(request.url());
+  await page.getByRole('button', { name: 'Thời khóa tu tập', exact: true }).click();
+  const list = page.getByRole('region', { name: 'Thời khóa tu tập', exact: true });
+  await expect(list.getByText('Buổi tối', { exact: true })).toHaveCount(0);
+  await list.getByRole('button', { name: 'Tạo thời khóa mới', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Tạo thời khóa mới', exact: true });
+  await expect(dialog.locator('.step-card')).toHaveCount(0);
+  await dialog.getByRole('combobox', { name: 'Thêm bước', exact: true }).click();
+  const steps = page.getByRole('dialog', { name: 'Thêm bước', exact: true });
+  await expect(steps.getByRole('button', { name: 'Lần tràng hạt', exact: true })).toBeVisible();
+  await steps.getByRole('button', { name: 'Lễ Phật & Sám Hối', exact: true }).click();
+  await dialog.getByRole('combobox', { name: 'Thêm bước', exact: true }).click();
+  await steps.getByRole('button', { name: 'Thiền định', exact: true }).click();
+  await expect(dialog.locator('.step-card')).toHaveCount(2);
+  await dialog.getByRole('textbox', { name: 'Tên thời khóa' }).fill('Kiểm tra Lễ Phật');
+  await dialog.getByRole('button', { name: 'Lưu thời khóa', exact: true }).click();
+  await expect(list.getByRole('status')).toHaveText('Đã lưu thời khóa trên thiết bị.');
+  await expect(page).toHaveURL(/action=thoi-khoa/u);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(list).toBeVisible();
+  const editButton = list.getByRole('button', { name: 'Sửa Kiểm tra Lễ Phật', exact: true });
+  await editButton.click();
+  const edit = page.getByRole('dialog', { name: 'Sửa thời khoá' });
+  await edit.getByRole('textbox', { name: 'Tên thời khóa' }).fill('Bản nháp chưa lưu');
+  await edit.locator('summary').first().click();
+  await page.setViewportSize({ width: 375, height: 360 });
+  const footer = edit.locator('footer');
+  const initialFooter = await footer.boundingBox();
+  expect(initialFooter).not.toBeNull();
+  expect(initialFooter!.y + initialFooter!.height).toBeLessThanOrEqual(360);
+  const scrollTop = await edit.locator('.routine-dialog-body').evaluate(body => {
+    body.scrollTop = body.scrollHeight;
+    return body.scrollTop;
   });
-  await dialog.getByRole('button', { name: 'Buổi tối', exact: true }).click();
-  await expect(steps.nth(2)).toContainText('NGHI THỨC TRÌ TỤNG CHÚ ĐẠI BI');
-  expect(reads).toEqual([]);
-  await steps.first().getByRole('button', { name: 'Lễ Phật', exact: true }).click();
-  await expect(page.locator('[data-practice=bowing]')).toBeVisible();
-  await page.goBack();
-  await expect(page.locator('[data-practice=bowing]')).not.toBeVisible();
-  await expect(page.locator('.tt-mode-card--rec')).toBeVisible();
+  expect(scrollTop).toBeGreaterThan(0);
+  expect(await footer.boundingBox()).toEqual(initialFooter);
+  await edit.getByRole('button', { name: 'Hủy', exact: true }).click();
+  await expect(editButton).toBeFocused();
+  await expect(list.getByText('Bản nháp chưa lưu')).toHaveCount(0);
+  await page.setViewportSize({ width: 375, height: 844 });
+  await editButton.click();
+  await expect(edit.getByRole('textbox', { name: 'Tên thời khóa' })).toHaveValue('Kiểm tra Lễ Phật');
+  await edit.getByRole('textbox', { name: 'Tên thời khóa' }).fill('Lễ Phật buổi sáng');
+  await edit.getByRole('button', { name: 'Lưu thời khóa', exact: true }).click();
+  await expect(edit).toHaveCount(0);
+  await list.getByRole('button', { name: 'Bắt đầu Lễ Phật buổi sáng', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Bắt đầu thời khoá tu tập?' }).getByRole('button', { name: 'Bắt đầu', exact: true }).click();
+  const portrait = page.locator('.lp-fullscreen-img');
+  await expect(portrait).toBeVisible();
+  for (const viewport of [{ width: 375, height: 844 }, { width: 1100, height: 800 }, { width: 844, height: 390 }]) {
+    await page.setViewportSize(viewport);
+    const picture = (await portrait.boundingBox())!;
+    expect(picture.width).toBeCloseTo(viewport.width, 0);
+    expect(picture.height).toBeCloseTo(viewport.height, 0);
+    expect(picture.y).toBeCloseTo(0, 0);
+    await expect(portrait).toHaveCSS('object-fit', viewport.width > viewport.height ? 'contain' : 'cover');
+    await expect(page.locator('.lp-fullscreen-screen .routine-session')).toHaveCount(0);
+  }
+  await page.setViewportSize({ width: 375, height: 844 });
+  await page.locator('.lp-fullscreen-counter').click();
+  const count = page.locator('.lp-fullscreen-counter [aria-live]');
+  await expect(count).toHaveText('1 / 3 lạy');
+  await page.getByRole('button', { name: 'Quay về màn hình chuẩn bị', exact: true }).click();
+  await expect(page.locator('.lp .routine-session').getByText('Lễ Phật buổi sáng', { exact: true })).toBeVisible();
+  await page.locator('.lp__action-btn--start').click();
+  await expect(count).toHaveText('1 / 3 lạy');
 });
 
-test('Back from recommended bowing retains the count when local saving fails and allows one successful retry', async ({ page }) => {
+test('personal routine can save a dedication added before its bundled template finishes loading', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('tutam_locale', 'vi'));
+  await page.route('**/api/**', route => route.fulfill({ status: 503 }));
+  let releaseTemplate!: () => void;
+  const templateGate = new Promise<void>(resolve => { releaseTemplate = resolve; });
+  await page.route('**/offline-data/chapters/tt_1781274943336.json', async route => {
+    await templateGate;
+    await route.continue();
+  });
+  await page.goto('/tu-tap');
+  await page.waitForSelector('[data-mounted="1"]');
+  await page.getByRole('button', { name: 'Thời khóa tu tập', exact: true }).click();
+  const list = page.getByRole('region', { name: 'Thời khóa tu tập', exact: true });
+  await list.getByRole('button', { name: 'Tạo thời khóa mới', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Tạo thời khóa mới', exact: true });
+  await dialog.getByRole('combobox', { name: 'Thêm bước', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Thêm bước' }).getByRole('button', { name: 'HỒI HƯỚNG', exact: true }).click();
+  releaseTemplate();
+  await expect(dialog.locator('.step-card')).toHaveCount(1);
+  await dialog.getByRole('combobox', { name: 'Thêm bước', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Thêm bước' }).getByRole('button', { name: 'Thiền định', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Lưu thời khóa', exact: true }).click();
+  await expect(list.getByRole('status')).toHaveText('Đã lưu thời khóa trên thiết bị.');
+  await list.getByRole('button', { name: 'Sửa Thời khoá sáng', exact: true }).click();
+  const edit = page.getByRole('dialog', { name: 'Sửa thời khoá' });
+  await edit.locator('.step-card summary').filter({ hasText: 'HỒI HƯỚNG' }).click();
+  const text = await edit.getByRole('textbox', { name: 'Lời hồi hướng riêng' }).inputValue();
+  expect(text).toContain('HỒI HƯỚNG');
+});
+
+test('Back from standalone bowing retains the count when local saving fails and allows one successful retry', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-10-26T01:00:00Z'));
   await page.addInitScript(() => {
     localStorage.setItem('tutam_locale', 'vi');
@@ -61,9 +124,7 @@ test('Back from recommended bowing retains the count when local saving fails and
     ? { authenticated: false, user: null, csrfToken: null, expiresAt: null } : [] }));
   await page.goto('/tu-tap');
   await page.waitForSelector('[data-mounted="1"]');
-  await page.getByRole('button', { name: /^Thời khóa gợi ý/ }).click();
-  const routine = page.getByRole('dialog', { name: 'Thời khóa gợi ý', exact: true });
-  await routine.locator('.practice-recommendations__grid article').first().getByRole('button', { name: 'Lễ Phật', exact: true }).click();
+  await page.locator('.tt-mode-card--le-phat').click();
   await page.locator('#lp-bell-select').selectOption('none');
   await page.getByRole('button', { name: /BẮT ĐẦU ĐẢNH LỄ/ }).click();
   await page.locator('.lp-fullscreen-counter').click();
@@ -72,7 +133,6 @@ test('Back from recommended bowing retains the count when local saving fails and
   const confirmation = page.getByRole('dialog', { name: 'Ghi nhận công phu Lễ Phật', exact: true });
   await expect(confirmation.getByRole('alert')).toContainText('Số lần lạy được giữ nguyên');
   await expect(confirmation.getByRole('spinbutton', { name: 'Số lần đảnh lễ', exact: true })).toHaveValue('1');
-  await expect(routine).not.toBeVisible();
   await expect(page.locator('.lp-fullscreen-screen')).toBeVisible();
   await page.evaluate(() => { delete document.documentElement.dataset.failBowingSave; });
   await confirmation.getByRole('button', { name: /Ghi nhận 1 lạy/ }).click();
@@ -89,6 +149,7 @@ for (const failFirstSave of [false, true]) test(`bowing principal settlement pre
   await page.clock.install({ time: now });
   await page.setViewportSize({ width: 390, height: 844 });
   await useNativeApiWithLocalBackend(page);
+  await deferStartupNotification(page);
   const headers = { 'access-control-allow-origin': new URL(baseURL || 'http://localhost:8787').origin, 'access-control-allow-credentials': 'true' };
   await page.addInitScript(() => {
     localStorage.setItem('tutam_locale', 'vi');
@@ -117,7 +178,7 @@ for (const failFirstSave of [false, true]) test(`bowing principal settlement pre
     } })
     : route.fulfill({ headers, json: new URL(route.request().url()).pathname === '/api/session' ? accounts[phase] : [] }));
   const initialSession = page.waitForResponse(response => new URL(response.url()).pathname === '/api/session');
-  await page.goto('/tu-tap');
+  await page.goto('/tu-tap', { waitUntil: 'domcontentloaded' });
   expect(await (await initialSession).json()).toEqual(accounts.a);
   await page.waitForSelector('[data-mounted="1"]');
   await page.clock.runFor(32);
@@ -125,13 +186,14 @@ for (const failFirstSave of [false, true]) test(`bowing principal settlement pre
   await page.locator('#lp-bell-select').selectOption('none');
   await page.locator('.lp__action-btn--start').click();
   const counter = page.locator('.lp-fullscreen-counter');
-  await expect(counter).toContainText('0 lạy');
+  const count = counter.locator('[aria-live]');
+  await expect(count).toHaveText('0 / 21 lạy');
   for (let index = 0; index < 5; index++) await counter.click();
-  await expect(counter).toContainText('5 lạy');
+  await expect(count).toHaveText('5 / 21 lạy');
   if (failFirstSave) await page.evaluate(() => { document.documentElement.dataset.failPrincipalBowingSave = '1'; });
   phase = 'b';
   const switchToB = page.waitForResponse(response => new URL(response.url()).pathname === '/api/session');
-  await page.clock.runFor(60_000);
+  await page.clock.fastForward(60_000);
   expect(await (await switchToB).json()).toEqual(accounts.b);
   await page.clock.runFor(32);
   await expect(page.locator('.lp-fullscreen-screen')).not.toBeVisible();
@@ -149,12 +211,12 @@ for (const failFirstSave of [false, true]) test(`bowing principal settlement pre
     await page.locator('#lp-bell-select').selectOption('none');
     await page.locator('.lp__action-btn--start').click();
   }
-  await expect(counter).toContainText('0 lạy');
+  await expect(count).toHaveText('0 / 21 lạy');
   if (failFirstSave) {
     await page.evaluate(() => { delete document.documentElement.dataset.failPrincipalBowingSave; });
     phase = 'returnedA';
     const returnToA = page.waitForResponse(response => new URL(response.url()).pathname === '/api/session');
-    await page.clock.runFor(60_000);
+    await page.clock.fastForward(60_000);
     expect(await (await returnToA).json()).toEqual(accounts.returnedA);
     await page.clock.runFor(32);
     await page.locator('.tt-mode-card--le-phat').click();

@@ -7,7 +7,8 @@ import { normalizeCoverSrc } from '$lib/domain/cover-url';
 import { compareContentRecency } from '$lib/domain/content-recency';
 import { resolvePdfUrl } from '$lib/utils/pdf-url';
 import { isNativeApp } from './native-platform';
-import { resolveOfflineBundledResponse } from './offline-bundled-resolver';
+import { isContentAvailable } from './ios-content-policy';
+import { getOfflineArticleCatalog } from './offline-bundled-resolver';
 import { listOfflinePdfMetadata, normalizePdfPrincipal, offlinePdfRecordKey } from './offline-pdf-database';
 import { updatedArticleRows } from './offline-content-packages';
 
@@ -45,7 +46,7 @@ export async function fetchHomepageWithOfflinePdfs(
     );
     const timedOut = cause instanceof DOMException && (cause.name === 'TimeoutError' || cause.name === 'AbortError');
     if (isNativeApp() && (serviceUnavailable || timedOut)) {
-      return loadCombinedOfflineLibrary('guest', principalId, async () => [], signal, cause);
+      return loadCombinedOfflineLibrary('guest', principalId, readDownloads, signal, cause);
     }
     if (!networkFailures.has(cause)) throw cause;
     return loadCombinedOfflineLibrary(role, principalId, readDownloads, signal, cause);
@@ -62,72 +63,68 @@ async function loadCombinedOfflineLibrary(
   const result: LibraryArticle[] = [];
   const seenIds = new Set<string>();
 
-  // 1. Tải sách thường đóng gói sẵn (khi chạy native app)
-  const manualArticles = await updatedArticleRows();
-  if (isNativeApp() || manualArticles.length) {
+  try {
+    const rows = isNativeApp() ? await getOfflineArticleCatalog() : await updatedArticleRows();
+    throwIfAborted(signal);
+    const cachedViewsMap = new Map<string, number>(
+      (defaultViewsRaw as Array<{ bai_viet_id: string; so_luot: number }>).map((r) => [String(r.bai_viet_id), Number(r.so_luot)])
+    );
     try {
-      const offlineResp = isNativeApp() ? await resolveOfflineBundledResponse('/api/articles')
-        : new Response(JSON.stringify(manualArticles), { headers: { 'content-type': 'application/json' } });
-      if (offlineResp?.ok) {
-      const rows = (await offlineResp.json()) as Array<Record<string, unknown>>;
-      const cachedViewsMap = new Map<string, number>(
-        (defaultViewsRaw as Array<{ bai_viet_id: string; so_luot: number }>).map((r) => [String(r.bai_viet_id), Number(r.so_luot)])
-      );
-      try {
-        if (typeof localStorage !== 'undefined') {
-          const rawViews = localStorage.getItem(VIEWS_CACHE_KEY);
-          if (rawViews) {
-            const parsed = JSON.parse(rawViews);
-            if (Array.isArray(parsed)) {
-              for (const r of parsed) {
-                cachedViewsMap.set(String(r.bai_viet_id ?? ''), Number(r.so_luot ?? 0));
-              }
+      if (typeof localStorage !== 'undefined') {
+        const rawViews = localStorage.getItem(VIEWS_CACHE_KEY);
+        if (rawViews) {
+          const parsed = JSON.parse(rawViews);
+          if (Array.isArray(parsed)) {
+            for (const r of parsed) {
+              cachedViewsMap.set(String(r.bai_viet_id ?? ''), Number(r.so_luot ?? 0));
             }
           }
         }
-      } catch {}
+      }
+    } catch {}
 
-      const bundledArticles: LibraryArticle[] = rows
-        .filter((row) => isHomepageArticleVisible(row, role))
-        .map((row) => {
-          const rawCategory = String(row.danh_muc ?? '').trim().toUpperCase();
-          const category = ARTICLE_CATEGORIES.has(rawCategory as ArticleCategory)
-            ? (rawCategory as ArticleCategory)
-            : 'KHÁC';
-          return {
-            id: String(row.id ?? ''),
-            title: String(row.tieu_de ?? ''),
-            summary: String(row.tom_tat ?? ''),
-            content: String(row.noi_dung ?? ''),
-            category,
-            tags: String(row.tags ?? '').split(',').map((tag: string) => tag.trim()).filter(Boolean),
-            author: String(row.tac_gia ?? 'Tu Tập'),
-            imageUrl: normalizeCoverSrc(row.anh_url),
-            featured: Number(row.noi_bat ?? 0) > 0,
-            publishedAt: String(row.ngay_dang ?? ''),
-            hasTableOfContents: Boolean(row.has_muc_luc),
-            volumeCount: Number(row.so_tap ?? 0),
-            status: String(row.trang_thai ?? ''),
-            pdfUrl: resolvePdfUrl(row.pdf_url),
-            externalUrl: String(row.link_ngoai ?? ''),
-            viewCount: cachedViewsMap.get(String(row.id ?? '')) ?? 0,
-            createdAt: String(row.created_at ?? ''),
-            updatedAt: String(row.updated_at ?? '')
-          } satisfies LibraryArticle;
-        })
-        .filter((article) => article.id && article.title);
+    const bundledArticles: LibraryArticle[] = rows
+      .filter((row) => isHomepageArticleVisible({
+        danh_muc: row.danh_muc, trang_thai: row.trang_thai,
+        playlist_json: 'playlist_json' in row ? row.playlist_json : undefined,
+      }, role))
+      .map((row) => {
+        const rawCategory = String(row.danh_muc ?? '').trim().toUpperCase();
+        const category = ARTICLE_CATEGORIES.has(rawCategory as ArticleCategory)
+          ? (rawCategory as ArticleCategory)
+          : 'KHÁC';
+        return {
+          id: String(row.id ?? ''),
+          title: String(row.tieu_de ?? ''),
+          summary: String(row.tom_tat ?? ''),
+          content: String(row.noi_dung ?? ''),
+          category,
+          tags: String(row.tags ?? '').split(',').map((tag: string) => tag.trim()).filter(Boolean),
+          author: String(row.tac_gia ?? 'Tu Tập'),
+          imageUrl: normalizeCoverSrc(row.anh_url),
+          featured: Number(row.noi_bat ?? 0) > 0,
+          publishedAt: String(row.ngay_dang ?? ''),
+          hasTableOfContents: Boolean(row.has_muc_luc),
+          volumeCount: Number(row.so_tap ?? 0),
+          status: String(row.trang_thai ?? ''),
+          pdfUrl: resolvePdfUrl(row.pdf_url),
+          externalUrl: String(row.link_ngoai ?? ''),
+          viewCount: cachedViewsMap.get(String(row.id ?? '')) ?? 0,
+          createdAt: String(row.created_at ?? ''),
+          updatedAt: String(row.updated_at ?? '')
+        } satisfies LibraryArticle;
+      })
+      .filter((article) => article.id && article.title);
 
-      for (const a of bundledArticles) {
-        if (!seenIds.has(a.id)) {
-          seenIds.add(a.id);
-          result.push(a);
-        }
+    for (const a of bundledArticles) {
+      if (!seenIds.has(a.id)) {
+        seenIds.add(a.id);
+        result.push(a);
       }
     }
   } catch {
-    // Bỏ qua lỗi đọc bundle
+    throwIfAborted(signal);
   }
-}
 
   // 2. Gộp thêm các sách PDF người dùng đã tải ngoại tuyến vào IndexedDB
   const ownerId = normalizePdfPrincipal(principalId);
@@ -138,6 +135,7 @@ async function loadCombinedOfflineLibrary(
   throwIfAborted(signal);
   try {
     for (const record of records) {
+      if (!isContentAvailable({ id: record.documentId, title: record.title })) continue;
       if (record.ownerId === ownerId && record.key === offlinePdfRecordKey(ownerId, record.documentId) && !seenIds.has(record.documentId)) {
         seenIds.add(record.documentId);
         result.push({
@@ -168,4 +166,8 @@ async function loadCombinedOfflineLibrary(
 
   result.sort(compareContentRecency);
   return { articles: result, offline: true };
+}
+
+export function loadNativeBookCatalog(role: string, principalId: string | null, signal?: AbortSignal) {
+  return loadCombinedOfflineLibrary(role, principalId, listOfflinePdfMetadata, signal);
 }

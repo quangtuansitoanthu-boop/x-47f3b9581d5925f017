@@ -1,38 +1,57 @@
 <script lang="ts">
+  import { modalDialog } from '$lib/browser/modal-dialog';
   import { confirmInApp } from '$lib/browser/app-dialog';
   import { uiScrollBehavior } from '$lib/browser/ui-motion';
   import { createReaderTextToSpeech, type ReaderSpeechState } from '$lib/components/reader/reader-text-to-speech';
   import { getNativeReaderSpeech } from '$lib/browser/native-reader-speech';
+  import { getThemeContext, type LightPalette } from '$lib/stores/theme.svelte';
   import { getLocaleContext } from '$lib/stores/locale.svelte';
   import { copyingCarryStart, editCopyingPage } from '$lib/domain/practice/copying-pages';
   import { recordCompletedBookCopy } from '$lib/browser/copying-completion';
-  import { createCopyBookRuns, type CopyBookRunSnapshot } from '$lib/browser/scripture-copying-book-runs';
+  import { createCopyBookRuns, type CopyMode, type CopyBookRunSnapshot } from '$lib/browser/scripture-copying-book-runs';
   import { createPrincipalStorage } from '$lib/browser/principal-storage';
   import { createPracticeSyncClient } from '$lib/browser/practice-storage';
   import { canPasteCopy } from '$lib/domain/practice/copying-access';
   import RichCopyEditor from '$lib/components/RichCopyEditor.svelte';
   import CopyingPreparation from '$lib/components/practice/copying/CopyingPreparation.svelte';
-  import { formatTypedCopy } from '$lib/domain/practice/copying-typed-format';
-  import { formatGhostRuns, clipGhostRuns, alignGhostRuns } from '$lib/domain/practice/copying-ghost-format';
+  import { formatTypedCopy, overlayUserFormatRuns, toggleFormatSpansRange, updateFormatSpansOnEdit, formatAtCursor, type TypedRun, type UserFormatSpan } from '$lib/domain/practice/copying-typed-format';
+  import { formatGhostRuns, clipGhostRuns, alignGhostRuns, canonicalizeGhostPrefix } from '$lib/domain/practice/copying-ghost-format';
   import '$lib/styles/copying-fonts.css';
   import { copyingChapterProgress } from '$lib/domain/practice/copying-progress';
-  import { copyingBlockCompleted, copyingChapterCompletion, copyingTextCompletion } from '$lib/domain/practice/copying-completion-progress';
+  import {
+    compareChapterCopy,
+    copyingBlockCompleted,
+    copyingBlockOffsetAtCaret,
+    copyingChapterCompletion,
+    copyingChapterReachedEnd,
+    copyingTextCompletion,
+    isOptionalCopyOnlyBlock,
+    joinChapterCopyBlocks,
+    joinSectionCopyBlocks,
+    mergeSectionCopyIntoBlocks,
+    splitChapterCopyIntoBlocks,
+  } from '$lib/domain/practice/copying-completion-progress';
   import { copySourceText, copySourceLayoutLines } from '$lib/domain/practice/copying-formatting';
   import sourceLayouts from '$lib/data/scripture-copying/layouts.json';
-  import { Check, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, PenLine, Settings, Maximize, Minimize, ArrowDownUp, BookOpen, Volume2, Square, X } from '@lucide/svelte';
-  import { copyingSentences, copyingCursorPosition, copyingSourceWordLines } from '$lib/domain/practice/copying-follow';
+  import { Check, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Keyboard, PenLine, Settings, Save, Maximize, Minimize, ArrowDownUp, BookOpen, SlidersHorizontal, Volume2, Square, Wrench, X, List } from '@lucide/svelte';
+  import { copyingChapterSentences, copyingSentences, copyingCursorPosition, copyingSourceWordLines } from '$lib/domain/practice/copying-follow';
+  import { buildCopyReferenceSections, findCopyReferenceSection, projectCopyReferenceSection, annotateCopyReferenceProjection, copyReferenceSourceOffset, copyReferenceDraftBlock, copyReferenceSectionSentences, copyingSectionCompletion, type CopyReferenceSection } from '$lib/domain/practice/copying-reference';
   import { createInterfaceTranslator } from '$lib/i18n/copying-interface';
   const localizeUi = createInterfaceTranslator();
   const locale = getLocaleContext();
   let speechState = $state<ReaderSpeechState>('idle');
   let speechRate = $state(1);
-  let paper = $state<'white' | 'cream' | 'gray'>('cream');
-  function choosePaper(value: typeof paper) {
-    paper = value;
-    try { localStorage.setItem('tt_copy_paper_v1', value); } catch { /* Nền giấy chỉ là tùy chọn thiết bị, không chặn chép kinh. */ }
+  const theme = getThemeContext();
+  const paperChoices = ['auto', 'white', 'cream', 'gray', 'purple', 'dark'] as const;
+  const paperLabels = { auto: 'Tự động', white: 'Trắng', cream: 'Kem', gray: 'Xám', purple: 'Tím', dark: 'Tối' } as const;
+  const paperChoice = $derived(theme.mode === 'light' ? theme.palette : theme.mode);
+  function choosePaper(value: LightPalette | 'auto' | 'dark') {
+    if (value === 'auto' || value === 'dark') theme.apply(value);
+    else theme.apply('light', value);
   }
-  let lineSpacing = $state(1.8);
+  let lineSpacing = $state(2.2);
   let nativeSpeechSettings = $state(false);
+  let iosSpeechGuidance = $state(false);
   let readingSentence = $state<number | null>(null);
   let readingWord = $state<number | undefined>(undefined);
   let advancingSpeech = false;
@@ -49,13 +68,31 @@
     autoAdvancePending = false;
   }
 
+  function nextRequiredBlockIndex(blocks: readonly string[], start = 0): number {
+    for (let i = Math.max(0, start); i < blocks.length; i++) {
+      if (!isOptionalCopyOnlyBlock(blocks[i])) return i;
+    }
+    return -1;
+  }
+
+  function effectiveAnchorBlock(): number {
+    const firstFilled = draft?.texts.findIndex(t => t.length > 0) ?? -1;
+    return firstFilled >= 0 ? Math.min(firstFilled, block) : block;
+  }
+
   async function triggerAutoAdvanceBlock() {
     cancelAutoAdvance();
-    if (step !== 'write' || loading || !chapter || restarting || networkBusy || composing || autoAdvancingBlock) return;
+    if (step !== 'write' || loading || !chapter || restarting || networkBusy || autoAdvancingBlock) return;
     const current = ticket;
     autoAdvancingBlock = true;
     try {
-      if (block === chapter.blocks.length - 1) {
+      if (composing) {
+        editor?.flushComposition();
+        await tick();
+        if (current !== ticket || step !== 'write' || !chapter) return;
+      }
+      const nextBlock = nextRequiredBlockIndex(chapter.blocks, block + 1);
+      if (nextBlock < 0) {
         if (!book || chapterNumber >= book.chapters.length || !chapterComplete) return;
         await workspace.flushLocal();
         if (current !== ticket || step !== 'write') return;
@@ -63,11 +100,16 @@
         chapterNumber++;
         return;
       }
-      const nextBlock = block + 1;
+      if (!ghostEnabled && typeof workspace?.editChapter === 'function') {
+        block = nextBlock;
+        await workspace.selectBlock(nextBlock);
+        if (current !== ticket || step !== 'write') return;
+        syncView();
+        return;
+      }
       await goBlock(nextBlock);
       await tick();
       if (current !== ticket || step !== 'write' || block !== nextBlock) return;
-      if (sourceElement) sourceElement.scrollTop = 0;
       editor?.focus({ preventScroll: true });
       editor?.setSelectionRange(0, 0);
     } catch {
@@ -82,11 +124,33 @@
 
   function checkTypingAutoAdvance(currentText: string, inputType = '') {
     cancelAutoAdvance();
-    if (step !== 'write' || loading || !chapter || composing || restarting) return;
-    if (block === chapter.blocks.length - 1 && (!book || chapterNumber >= book.chapters.length || !chapterComplete)) return;
-    const isFinished = copyingBlockCompleted(chapter.blocks[block], currentText);
+    if (step !== 'write' || loading || composing || !chapter || restarting) return;
+    if (isContinuousGhost) {
+      if (!canonicalGhostText || currentText.length < canonicalGhostText.length || !activeSectionComplete || referenceIndex + 1 >= referenceSections.length) return;
+      if (!composing && (inputType === 'insertParagraph' || inputType === 'insertLineBreak')) {
+        void chooseReference(referenceIndex + 1);
+        return;
+      }
+      autoAdvancePending = true;
+      const current = ticket, expectedSection = referenceSection?.id;
+      autoAdvanceTimer = setTimeout(() => {
+        autoAdvanceTimer = undefined;
+        autoAdvancePending = false;
+        if (current !== ticket || referenceSection?.id !== expectedSection || !chapter) return;
+        if (text.length < canonicalGhostText.length || !activeSectionComplete || referenceIndex + 1 >= referenceSections.length) return;
+        void chooseReference(referenceIndex + 1);
+      }, 600);
+      return;
+    }
+    const nextBlock = nextRequiredBlockIndex(chapter.blocks, block + 1);
+    if (nextBlock < 0 && (!book || chapterNumber >= book.chapters.length || !chapterComplete)) return;
+    const continuous = !ghostEnabled && typeof workspace?.editChapter === 'function';
+    const checkSlice = continuous
+      ? (splitChapterCopyIntoBlocks(chapter.blocks, currentText, effectiveAnchorBlock())[block] ?? '')
+      : currentText;
+    const isFinished = !hasOpenCopyNote(checkSlice) && copyingBlockCompleted(chapter.blocks[block], checkSlice);
     if (!isFinished) return;
-    if (inputType === 'insertParagraph' || inputType === 'insertLineBreak') {
+    if (!composing && (inputType === 'insertParagraph' || inputType === 'insertLineBreak')) {
       void triggerAutoAdvanceBlock();
       return;
     }
@@ -95,24 +159,28 @@
     autoAdvanceTimer = setTimeout(() => {
       autoAdvanceTimer = undefined;
       autoAdvancePending = false;
-      if (current !== ticket || block !== expectedBlock || !chapter || !copyingBlockCompleted(chapter.blocks[block], text)) return;
+      if (current !== ticket || block !== expectedBlock || !chapter) return;
+      const latestSlice = continuous
+        ? (splitChapterCopyIntoBlocks(chapter.blocks, text, effectiveAnchorBlock())[block] ?? '')
+        : text;
+      if (!copyingBlockCompleted(chapter.blocks[block], latestSlice)) return;
       void triggerAutoAdvanceBlock();
-    }, 600);
+    }, composing ? 720 : 600);
   }
 
   async function handleAdvanceSpeech(): Promise<boolean> {
     if (step !== 'write' || loading || composing || networkBusy || restarting) return false;
-    if (!chapter || block >= chapter.blocks.length - 1) {
+    const nextBlock = chapter ? nextRequiredBlockIndex(chapter.blocks, block + 1) : -1;
+    if (!chapter || nextBlock < 0) {
       message = localizeUi('✓ Đã đọc xong đoạn cuối của phẩm/quyển này.');
       return false;
     }
-    const current = ticket, currentScope = scope, currentBook = selected, currentChapter = chapterNumber, nextBlock = block + 1;
+    const current = ticket, currentScope = scope, currentBook = selected, currentChapter = chapterNumber;
     advancingSpeech = true;
     try {
       await goBlock(nextBlock);
       await tick();
       if (current !== ticket || scope !== currentScope || selected !== currentBook || chapterNumber !== currentChapter || step !== 'write' || loading || block !== nextBlock) return false;
-      if (sourceElement) sourceElement.scrollTop = 0;
       return true;
     } catch {
       return false;
@@ -124,13 +192,16 @@
   const sampleSpeech = createReaderTextToSpeech({
     minimumRate: 0.3,
     getChunks: () => {
+      if (isContinuousGhost && ghostSectionSentences.length) {
+        return ghostSectionSentences.map(line => line.parts.map(p => p.text).join(''));
+      }
       if (sourceSentences && sourceSentences.length) {
         return sourceSentences.map(line => line.parts.map(p => p.text).join(''));
       }
       return chapter ? [copySourceText(chapter.blocks[block])] : [];
     },
     getLocale: () => locale.current,
-    getSpeechLocale: () => 'vi',
+    getSpeechLocale: () => (locale.current === 'en' ? 'en' : 'vi'),
     initialRate: untrack(() => speechRate),
     onAdvance: handleAdvanceSpeech,
     onState: state => {
@@ -171,10 +242,24 @@
   }
   async function openSpeechSettings() {
     sampleSpeech.pause();
+    if (nativePlatform() === 'ios') {
+      message = localizeUi(locale.current === 'en'
+        ? 'Hãy mở Cài đặt iPhone → Trợ năng → Nội dung được đọc để tải giọng tiếng Anh.'
+        : 'Hãy mở Cài đặt iPhone → Trợ năng → Nội dung được đọc để tải giọng tiếng Việt.');
+      return;
+    }
     try { await getNativeReaderSpeech()?.openSettings(); }
-    catch { message = localizeUi('Hãy mở Cài đặt Android → Chuyển văn bản thành giọng nói để tải giọng tiếng Việt.'); }
+    catch {
+      message = localizeUi(locale.current === 'en'
+        ? 'Hãy mở Cài đặt Android → Chuyển văn bản thành giọng nói để tải giọng tiếng Anh.'
+        : 'Hãy mở Cài đặt Android → Chuyển văn bản thành giọng nói để tải giọng tiếng Việt.');
+    }
   }
-  onMount(() => { nativeSpeechSettings = Boolean(getNativeReaderSpeech()); });
+  onMount(() => {
+    const hasNativeSpeech = Boolean(getNativeReaderSpeech());
+    nativeSpeechSettings = nativePlatform() === 'android' && hasNativeSpeech;
+    iosSpeechGuidance = nativePlatform() === 'ios' && hasNativeSpeech;
+  });
   $effect(() => {
     selected; chapterNumber; step; block;
     if (advancingSpeech) return;
@@ -182,26 +267,35 @@
     readingSentence = null;
     readingWord = undefined;
   });
-  import { onMount, onDestroy, tick, untrack } from 'svelte';
+  import { flushSync, onMount, onDestroy, tick, untrack } from 'svelte';
   onDestroy(() => {
+    releaseMobileKeyboardGesture();
     cancelAutoAdvance();
+    clearGhostMismatch();
     sampleSpeech.destroy();
+    clearGuestBannerTimer();
+    finishCloudChoice(false);
+    finishLeaveChoice('stay');
   });
+  import { routineCopyChoice } from '$lib/browser/routine-copy-navigation';
   import { beforeNavigate, goto } from '$app/navigation';
   import { acquireScrollLock as lockBodyScroll } from '$lib/browser/scroll-lock';
+  import { isNativeApp, nativePlatform } from '$lib/browser/native-platform';
+  import { requestNativeSoftKeyboard } from '$lib/browser/native-system-bars';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { getSessionContext } from '$lib/stores/session.svelte';
   import { fetchWithSessionRefresh, requireBrowserCsrf } from '$lib/browser/session-csrf';
   import { serverStateKeys } from '$lib/browser/server-state';
   import { createCopyStore, createCopyBookRunStore } from '$lib/browser/scripture-copying-storage';
-  import { sendCopyingSnapshot } from '$lib/browser/scripture-copying-api';
+  import { readLatestCopyingSnapshot, sendCopyingSnapshot, type CopyCloudSnapshot } from '$lib/browser/scripture-copying-api';
   import { copyDraftKey, createCopyId, createCopyWorkspace, type CopyDraft, type CopyStore } from '$lib/browser/scripture-copying-workspace';
-  import { COPYING_BOOKS, COPY_NOTICE, compareCopy, normalizeCopyText, isBlockedCopyInput, type CopyBook, type CopyBookId, type CopyIssue } from '$lib/domain/practice/scripture-copying';
+  import { COPYING_BOOKS, COPY_NOTICE, compareCopy, normalizeCopyText, isBlockedCopyInput, hasOpenCopyNote, type CopyBook, type CopyBookId, type CopyIssue } from '$lib/domain/practice/scripture-copying';
 
   const session = getSessionContext();
   const queryClient = useQueryClient();
   let mounted = $state(false);
   let completionRun = $state('');
+  let completionDialogOpen = $state(false);
   let bookSnapshot = $state<CopyBookRunSnapshot | null>(null);
   let bookRuns: ReturnType<typeof createCopyBookRuns>;
   let completionCheck = '';
@@ -211,10 +305,20 @@
   let practiceSync: ReturnType<typeof createPracticeSyncClient> | undefined;
   let selected = $state<CopyBookId>('dia-tang');
   let chapterNumber = $state(1);
+  type ReferenceNavigation = { scope: string; bookId: string; version: string; chapter: number; sectionId: string; sequence: number };
+  let pendingReferenceNavigation: ReferenceNavigation | null = null;
+  let referenceNavigationSequence = 0;
+  let referenceNavigating = $state(false);
   let book = $state<CopyBook | null>(null);
   let block = $state(0);
-  let sourceFontSize = $state(20);
-  let editorFontSize = $state(20);
+  let sourceFontSize = $state(16);
+  let editorFontSize = $state(16);
+  function changeSourceFontSize(delta: number) {
+    sourceFontSize = Math.max(12, Math.min(32, sourceFontSize + delta));
+    try { localStorage.setItem('tt_copy_source_font_size_v1', String(sourceFontSize)); } catch { /* Device preference only. */ }
+    lastFollowTop = -1;
+    sourceLayoutVersion++;
+  }
   async function changeEditorFontSize(delta: number) {
     pageTurnPending = false;
     editorFontSize = Math.max(14, Math.min(40, editorFontSize + delta));
@@ -222,19 +326,40 @@
     await tick(); scheduleEditorReflow();
   }
   const fontOptions = [
-    { id: 'reader', name: 'Mặc định (Bookerly)', family: 'Bookerly, Georgia, serif' },
-    { id: 'mali', name: 'Mali (viết tay)', family: 'CopyMali, Bookerly, Georgia, serif' },
-    { id: 'hipsteria', scale: 1.2, name: 'iCiel Hipsteria', family: 'CopyHipsteria, Bookerly, Georgia, serif' },
-    { id: 'autogate', name: 'MTD Autogate Stamp', family: 'CopyAutogate, Bookerly, Georgia, serif' },
-    { id: 'brignola', scale: 1.35, name: 'MTD Brignola Script', family: 'CopyBrignola, Bookerly, Georgia, serif' },
+    { id: 'playwrite-vn', short: 'Playwrite VN', scale: 1.05, name: 'Playwrite VN', family: 'CopyPlaywriteVN, Bookerly, Georgia, serif' },
+    { id: 'playpen-sans', short: 'Playpen Sans', name: 'Playpen Sans', family: 'CopyPlaypenSans, Bookerly, Georgia, serif' },
+    { id: 'reader', short: 'Bookerly', name: 'Bookerly', family: 'Bookerly, Georgia, serif' },
+    { id: 'mali', short: 'Mali', name: 'Mali (viết tay)', family: 'CopyMali, Bookerly, Georgia, serif' },
+    { id: 'patrick-hand', short: 'Patrick Hand', name: 'Patrick Hand', family: 'CopyPatrickHand, Bookerly, Georgia, serif' },
   ];
-  let selectedFont = $state('reader');
-  const editorFont = $derived(fontOptions.find(font => font.id === selectedFont)?.family ?? fontOptions[0].family);
-  const editorScale = $derived(fontOptions.find(font => font.id === selectedFont)?.scale ?? 1);
+  let selectedFontOverride = $state<string | null>(null);
+  const selectedFont = $derived(selectedFontOverride ?? (bookSnapshot?.mode === 'ghost' ? 'playpen-sans' : 'playwrite-vn'));
+  const currentFontOption = $derived(fontOptions.find(font => font.id === selectedFont) ?? fontOptions[0]);
+  const editorFont = $derived(currentFontOption.family);
+  const editorScale = $derived(currentFontOption.scale ?? 1);
   async function chooseFont(event: Event) {
-    selectedFont = (event.currentTarget as HTMLSelectElement).value;
+    selectedFontOverride = (event.currentTarget as HTMLSelectElement).value;
     await tick();
     try { await document.fonts.load(`${editorFontSize * editorScale}px ${editorFont}`); } catch { /* Keep the readable fallback. */ }
+    scheduleEditorReflow();
+  }
+
+  let fontSheetOpen = $state(false);
+  let sizeSheetOpen = $state(false);
+
+  async function selectFontAndClose(fontId: string) {
+    selectedFontOverride = fontId;
+    closeFontSheet();
+    await tick();
+    try { await document.fonts.load(`${editorFontSize * editorScale}px ${editorFont}`); } catch { /* Keep the readable fallback. */ }
+    scheduleEditorReflow();
+  }
+
+  async function selectSizeAndClose(size: number) {
+    editorFontSize = size;
+    closeSizeSheet();
+    try { localStorage.setItem('tt_copy_font_size_v1', String(editorFontSize)); } catch { /* Device preference only. */ }
+    await tick();
     scheduleEditorReflow();
   }
 
@@ -247,6 +372,20 @@
   let networkBusy = $state(false);
   let showIntro = $state(true);
   let guestDraft = $state<CopyDraft | null>(null);
+  let showGuestBanner = $state(false);
+  let guestBannerTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function clearGuestBannerTimer() {
+    if (guestBannerTimer) {
+      clearTimeout(guestBannerTimer);
+      guestBannerTimer = null;
+    }
+  }
+
+  function dismissGuestBanner() {
+    clearGuestBannerTimer();
+    showGuestBanner = false;
+  }
   let text = $state('');
   let editorPages = $state<number[]>([0]);
   let editorPage = $state(0);
@@ -256,14 +395,95 @@
     continuousScroll = !continuousScroll;
     scheduleEditorReflow();
   }
-  let ghostEnabled = $state(false);
-  function toggleGhostMode() {
-    ghostEnabled = !ghostEnabled;
-    sourceVisible = !ghostEnabled;
+  let legacyGhostEnabled = false;
+  const ghostEnabled = $derived(bookSnapshot?.mode === 'ghost');
+  let pendingMode = $state<CopyMode | ''>('');
+  let finishChoiceOpen = $state(false);
+  let finishError = $state('');
+  let modeTitle = $state<HTMLHeadingElement>();
+  async function selectCopyMode() {
+    if (!pendingMode || !book || !bookSnapshot || loading || restarting || networkBusy) return;
+    const current = ticket;
+    primeMobileKeyboardGesture();
+    restarting = true;
     try {
-      localStorage.setItem('tt_copy_ghost_v1', ghostEnabled ? '1' : '0');
-    } catch { /* Device preference only. */ }
-    scheduleEditorReflow();
+      const snapshot = await bookRuns.selectMode(scope, book, bookSnapshot.runId, pendingMode);
+      if (current !== ticket) { releaseMobileKeyboardGesture(); return; }
+      bookSnapshot = snapshot;
+      pendingMode = '';
+      clearGhostMismatch();
+    } catch {
+      releaseMobileKeyboardGesture();
+      if (current === ticket) { message = localizeUi('Chưa lưu được chế độ chép. Bản chép vẫn được giữ nguyên.'); return; }
+    } finally { if (current === ticket) restarting = false; }
+    if (current === ticket) await beginWriting();
+  }
+  async function finishCopying(completed = false) {
+    if (composing) {
+      editor?.flushComposition();
+      await tick();
+    }
+    if (!(completed ? completionDialogOpen && bookComplete && completionRun === bookSnapshot?.runId : finishChoiceOpen) || !book || !bookSnapshot || loading || restarting || networkBusy || referenceNavigating) return;
+    const current = ticket, previousRun = bookSnapshot.runId;
+    cancelAutoAdvance();
+    sampleSpeech.stop();
+    restarting = true;
+    finishError = '';
+    try {
+      await workspace.flushLocal();
+      if (current !== ticket) return;
+      const fresh = await bookRuns.finishRun(scope, book, previousRun);
+      if (current !== ticket) return;
+      bookSnapshot = fresh;
+      latestCopy = null; latestNotice = '';
+      finishChoiceOpen = false; step = 'ended'; optionsOpen = false;
+      // Reload the new durable run. A stale workspace cannot write over its new bookRunId.
+      await loadLocal(scope, selected, chapterNumber);
+      if (bookSnapshot?.runId !== fresh.runId) return;
+      pendingMode = ''; step = 'ended'; optionsOpen = false;
+      if (completed) await startAfterFinish();
+      await tick(); modeTitle?.focus({ preventScroll: true });
+    } catch {
+      if (current === ticket) { finishError = localizeUi('Chưa kết thúc được lượt chép. Bản đang chép vẫn được giữ nguyên. Hãy thử lại.'); if (completed) message = finishError; }
+    } finally { if (current === ticket) restarting = false; }
+  }
+  async function leaveCompletedCopy() {
+    if (restarting || networkBusy || !completionDialogOpen) return;
+    const current = ticket;
+    try {
+      await workspace.flushLocal();
+      if (current !== ticket) return;
+      approvedLocalDeparture = localDepartureKey();
+      completionDialogOpen = false;
+      await goto('/tu-tap');
+    } catch {
+      if (current === ticket) message = localizeUi('Chưa rời được bản chép. Bản đã hoàn thành vẫn được giữ nguyên.');
+    }
+  }
+  async function startAfterFinish() {
+    if (loading || restarting || networkBusy || !book) return;
+    pendingMode = ''; block = 0;
+    if (chapterNumber !== 1) chapterNumber = 1;
+    step = 'mode';
+    await tick(); modeTitle?.focus({ preventScroll: true });
+  }
+
+  let ghostMismatchWord = $state('');
+  let ghostMismatchTimer: ReturnType<typeof setTimeout> | undefined;
+  function clearGhostMismatch() {
+    ghostMismatchWord = '';
+    if (ghostMismatchTimer !== undefined) {
+      clearTimeout(ghostMismatchTimer);
+      ghostMismatchTimer = undefined;
+    }
+  }
+  function triggerGhostMismatch(expectedWord: string) {
+    ghostMismatchWord = expectedWord;
+    if (ghostMismatchTimer !== undefined) clearTimeout(ghostMismatchTimer);
+    ghostMismatchTimer = setTimeout(() => {
+      ghostMismatchWord = '';
+      ghostMismatchTimer = undefined;
+    }, 1500);
   }
   let caretPosition = $state<number | null>(null);
   let pageTurnPending = false;
@@ -279,11 +499,12 @@
   }
   let issues = $state<CopyIssue[]>([]);
   let checked = $state(false);
+  let reviewComplete = $state(false);
   let cloudCursor = $state('');
   let composing = $state(false);
   let editor = $state<ReturnType<typeof RichCopyEditor>>();
-  let store: CopyStore;
-  let workspace: ReturnType<typeof createCopyWorkspace>;
+  let store = undefined as unknown as CopyStore;
+  let workspace = undefined as unknown as ReturnType<typeof createCopyWorkspace>;
   let ticket = 0;
   let editTicket = 0;
   let caretFollowFrame: number | undefined;
@@ -301,7 +522,7 @@
     if (!target || composing || step !== 'write') return;
     const focused = target.hasFocus();
     const caret = Math.min(text.length, focused ? editorPages[editorPage] + target.getSelectionEnd() : caretPosition ?? text.length);
-    const starts = continuousScroll ? [0] : target.pageStarts(text, formatTypedCopy(sourceSentences, text));
+    const starts = continuousScroll ? [0] : target.pageStarts(text, editorTextRuns(text));
     if (starts.length === editorPages.length && starts.every((start, index) => start === editorPages[index])) return;
     editorPages = starts;
     editorPage = Math.max(0, starts.findIndex((start, index) => caret >= start && caret < (starts[index + 1] ?? Infinity)));
@@ -313,19 +534,33 @@
       target.focus({ preventScroll: true });
       target.setSelectionRange(caret - starts[editorPage], caret - starts[editorPage]);
       target.followCaret();
-    } else target.resetScroll();
+    }
   }
-  function followEditorCaret() {
-    if (composing || !editor || !editor.hasFocus()) return;
+  function followEditorCaret(scrollToCaret = false) {
+    if (!editor || !editor.hasFocus()) return;
+    caretPosition = Math.min(text.length, editorPages[editorPage] + editor.getSelectionEnd());
+    if (composing && !continuousScroll) return;
     if (caretFollowFrame !== undefined) cancelAnimationFrame(caretFollowFrame);
     const target = editor, current = ticket, currentBlock = block, currentPage = editorPage, pageStart = editorPages[editorPage];
+    if (!ghostEnabled && !composing && !caretFormatPinned) {
+      const sel = editor.getSelection();
+      if (sel && sel[0] === sel[1]) {
+        const at = formatAtCursor(userFormatSpans, pageStart + sel[1]);
+        activeBold = at.bold;
+        activeItalic = at.italic;
+      }
+    }
     caretFollowFrame = requestAnimationFrame(async () => {
       caretFollowFrame = undefined;
       // Intercepted ghost input restores its selection during the Svelte render.
       await tick();
       if (current !== ticket || block !== currentBlock || editorPage !== currentPage || editorPages[editorPage] !== pageStart
-        || composing || editor !== target || step !== 'write' || !target.hasFocus()) return;
+        || editor !== target || step !== 'write' || !target.hasFocus()) return;
       caretPosition = Math.min(text.length, pageStart + target.getSelectionEnd());
+      if (composing) {
+        if (scrollToCaret && continuousScroll) target.followCaret();
+        return;
+      }
       const turn = pageTurnPending; pageTurnPending = false;
       const carry = !continuousScroll && turn && target.needsPage() ? copyingCarryStart(target.getValue()) : 0;
       if (carry > 0) {
@@ -339,12 +574,23 @@
         target.setSelectionRange(target.getValue().length, target.getValue().length);
         target.resetScroll();
         caretPosition = editorPages[editorPage] + target.getValue().length;
-      } else target.followCaret();
+      } else if (scrollToCaret) target.followCaret();
     });
   }
   let rejectedInput = false;
   let acceptedText = '';
   let previousOwner = '';
+  let latestScope = '';
+  let viewScope = '';
+  let latestCopy = $state<CopyCloudSnapshot | null>(null);
+  let latestNotice = $state('');
+  let unsentEdition = $state<string | null>(null);
+  let cloudChoiceOpen = $state(false);
+  let resolveCloudChoice: ((openCloud: boolean) => void) | undefined;
+  let leaveChoiceOpen = $state(false);
+  let resolveLeaveChoice: ((choice: 'stay' | 'local' | 'save') => void) | undefined;
+  let saveFeedback = $state<{ tone: 'success' | 'error'; title: string; body: string } | null>(null);
+  let approvedLocalDeparture = '';
   const canPaste = $derived(canPasteCopy(session.value.authenticated, session.value.user?.role));
   const owner = $derived(session.value.authenticated ? session.value.user?.id ?? '' : '');
   const scope = $derived(owner ? `account:${owner}` : 'guest');
@@ -352,7 +598,9 @@
   const chapterCompletion = $derived(chapter && draft && draft.sutraId === selected && draft.chapter === chapterNumber ? copyingChapterCompletion(chapter.blocks, draft.texts) : { accepted: false, percent: 0 });
 
   const chapterComplete = $derived(chapterCompletion.accepted);
-  const bookComplete = $derived(bookSnapshot?.complete ?? false);
+  const chapterAtEnd = $derived(Boolean(chapter && draft && copyingChapterReachedEnd(chapter.blocks, draft.texts)));
+  const bookComplete = $derived(Boolean(bookSnapshot?.complete && book && book.chapters.every((item, index) =>
+    copyingChapterReachedEnd(item.blocks, bookSnapshot!.drafts[index]?.texts ?? []))));
   const bookChapterAccepted = $derived(book && bookSnapshot ? bookSnapshot.drafts.map((item, index) =>
     copyingChapterCompletion(book!.chapters[index].blocks, item.texts).accepted) : []);
   const completedChapters = $derived(bookChapterAccepted.filter((accepted, index) =>
@@ -364,22 +612,35 @@
     try {
       await workspace.flushLocal();
       if (current !== ticket) return;
-      const snapshot = await bookRuns.read(principal, selectedBook);
+      let snapshot = await bookRuns.read(principal, selectedBook);
       if (current !== ticket || !snapshot) return;
+      // Commit the last native IME word before opening a modal, without requiring a Space/Enter.
+      if (composing && snapshot.complete && selectedBook.chapters.every((item, index) => copyingChapterReachedEnd(item.blocks, snapshot!.drafts[index].texts))) {
+        editor?.blur();
+        await tick(); await workspace.flushLocal();
+        if (current !== ticket || composing) return;
+        snapshot = await bookRuns.read(principal, selectedBook);
+        if (current !== ticket || !snapshot) return;
+      }
       bookSnapshot = snapshot;
-      if (snapshot.complete && !snapshot.legacyCompleted) recordCompletedBookCopy(createPrincipalStorage(window.localStorage, userId), selectedBook, snapshot.drafts, snapshot.runId);
-      completionRun = snapshot.complete ? snapshot.runId : ''; completionError = false;
+      const finished = snapshot.complete && selectedBook.chapters.every((item, index) => copyingChapterReachedEnd(item.blocks, snapshot.drafts[index].texts));
+      const recorded = finished && !snapshot.legacyCompleted && recordCompletedBookCopy(createPrincipalStorage(window.localStorage, userId), selectedBook, snapshot.drafts, snapshot.runId);
+      completionRun = finished ? snapshot.runId : ''; completionError = false;
+      if (recorded && step === 'write') {
+        cancelAutoAdvance(); sampleSpeech.stop();
+        message = ''; completionDialogOpen = true;
+      }
     } catch { if (current === ticket) completionError = true; }
   }
   $effect(() => {
     if (mounted) practiceSync?.setSession(session.value);
   });
   $effect(() => {
-    if (!mounted || loading || !draft || !book) return;
-    const check = `${scope}:${selected}:${chapterNumber}:${draft.bookRunId}:${chapterComplete}`;
+    if (!mounted || loading || restarting || !draft || !book) return;
+    const check = `${scope}:${selected}:${chapterNumber}:${draft.bookRunId}:${chapterComplete}:${chapterAtEnd}:${composing}`;
     if (check === completionCheck) return;
     completionCheck = check;
-    if (chapterComplete) void recordCompletion();
+    if (chapterComplete && chapterAtEnd) void recordCompletion();
     else if (bookSnapshot?.complete) bookSnapshot = { ...bookSnapshot, complete: false };
   });
   async function restartCopy() {
@@ -390,14 +651,18 @@
     try {
       await workspace.flushLocal();
       if (current !== ticket) return;
-      const nextSnapshot = await bookRuns.startNewRun(scope, book);
+      const { loadCopyBook } = await import('$lib/browser/scripture-copying-sources');
+      const currentBook = (await loadCopyBook(selected, undefined, locale.current))!;
+      if (current !== ticket) return;
+      const nextSnapshot = await bookRuns.startNewEdition(scope, book, currentBook);
       if (current !== ticket) return;
       bookSnapshot = nextSnapshot;
-      completionRun = ''; archivePreview = null;
+      completionRun = ''; completionDialogOpen = false; archivePreview = null;
       focusAfterChapter = { scope, book: selected, chapter: 1 };
       if (chapterNumber === 1) await loadLocal(scope, selected, 1);
       else chapterNumber = 1;
       localStatus = localizeUi('Đã mở lượt chép mới trên máy');
+      step = 'mode'; pendingMode = '';
       await tick(); editor?.focus({ preventScroll: true });
     } catch {
       if (current === ticket) message = localizeUi('Chưa mở được lượt mới. Bản chép đã hoàn thành vẫn được giữ nguyên.');
@@ -421,46 +686,177 @@
     },
   }));
 
-  function syncView() { draft = workspace.snapshot(); }
+  function syncView() {
+    draft = workspace.snapshot();
+    if (draft.dirty && (message === localizeUi('Đã lưu thành công trên máy chủ.')
+      || message === localizeUi('Bản hiện tại đã lưu lên hệ thống. Không có thay đổi mới.')
+      || message === localizeUi('Bản hiện tại đã lưu lên hệ thống.'))) message = '';
+  }
   function refreshEditor() {
     if (!draft) return;
     composing = false; reflowPending = false;
     block = Math.max(0, Math.min(draft.block, draft.texts.length - 1));
-    text = draft.texts[block] ?? ''; acceptedText = text; issues = []; checked = false;
+    const continuousNormal = !ghostEnabled && typeof workspace?.editChapter === 'function';
+    const continuousGhost = ghostEnabled && typeof workspace?.editChapter === 'function';
+    if (continuousNormal) {
+      text = joinChapterCopyBlocks(draft.texts);
+    } else if (continuousGhost && book) {
+      const sec = findCopyReferenceSection(buildCopyReferenceSections(book), draft.chapter, block, preferredSectionId);
+      const blocks = book.chapters[draft.chapter - 1]?.blocks ?? [];
+      text = joinSectionCopyBlocks(blocks, draft.texts, sec?.ranges);
+    } else {
+      text = draft.texts[block] ?? '';
+    }
+    acceptedText = text; issues = []; checked = false;
     editorPages = [0]; editorPage = 0; pageTurnPending = false; archivePreview = null; caretPosition = null;
+    if (continuousNormal && typeof window !== 'undefined' && draft.runId) {
+      loadFormatSpans(draft.runId, draft.chapter);
+    }
   }
-  async function loadLocal(nextScope: string, id: CopyBookId, number: number) {
+  async function loadLocal(nextScope: string, id: CopyBookId, number: number, nextLocale: 'vi' | 'en' = locale.current) {
+    const referenceTarget = pendingReferenceNavigation?.scope === nextScope && pendingReferenceNavigation.bookId === id
+      && pendingReferenceNavigation.chapter === number ? pendingReferenceNavigation : null;
+    pendingReferenceNavigation = null;
     cancelAutoAdvance();
+    finishLeaveChoice('stay');
+    saveFeedback = null; finishChoiceOpen = false; finishError = ''; completionDialogOpen = false;
+    const keepSameBookSnapshot = Boolean(
+      bookSnapshot
+      && viewScope === nextScope
+      && book?.id === id
+      && book.version.startsWith('en-') === (nextLocale === 'en')
+    );
+    if (viewScope && viewScope !== nextScope) {
+      draft = null; book = null; archivePreview = null; unsentEdition = null; latestCopy = null; latestNotice = ''; optionsOpen = false;
+      finishCloudChoice(false);
+    }
+    viewScope = nextScope;
     composing = false; reflowPending = false;
     const shouldFocus = focusAfterChapter?.scope === nextScope && focusAfterChapter.book === id && focusAfterChapter.chapter === number;
     focusAfterChapter = null;
     const current = ++ticket;
     cloudCursor = '';
-    workspace.cancel(); loading = true; networkBusy = false; restarting = false; localSavePending = false; message = ''; guestDraft = null; issues = []; bookSnapshot = null; completionCheck = '';
+    workspace.cancel(); loading = true; networkBusy = false; restarting = false; localSavePending = false; message = ''; guestDraft = null; clearGuestBannerTimer(); showGuestBanner = false; issues = []; if (!keepSameBookSnapshot) bookSnapshot = null; completionCheck = '';
      editTicket++;
     try {
-      const sources = {
-        'dia-tang': () => import('$lib/data/scripture-copying/dia-tang.json'),
-        'phap-hoa': () => import('$lib/data/scripture-copying/phap-hoa.json'),
-        'lang-nghiem': () => import('$lib/data/scripture-copying/lang-nghiem.json'),
-      };
-      const loaded = (await sources[id]()).default;
+      const { loadCopyBook, copyBookEditionKeys } = await import('$lib/browser/scripture-copying-sources');
+      if (latestScope !== nextScope) {
+        latestScope = nextScope; latestCopy = null; latestNotice = '';
+        finishCloudChoice(false);
+        if (nextScope !== 'guest' && navigator.onLine) {
+          try {
+            const copy = await queryClient.fetchQuery({
+              queryKey: serverStateKeys.scriptureCopying.latest(nextScope.slice('account:'.length)),
+              queryFn: ({ signal }) => readLatestCopyingSnapshot(signal), staleTime: Infinity, retry: false,
+            });
+            if (current !== ticket) return;
+            if (copy) {
+              const source = await loadCopyBook(copy.sutraId, copy.sourceVersion);
+              if (current !== ticket) return;
+              const savedChapter = source?.chapters[copy.chapter - 1];
+              if (!source || !savedChapter || copy.texts.length !== savedChapter.blocks.length) throw new Error('invalid_copy_source');
+              if (copy.sourceVersion.startsWith('en-') === (nextLocale === 'en')) {
+                latestCopy = copy;
+                const localKey = copyDraftKey(nextScope, id, number, copy.sourceVersion);
+                const existingLocal = await store.read(localKey).catch(() => null);
+                if (current !== ticket) return;
+                const hasLocalWork = Boolean(existingLocal?.texts.some(Boolean));
+                if (!hasLocalWork && !referenceTarget && (id !== copy.sutraId || number !== copy.chapter)) {
+                  selected = copy.sutraId; chapterNumber = copy.chapter;
+                  return;
+                }
+              }
+            }
+          } catch {
+            if (current !== ticket) return;
+            latestNotice = localizeUi('Chưa đọc được bản lưu gần nhất trên máy chủ. Bản chép trên máy được giữ nguyên.');
+          }
+        }
+      }
+      const currentBook = (await loadCopyBook(id, undefined, nextLocale))!;
+      const editions = copyBookEditionKeys(currentBook);
       if (current !== ticket) return;
       await workspace.flushLocal();
       if (current !== ticket) return;
-      const snapshot = await bookRuns.ensure(nextScope, loaded);
+      const edition = await bookRuns.selectEdition(nextScope, editions);
+      if (current !== ticket) return;
+      const candidate = latestCopy?.sutraId === id && latestCopy.chapter === number && latestCopy.sourceVersion.startsWith('en-') === (nextLocale === 'en') ? latestCopy : null;
+      const loaded = (await loadCopyBook(id, edition.version, nextLocale))!;
+      if (current !== ticket) return;
+      let snapshot = await bookRuns.ensure(nextScope, loaded);
+      if (!snapshot.mode && snapshot.drafts.some(value => value.texts.some(Boolean))) {
+        // Existing installed drafts keep their last display preference; no text is normalized or cleared.
+        snapshot = await bookRuns.selectMode(nextScope, loaded, snapshot.runId, legacyGhostEnabled ? 'ghost' : 'normal');
+      }
       if (current !== ticket) return;
       await workspace.open(nextScope, id, number, loaded.version, loaded.chapters[number - 1].blocks.length);
       if (current !== ticket) return;
+      if (referenceTarget?.sequence === referenceNavigationSequence && referenceTarget.version === loaded.version && step === 'write') {
+        const section = buildCopyReferenceSections(loaded).find(item => item.id === referenceTarget.sectionId);
+        const saved = workspace.snapshot();
+        const nextBlock = section && copyReferenceDraftBlock(section, loaded.chapters[number - 1].blocks, saved.texts, saved.block);
+        if (nextBlock === undefined) throw new Error('invalid_copy_reference_source');
+        preferredSectionId = section?.id;
+        if (nextBlock !== saved.block) await workspace.selectBlock(nextBlock);
+        if (current !== ticket) return;
+      } else {
+        const saved = workspace.snapshot();
+        const blocks = loaded.chapters[number - 1].blocks;
+        if (snapshot.mode === 'ghost') {
+          if (isOptionalCopyOnlyBlock(blocks[saved.block] ?? '')) {
+            const nextReq = nextRequiredBlockIndex(blocks, saved.block);
+            if (nextReq >= 0 && nextReq !== saved.block) await workspace.selectBlock(nextReq);
+            if (current !== ticket) return;
+          }
+        } else if (saved.block > 0 && saved.texts.every(t => !t)) {
+          const resolvedSection = findCopyReferenceSection(buildCopyReferenceSections(loaded), number, saved.block, preferredSectionId, 0);
+          const startBlock = resolvedSection && copyReferenceDraftBlock(resolvedSection, blocks, saved.texts, saved.block);
+          if (startBlock !== undefined && startBlock !== saved.block) {
+            await workspace.selectBlock(startBlock);
+            if (current !== ticket) return;
+          }
+        }
+      }
       book = loaded; bookSnapshot = snapshot; syncView(); refreshEditor();
+      if (referenceTarget && snapshot.mode !== 'ghost') {
+        sectionFollowStartOffset = text.length;
+      } else if (!referenceTarget) {
+        sectionFollowStartOffset = 0;
+        pinSourceToTop = false;
+      }
+      pendingMode = '';
+      if (step === 'write' && !snapshot.mode) step = 'mode';
+      unsentEdition = await bookRuns.readUnsentEdition(nextScope, currentBook);
+      if (current !== ticket) return;
+      if (candidate) {
+        if (snapshot.previousRuns.some(run => run.chapterRunIds.includes(candidate.runId))) {
+          latestCopy = null;
+          latestNotice = localizeUi('Bản lưu gần nhất thuộc lượt chép trước. Lượt đang chép trên máy được giữ nguyên.');
+        } else if (!draft?.pending && (!draft?.dirty && !draft?.texts.some(Boolean) || JSON.stringify(draft.texts) === JSON.stringify(candidate.texts))) {
+          await openLatestCopy(candidate, current);
+          if (current !== ticket) return;
+        }
+      }
       localError = false; localStatus = draft!.texts.some(Boolean) ? localizeUi("Đã lưu trên máy") : localizeUi("Sẵn sàng tự lưu trên máy");
       if (nextScope !== 'guest') {
         const candidate = await store.read(copyDraftKey('guest', id, number, loaded.version));
-        if (current === ticket) guestDraft = candidate;
+        if (current === ticket) {
+          guestDraft = candidate;
+          if (candidate?.texts.some(Boolean)) {
+            showGuestBanner = true;
+            clearGuestBannerTimer();
+            guestBannerTimer = setTimeout(() => {
+              showGuestBanner = false;
+              guestBannerTimer = null;
+            }, 10000);
+          } else {
+            showGuestBanner = false;
+          }
+        }
       }
     } catch {
       if (current !== ticket) return;
-      draft = null; book = null; localError = true;
+      draft = null; book = null; bookSnapshot = null; localError = true;
       localStatus = localizeUi("Không thể đọc bộ nhớ ứng dụng. Bản cũ được giữ nguyên. Hãy thử mở lại.");
     } finally { if (current === ticket) loading = false; }
     if (shouldFocus && current === ticket && step === 'write' && draft && !localError) {
@@ -472,41 +868,179 @@
     }
   }
   $effect(() => {
-    const currentScope = scope, currentBook = selected, currentChapter = chapterNumber;
+    const currentScope = scope, currentBook = selected, currentChapter = chapterNumber, currentLocale = locale.current;
     if (mounted) {
       void queryClient.cancelQueries({ queryKey: serverStateKeys.scriptureCopying.all });
       if (previousOwner !== currentScope) queryClient.removeQueries({ queryKey: serverStateKeys.scriptureCopying.all });
       previousOwner = currentScope;
-      void loadLocal(currentScope, currentBook, currentChapter);
+      untrack(() => void loadLocal(currentScope, currentBook, currentChapter, currentLocale));
     }
   });
 
-  function review(full = false) {
-    if (!chapter || composing) return;
-    issues = compareCopy(chapter.blocks[block], text, full).issues; checked = full;
+  async function openLatestCopy(copy: CopyCloudSnapshot, current = ticket) {
+    if (current !== ticket || !draft || !book || scope !== latestScope || draft.sutraId !== copy.sutraId || draft.chapter !== copy.chapter) return;
+    const { loadCopyBook } = await import('$lib/browser/scripture-copying-sources');
+    const source = await loadCopyBook(copy.sutraId, copy.sourceVersion);
+    if (current !== ticket) return;
+    if (!source || !source.chapters[copy.chapter - 1] || copy.texts.length !== source.chapters[copy.chapter - 1].blocks.length) throw new Error('invalid_copy_source');
+    const currentBook = (await loadCopyBook(copy.sutraId, undefined, copy.sourceVersion.startsWith('en-') ? 'en' : 'vi'))!;
+    if (current !== ticket) return;
+    if (source.version !== draft.sourceVersion) {
+      const restoredSnapshot = await bookRuns.read(scope, source);
+      if (current !== ticket) return;
+      if (restoredSnapshot?.previousRuns.some(run => run.chapterRunIds.includes(copy.runId))) {
+        latestCopy = null; latestNotice = localizeUi('Bản lưu gần nhất thuộc lượt chép trước. Lượt đang chép trên máy được giữ nguyên.'); return;
+      }
+      if (draft.dirty || draft.unsentBackupRunId) {
+        await bookRuns.rememberUnsentEdition(scope, currentBook, draft.sourceVersion);
+        if (current !== ticket) return;
+        unsentEdition = draft.sourceVersion;
+      }
+      await workspace.flushLocal();
+      if (current !== ticket) return;
+      const snapshot = await bookRuns.ensure(scope, source);
+      if (current !== ticket) return;
+      await workspace.open(scope, copy.sutraId, copy.chapter, source.version, source.chapters[copy.chapter - 1].blocks.length);
+      if (current !== ticket) return;
+      book = source; bookSnapshot = snapshot; syncView();
+    }
+    if (!draft.pending && draft.runId === copy.runId && draft.revision === copy.revision && draft.savedAt === copy.savedAt
+      && JSON.stringify(draft.texts) === JSON.stringify(copy.texts) && !draft.dirty) {
+      latestCopy = null; latestNotice = localizeUi('Đã mở bản lưu gần nhất trên máy chủ.'); return;
+    }
+    const firstIncomplete = book.chapters[copy.chapter - 1].blocks.findIndex((source, index) => !copyingBlockCompleted(source, copy.texts[index]));
+    await workspace.replaceFromCloud({ ...$state.snapshot(draft), runId: copy.runId, practiceRunId: copy.runId,
+      texts: [...copy.texts], savedTexts: [...copy.texts], revision: copy.revision, savedAt: copy.savedAt, pending: null,
+      block: draft.runId === copy.runId ? draft.block : Math.max(0, firstIncomplete) });
+    if (current !== ticket) return;
+    await bookRuns.activateEdition(scope, currentBook, copy.sourceVersion);
+    if (current !== ticket) return;
+    syncView(); refreshEditor(); latestCopy = null;
+    latestNotice = localizeUi('Đã mở bản lưu gần nhất trên máy chủ.');
+  }
+  function finishCloudChoice(openCloud: boolean) {
+    if (step !== 'write' && bookSnapshot?.mode) primeMobileKeyboardGesture();
+    cloudChoiceOpen = false;
+    const resolve = resolveCloudChoice; resolveCloudChoice = undefined; resolve?.(openCloud);
+  }
+  async function recoverUnsentCopy() {
+    if (!draft || (!draft.unsentBackupRunId && (!unsentEdition || unsentEdition === book?.version)) || loading || networkBusy || restarting) return;
+    const current = ticket;
+    restarting = true;
+    try {
+      if (!draft.unsentBackupRunId && unsentEdition) {
+        const principal = scope, id = selected, version = unsentEdition;
+        const { loadCopyBook } = await import('$lib/browser/scripture-copying-sources');
+        const currentBook = (await loadCopyBook(id, undefined, locale.current))!, previousBook = await loadCopyBook(id, version);
+        if (current !== ticket) return;
+        if (!previousBook) throw new Error('invalid_copy_source');
+        await workspace.flushLocal();
+        if (current !== ticket) return;
+        if (draft.dirty) await bookRuns.rememberUnsentEdition(principal, currentBook, draft.sourceVersion);
+        if (current !== ticket) return;
+        await bookRuns.activateEdition(principal, currentBook, version);
+        if (current !== ticket) return;
+        latestCopy = null; latestNotice = '';
+        await loadLocal(principal, id, chapterNumber);
+        if (scope === principal && book?.version === version) message = localizeUi('Đã mở nháp chưa gửi trên thiết bị. Bấm Lưu khi bạn muốn gửi lên máy chủ.');
+        return;
+      }
+      const backup = await workspace.readUnsentBackup();
+      if (current !== ticket) return;
+      if (backup?.bookRunId && backup.bookRunId !== draft.bookRunId) {
+        archivePreview = backup;
+        message = localizeUi('Đây là bản của lượt trước. Chỉ mở để xem, không thay bản đang chép hoặc cộng lại công phu.');
+        return;
+      }
+      await workspace.restoreUnsentBackup();
+      if (current !== ticket) return;
+      syncView(); refreshEditor(); localError = false;
+      message = localizeUi('Đã mở nháp chưa gửi trên thiết bị. Bấm Lưu khi bạn muốn gửi lên máy chủ.');
+    } catch { if (current === ticket) message = localizeUi('Chưa mở được nháp. Các bản chép trên máy được giữ nguyên.'); }
+    finally { if (current === ticket) restarting = false; }
+  }
+
+  function review(event?: MouseEvent) {
+    if (!chapter) return;
+    restoreFocusAfterReview = Boolean((editor?.hasFocus() || keyboardOpen) && !softKeyboardHidden);
+    if (composing) editor?.flushComposition();
+    (event?.currentTarget as HTMLButtonElement | null)?.focus({ preventScroll: true });
+    cancelAutoAdvance();
+    const result = isContinuousGhost
+      ? compareChapterCopy(
+          referenceSection?.ranges.length
+            ? referenceSection.ranges.map(r => copySourceText(chapter.blocks[r.block] ?? '').slice(r.start, r.end))
+            : chapter.blocks,
+          text,
+          0,
+        )
+      : !ghostEnabled && typeof workspace?.editChapter === 'function'
+        ? compareChapterCopy(chapter.blocks, text, block)
+        : compareCopy(chapter.blocks[block], text);
+    issues = result.issues;
+    reviewComplete = result.complete;
+    checked = true;
   }
   function disallow(event: Event) {
     if (canPaste) return;
     event.preventDefault(); message = localizeUi("Chức năng chép kinh yêu cầu tự gõ; không hỗ trợ sao chép, dán hoặc kéo thả văn bản.");
   }
   function beforeInput(event: InputEvent) {
-    if (restarting) { event.preventDefault(); return; }
+    if (restarting || referenceNavigating) { event.preventDefault(); return; }
     rejectedInput = !canPaste && isBlockedCopyInput(event.inputType);
     if (rejectedInput) disallow(event);
   }
   function input(value: string, inputType = '') {
-    if (restarting) return;
+    if (restarting || referenceNavigating) return;
     if (!canPaste && (rejectedInput || isBlockedCopyInput(inputType))) {
       text = acceptedText; rejectedInput = false; return;
     }
-    const edited = editCopyingPage(text, editorPages, editorPage, value);
-    text = edited.text; editorPages = edited.starts;
+    const prevText = text;
+    const continuous = !ghostEnabled && Boolean(chapter) && typeof workspace?.editChapter === 'function';
+    const continuousGhost = ghostEnabled && Boolean(chapter) && typeof workspace?.editChapter === 'function';
+    if (continuous || continuousGhost) {
+      text = value;
+      editorPages = [0];
+    } else {
+      const edited = editCopyingPage(text, editorPages, editorPage, value);
+      text = edited.text; editorPages = edited.starts;
+    }
+    if (!ghostEnabled) {
+      pinSourceToTop = false;
+      if (text.length < sectionFollowStartOffset) sectionFollowStartOffset = text.length;
+      userFormatSpans = updateFormatSpansOnEdit(userFormatSpans, prevText, text, activeBold, activeItalic);
+      if (continuous) saveFormatSpans(userFormatSpans);
+      caretFormatPinned = false;
+    }
     acceptedText = text; checked = false; issues = []; pageTurnPending = true;
-    followEditorCaret();
+    followEditorCaret(true);
     const current = ticket, edit = ++editTicket;
     localStatus = localizeUi("Đang lưu trên máy…");
     localSavePending = true;
-    const writing = workspace.edit(block, text); syncView();
+    let writing: Promise<void>;
+    if (continuous && chapter) {
+      const caret = caretPosition ?? editor?.getSelectionEnd() ?? text.length;
+      const anchor = effectiveAnchorBlock();
+      const slices = splitChapterCopyIntoBlocks(chapter.blocks, text, anchor);
+      const at = copyingBlockOffsetAtCaret(chapter.blocks, text, caret, anchor, slices);
+      if (!preferredReferenceSection || preferredReferenceSection.ranges.some(r => r.block === at.block)) {
+        block = at.block;
+      }
+      writing = workspace.editChapter(slices, block);
+    } else if (continuousGhost && chapter) {
+      const ranges = referenceSection?.ranges;
+      const slices = mergeSectionCopyIntoBlocks(chapter.blocks, draft?.texts ?? [], text, ranges, effectiveAnchorBlock());
+      const caret = caretPosition ?? editor?.getSelectionEnd() ?? text.length;
+      const rangeSources = ranges?.length
+        ? ranges.map(r => copySourceText(chapter.blocks[r.block] ?? '').slice(r.start, r.end))
+        : chapter.blocks;
+      const localAt = copyingBlockOffsetAtCaret(rangeSources, text, caret, 0);
+      block = ranges?.length ? (ranges[localAt.block]?.block ?? block) : localAt.block;
+      writing = workspace.editChapter(slices, block);
+    } else {
+      writing = workspace.edit(block, text);
+    }
+    syncView();
     checkTypingAutoAdvance(text, inputType);
     void writing.then(() => {
       if (current === ticket && edit === editTicket) { localSavePending = false; localError = false; localStatus = localizeUi("Đã lưu trên máy"); }
@@ -515,7 +1049,16 @@
     });
     // Review is explicit: never open an error panel or shrink the writing page while typing.
   }
+  function closeReview() {
+    checked = false;
+    issues = [];
+    if (restoreFocusAfterReview) {
+      restoreFocusAfterReview = false;
+      restoreEditorKeyboardFocus();
+    }
+  }
   async function pointTo(issue: CopyIssue) {
+    closeReview();
     editorPage = Math.max(0, editorPages.findIndex((start, index) => issue.start >= start && issue.start < (editorPages[index + 1] ?? Infinity)));
     pageTurnPending = false;
     await tick();
@@ -523,15 +1066,16 @@
     editor?.setSelectionRange(issue.start - editorPages[editorPage], issue.end - editorPages[editorPage]);
     caretPosition = issue.start;
   }
-  async function goBlock(next: number) {
+  async function goBlock(next: number, keepPreferred = false) {
     cancelAutoAdvance();
-    if (!chapter || next < 0 || next >= chapter.blocks.length || restarting || networkBusy || composing) return;
+    if (!chapter || next < 0 || next >= chapter.blocks.length || restarting || networkBusy) return;
+    if (!keepPreferred) preferredSectionId = undefined;
+    composing = false;
     const current = ticket;
     try {
       const selection = workspace.selectBlock(next);
       syncView();
       refreshEditor();
-      if (sourceElement) sourceElement.scrollTop = 0;
       await selection;
       if (current !== ticket) return;
       await tick();
@@ -570,30 +1114,59 @@
     message = localizeUi("Bản chép đang tự lưu trên thiết bị. Vui lòng đăng nhập để lưu lên hệ thống. Đăng nhập xong, hãy bấm lưu lại.");
     window.dispatchEvent(new CustomEvent('quangtu:login-required'));
   }
-  async function save() {
-    if (!draft || loading || networkBusy || restarting) return;
-    if (!owner) { login(); return; }
-    if (!navigator.onLine) { message = localizeUi("Chưa có mạng. Bản chép vẫn ở trên máy. Hãy kết nối mạng và bấm Lưu lên hệ thống."); return; }
-    if (!draft.dirty) { message = draft.savedAt ? localizeUi("Bản hiện tại đã lưu lên hệ thống. Không có thay đổi mới.") : localizeUi("Chưa có nội dung mới để lưu lên hệ thống."); return; }
+  async function save(showSuccessDialog = true): Promise<boolean> {
+    if (composing) {
+      editor?.flushComposition();
+      await tick();
+    }
+    if (!draft || loading || networkBusy || restarting || referenceNavigating) return false;
+    if (!owner) { login(); return false; }
+    if (!navigator.onLine) {
+      message = localizeUi("Chưa có mạng. Bản chép vẫn ở trên máy. Hãy kết nối mạng và bấm Lưu lên hệ thống.");
+      saveFeedback = { tone: 'error', title: localizeUi('Chưa thể lưu bản chép'), body: message };
+      return false;
+    }
+    if (!draft.dirty) {
+      message = draft.savedAt ? localizeUi("Bản hiện tại đã lưu lên hệ thống. Không có thay đổi mới.") : localizeUi("Chưa có nội dung mới để lưu lên hệ thống.");
+      if (showSuccessDialog || !draft.savedAt) {
+        saveFeedback = { tone: draft.savedAt ? 'success' : 'error', title: localizeUi(draft.savedAt ? 'Đã lưu bản chép' : 'Chưa thể lưu bản chép'), body: message };
+      }
+      return !!draft.savedAt;
+    }
     const current = ticket, userId = owner;
     networkBusy = true; message = localizeUi("Đang lưu lên hệ thống…");
     try {
       const csrfToken = await requireBrowserCsrf();
-      if (current !== ticket || owner !== userId) return;
+      if (current !== ticket || owner !== userId) return false;
       const ack = await workspace.save({ userId, csrfToken });
-      if (current !== ticket) return;
+      if (current !== ticket || owner !== userId) return false;
       syncView(); localError = false; localStatus = localizeUi("Đã lưu trên máy");
       message = draft?.dirty
         ? localizeUi("Đã lưu bản đã gửi lên hệ thống. Có thay đổi mới chỉ lưu trên máy; bấm lưu lần nữa để lưu phần mới.")
-        : ack ? localizeUi("Đã lưu lên hệ thống thành công.") : localizeUi("Bản hiện tại đã lưu lên hệ thống.");
+        : ack ? localizeUi('Đã lưu thành công trên máy chủ.') : localizeUi("Bản hiện tại đã lưu lên hệ thống.");
+      if (showSuccessDialog) {
+        saveFeedback = { tone: 'success', title: localizeUi('Đã lưu bản chép'), body: message };
+      }
+      if (ack && draft) {
+        queryClient.setQueryData<CopyCloudSnapshot>(serverStateKeys.scriptureCopying.latest(userId), {
+          sutraId: selected, chapter: chapterNumber, runId: draft.runId, sourceVersion: draft.sourceVersion,
+          texts: [...draft.savedTexts], revision: ack.revision, savedAt: ack.savedAt,
+          completedBlocks: chapter?.blocks.filter((source, index) => copyingTextCompletion(source, draft!.savedTexts[index]).accepted).length ?? 0,
+          complete: !!chapter && copyingChapterCompletion(chapter.blocks, draft.savedTexts).accepted,
+        });
+        latestCopy = null;
+      }
       await queryClient.invalidateQueries({ queryKey: serverStateKeys.scriptureCopying.chapter(userId, selected, chapterNumber), refetchType: 'none' });
       if (ack && !draft?.dirty && chapterComplete) void practiceSync?.push(session.value).catch(() => {
         if (owner === userId) message = localizeUi('Bản chép đã lưu thành công; ghi nhận công phu vẫn ở trên máy.');
       });
+      return !!draft?.savedAt && !draft?.dirty;
     } catch (error) {
-      if (current !== ticket) return;
+      if (current !== ticket) return false;
       syncView();
       message = localizeUi("Chưa xác nhận lưu lên hệ thống. Bản chép vẫn được giữ trên máy. {0} Bấm lưu để thử lại.", error instanceof Error ? error.message : '');
+      saveFeedback = { tone: 'error', title: localizeUi('Chưa thể lưu bản chép'), body: message };
+      return false;
     } finally { if (current === ticket) { networkBusy = false; restarting = false; } }
   }
   async function adoptGuest() {
@@ -606,7 +1179,7 @@
     try {
       await workspace.replaceLocal({ ...$state.snapshot(guestDraft), bookRunId: draft.bookRunId, practiceRunId: guestDraft.practiceRunId ?? guestDraft.runId, runId: createCopyId(), revision: 0, savedTexts: [], savedAt: null, pending: null });
       if (current !== ticket) return;
-      syncView(); refreshEditor(); guestDraft = null; message = localizeUi("Đã nhận bản khách trên máy. Bấm Lưu lên hệ thống khi bạn muốn lưu vào tài khoản.");
+      syncView(); refreshEditor(); guestDraft = null; showGuestBanner = false; clearGuestBannerTimer(); message = localizeUi("Đã nhận bản khách trên máy. Bấm Lưu lên hệ thống khi bạn muốn lưu vào tài khoản.");
     } catch { if (current === ticket) message = localizeUi("Không thể lưu bản khách vào bộ nhớ tài khoản. Bản khách vẫn được giữ nguyên."); }
     finally { if (current === ticket) restarting = false; }
   }
@@ -641,15 +1214,36 @@
       if (!response.ok || !body.copy) throw new Error(body.error?.message ?? localizeUi("Không tìm thấy bản lưu."));
       if (current !== ticket) return;
       const copy = body.copy;
-      if (copy.sourceVersion !== book?.version) throw new Error(localizeUi("Bản này dùng phiên bản kinh khác; không thay bản trên máy."));
-      if (!chapter || !Array.isArray(copy.texts) || copy.texts.length !== chapter.blocks.length || !copy.texts.every((value: unknown) => typeof value === 'string')) throw new Error(localizeUi('Bản lưu không hợp lệ; bản đang chép được giữ nguyên.'));
-      if (bookSnapshot?.previousRuns.some(run => run.chapterRunIds.includes(copy.runId))) {
+      const { loadCopyBook } = await import('$lib/browser/scripture-copying-sources');
+      if (current !== ticket) return;
+      const restoredBook = await loadCopyBook(selected, copy.sourceVersion);
+      if (current !== ticket) return;
+      if (!restoredBook) throw new Error(localizeUi("Bản này dùng phiên bản kinh khác; không thay bản trên máy."));
+      const restoredChapter = restoredBook.chapters[chapterNumber - 1];
+      if (!restoredChapter || !Array.isArray(copy.texts) || copy.texts.length !== restoredChapter.blocks.length || !copy.texts.every((value: unknown) => typeof value === 'string')) throw new Error(localizeUi('Bản lưu không hợp lệ; bản đang chép được giữ nguyên.'));
+      const restoredSnapshot = await bookRuns.read(scope, restoredBook);
+      if (current !== ticket) return;
+      if (restoredSnapshot?.previousRuns.some(run => run.chapterRunIds.includes(copy.runId)) && restoredBook.version === book?.version) {
         archivePreview = { ...draft, runId: copy.runId, texts: copy.texts };
         message = localizeUi('Đây là bản của lượt trước. Chỉ mở để xem, không thay bản đang chép hoặc cộng lại công phu.');
         return;
       }
       if (!await confirmCopyAction(localizeUi("Đã tải được bản hệ thống. Thay bản đang chép trên máy bằng bản này?")) || current !== ticket || !draft) return;
-      await workspace.replaceLocal({ ...draft, runId: copy.runId, practiceRunId: copy.runId, texts: copy.texts, savedTexts: copy.texts, revision: copy.revision, savedAt: copy.savedAt, pending: null, block: 0 });
+      if (restoredBook.version !== book?.version) {
+        await workspace.flushLocal();
+        if (current !== ticket) return;
+        const snapshot = await bookRuns.ensure(scope, restoredBook);
+        if (current !== ticket) return;
+        await workspace.open(scope, selected, chapterNumber, restoredBook.version, restoredChapter.blocks.length);
+        if (current !== ticket) return;
+        book = restoredBook; bookSnapshot = snapshot; syncView();
+      }
+      await workspace.replaceFromCloud({ ...draft!, runId: copy.runId, practiceRunId: copy.runId, texts: copy.texts, savedTexts: copy.texts, revision: copy.revision, savedAt: copy.savedAt, pending: null, block: 0 });
+      if (current !== ticket) return;
+      const currentBook = (await loadCopyBook(selected, undefined, restoredBook.version.startsWith('en-') ? 'en' : 'vi'))!;
+      if (current !== ticket) return;
+      await bookRuns.activateEdition(scope, currentBook, restoredBook.version);
+      if (current !== ticket) return;
       syncView(); refreshEditor(); localStatus = localizeUi("Đã lưu trên máy"); localError = false; message = localizeUi("Đã mở bản hệ thống trên thiết bị này.");
     } catch (error) { if (current === ticket) message = error instanceof Error ? error.message : localizeUi("Không thể mở bản lưu."); }
     finally { if (current === ticket) { networkBusy = false; restarting = false; } }
@@ -663,12 +1257,42 @@
     try { return await confirmInApp(prompt); }
     finally { copyConfirmationPending = false; }
   }
+  function localDepartureKey() {
+    return draft ? JSON.stringify([scope, draft.runId, draft.texts, draft.pending]) : '';
+  }
+  function needsLeavePrompt() {
+    return !!draft && (localError || localSavePending || (draft.dirty && localDepartureKey() !== approvedLocalDeparture));
+  }
+  function finishLeaveChoice(choice: 'stay' | 'local' | 'save') {
+    leaveChoiceOpen = false;
+    const resolve = resolveLeaveChoice; resolveLeaveChoice = undefined; resolve?.(choice);
+  }
+  async function allowDeparture(): Promise<boolean> {
+    if (networkBusy || restarting || leaveChoiceOpen || cloudChoiceOpen || copyConfirmationPending) return false;
+    if (!needsLeavePrompt()) return true;
+    cancelAutoAdvance();
+    const current = ticket;
+    leaveChoiceOpen = true;
+    const choice = await new Promise<'stay' | 'local' | 'save'>(resolve => { resolveLeaveChoice = resolve; });
+    if (current !== ticket || choice === 'stay') return false;
+    if (choice === 'save') return save(false);
+    try {
+      await workspace.flushLocal();
+      if (current !== ticket) return false;
+      approvedLocalDeparture = localDepartureKey();
+      localError = false; localSavePending = false;
+      return true;
+    } catch {
+      if (current === ticket) { localError = true; message = localizeUi('Chưa lưu xong trên máy. Hãy giữ màn hình này và thử lại.'); }
+      return false;
+    }
+  }
   beforeNavigate(navigation => {
     if (approvedNavigationUrl && navigation.to?.url.href === approvedNavigationUrl) {
       approvedNavigationUrl = null;
       return;
     }
-    if (!(localError || localSavePending) || !draft?.texts.some(Boolean)) return;
+    if (!needsLeavePrompt() && !networkBusy) return;
     navigation.cancel();
     // Trình duyệt sở hữu cảnh báo khi đóng/tải lại trang; không thể chờ hộp thoại bất đồng bộ.
     if (navigation.willUnload || !navigation.to) return;
@@ -676,7 +1300,7 @@
     const target = navigation.to.url.href;
     const delta = navigation.type === 'popstate' ? navigation.delta : undefined;
     void (async () => {
-      if (!await confirmCopyAction(localizeUi("Bản chép chưa lưu xong trên thiết bị. Bạn vẫn muốn rời màn chép?")) || current !== ticket) return;
+      if (!await allowDeparture() || current !== ticket) return;
       approvedNavigationUrl = target;
       if (delta) window.history.go(delta);
       else {
@@ -687,20 +1311,43 @@
   });
   onMount(() => {
     // Each visit starts with Bookerly; font changes apply to the current session.
-    try { const savedPaper = localStorage.getItem('tt_copy_paper_v1'); if (savedPaper === 'white' || savedPaper === 'cream' || savedPaper === 'gray') paper = savedPaper; } catch { /* Giữ nền giấy mặc định khi bộ nhớ không khả dụng. */ }
-    try { const savedSize = Number(localStorage.getItem('tt_copy_font_size_v1') ?? 20); if (Number.isFinite(savedSize)) editorFontSize = Math.max(14, Math.min(40, savedSize)); } catch { /* Device preference only. */ }
-    try { ghostEnabled = localStorage.getItem('tt_copy_ghost_v1') === '1'; if (ghostEnabled) sourceVisible = false; } catch { /* Device preference only. */ }
+    try {
+      const savedSize = localStorage.getItem('tt_copy_font_size_v1');
+      if (savedSize !== null) {
+        const numeric = Number(savedSize);
+        if (Number.isFinite(numeric)) editorFontSize = Math.max(14, Math.min(40, numeric));
+      }
+    } catch { /* Device preference only. */ }
+    try {
+      const savedSourceSize = localStorage.getItem('tt_copy_source_font_size_v1');
+      if (savedSourceSize !== null) {
+        const numeric = Number(savedSourceSize);
+        if (Number.isFinite(numeric)) sourceFontSize = Math.max(12, Math.min(32, numeric));
+      }
+    } catch { /* Device preference only. */ }
+    try { legacyGhostEnabled = localStorage.getItem('tt_copy_ghost_v1') === '1'; } catch { /* Device preference only. */ }
     try { practiceSync = createPracticeSyncClient(fetchWithSessionRefresh); }
     catch { /* Bộ nhớ công phu bị chặn không làm mất workspace IndexedDB độc lập. */ }
     store = createCopyStore();
     bookRuns = createCopyBookRuns(createCopyBookRunStore());
     workspace = createCopyWorkspace(store, sendCopyingSnapshot);
     try { showIntro = localStorage.getItem('tt_copy_notice_v1') !== '1'; } catch { /* The notice stays visible. */ }
+    const choice = routineCopyChoice(new URL(window.location.href), owner || null);
+    const bookChoice = COPYING_BOOKS.find(item => item.id === choice);
+    if (bookChoice) selected = bookChoice.id;
     mounted = true;
     const beforeUnload = (event: BeforeUnloadEvent) => {
-      if ((localError || localSavePending) && draft?.texts.some(Boolean)) { event.preventDefault(); event.returnValue = ''; }
+      if (needsLeavePrompt() || networkBusy) { event.preventDefault(); event.returnValue = ''; }
+    };
+    const flushOnHide = () => {
+      if (document.visibilityState === 'hidden') void workspace.flushLocal().catch(() => undefined);
+    };
+    const flushOnPageHide = () => {
+      void workspace.flushLocal().catch(() => undefined);
     };
     window.addEventListener('beforeunload', beforeUnload);
+    document.addEventListener('visibilitychange', flushOnHide);
+    window.addEventListener('pagehide', flushOnPageHide);
     return () => {
       practiceSync?.setSession({ authenticated: false, user: null, csrfToken: null });
       ticket++; workspace.cancel(); 
@@ -708,13 +1355,15 @@
       reflowSequence++;
       if (reflowFrame !== undefined) cancelAnimationFrame(reflowFrame);
       window.removeEventListener('beforeunload', beforeUnload);
+      document.removeEventListener('visibilitychange', flushOnHide);
+      window.removeEventListener('pagehide', flushOnPageHide);
       void queryClient.cancelQueries({ queryKey: serverStateKeys.scriptureCopying.all });
       queryClient.removeQueries({ queryKey: serverStateKeys.scriptureCopying.all });
     };
   });
   function dismissIntro() { showIntro = false; try { localStorage.setItem('tt_copy_notice_v1', '1'); } catch { /* Optional preference only. */ } }
 
-  let step = $state<'choose' | 'guide' | 'write'>('choose');
+  let step = $state<'choose' | 'guide' | 'mode' | 'ended' | 'write'>('choose');
   const selectedBookInfo = $derived(COPYING_BOOKS.find(item => item.id === selected));
 
   let progressRows = $state<Array<{ number: number; title: string } & ReturnType<typeof copyingChapterProgress>>>([]);
@@ -742,8 +1391,121 @@
     return () => { cancelled = true; };
   });
   let sourceVisible = $state(true);
+  let sourceToolsOpen = $state(false);
+  let toolbarVisible = $state(true);
+  let softKeyboardHidden = $state(false);
+  let keyboardFocusProxy = $state<HTMLInputElement>();
+  let preferredSectionId = $state<string | undefined>(undefined);
+  function isTouchMobileDevice(): boolean {
+    if (typeof window === 'undefined') return false;
+    return isNativeApp() || window.matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0;
+  }
+  function primeMobileKeyboardGesture() {
+    if (isTouchMobileDevice() && keyboardFocusProxy) {
+      keyboardFocusProxy.focus({ preventScroll: true });
+    }
+  }
+  function releaseMobileKeyboardGesture() {
+    if (keyboardFocusProxy && document.activeElement === keyboardFocusProxy) {
+      keyboardFocusProxy.blur();
+    }
+  }
+  function focusEditorForTyping(triggerNativeKeyboard = true) {
+    if (softKeyboardHidden || step !== 'write' || !editor) return;
+    const targetOffset = pageText.length;
+    editor.focus({ preventScroll: true });
+    editor.setSelectionRange(targetOffset, targetOffset);
+    editor.followCaret();
+    caretPosition = (editorPages[editorPage] ?? 0) + targetOffset;
+    if (triggerNativeKeyboard && isTouchMobileDevice()) {
+      void requestNativeSoftKeyboard();
+    }
+  }
+  function toggleSoftKeyboard() {
+    if (!softKeyboardHidden) {
+      if (composing) editor?.flushComposition();
+      softKeyboardHidden = true;
+      editor?.blur();
+      return;
+    }
+    flushSync(() => {
+      softKeyboardHidden = false;
+    });
+    if (editor) {
+      editor.focus({ preventScroll: true });
+      const end = editor.getSelectionEnd() ?? pageText.length;
+      editor.setSelectionRange(end, end);
+      if (isTouchMobileDevice()) void requestNativeSoftKeyboard();
+    }
+  }
+  let sourceTocOpen = $state(false);
+  let sourceTocElement = $state<HTMLDialogElement>();
+  let restoreFocusAfterToc = false;
+  let restoreFocusAfterSheet = false;
+  let restoreFocusAfterReview = false;
+  function restoreEditorKeyboardFocus() {
+    if (softKeyboardHidden || step !== 'write' || !editor) return;
+    const end = editor.getSelectionEnd();
+    editor.focus({ preventScroll: true });
+    editor.setSelectionRange(end, end);
+    void tick().then(() => {
+      if (softKeyboardHidden || step !== 'write' || !editor) return;
+      if (!editor.hasFocus()) {
+        editor.focus({ preventScroll: true });
+        editor.setSelectionRange(end, end);
+      }
+    });
+  }
+  function openSourceToc() {
+    restoreFocusAfterToc = Boolean((editor?.hasFocus() || keyboardOpen) && !softKeyboardHidden);
+    if (composing) editor?.flushComposition();
+    sourceTocOpen = true;
+  }
+  function closeSourceToc(shouldRestore = restoreFocusAfterToc) {
+    restoreFocusAfterToc = false;
+    // Close the native top layer while connected; Svelte removes the node before action teardown.
+    if (sourceTocElement?.isConnected && sourceTocElement.open && typeof sourceTocElement.close === 'function') {
+      sourceTocElement.close();
+    }
+    sourceTocOpen = false;
+    if (shouldRestore) restoreEditorKeyboardFocus();
+  }
+  function openFontSheet() {
+    restoreFocusAfterSheet = Boolean((editor?.hasFocus() || keyboardOpen) && !softKeyboardHidden);
+    if (composing) editor?.flushComposition();
+    fontSheetOpen = true;
+    sizeSheetOpen = false;
+  }
+  function closeFontSheet() {
+    fontSheetOpen = false;
+    if (restoreFocusAfterSheet) {
+      restoreFocusAfterSheet = false;
+      restoreEditorKeyboardFocus();
+    }
+  }
+  function openSizeSheet() {
+    restoreFocusAfterSheet = Boolean((editor?.hasFocus() || keyboardOpen) && !softKeyboardHidden);
+    if (composing) editor?.flushComposition();
+    sizeSheetOpen = true;
+    fontSheetOpen = false;
+  }
+  function closeSizeSheet() {
+    sizeSheetOpen = false;
+    if (restoreFocusAfterSheet) {
+      restoreFocusAfterSheet = false;
+      restoreEditorKeyboardFocus();
+    }
+  }
+  $effect(() => {
+    scope; selected; chapterNumber; book?.version; step;
+    sourceTocOpen = false;
+  });
+  let editorToolsOpen = $state(false);
+  const editorToolsLabel = $derived(localizeUi(editorToolsOpen ? 'Thu gọn' : 'Tùy chọn'));
   let sourceElement = $state<HTMLDivElement>();
   let sourceLayoutVersion = $state(0);
+  let pinSourceToTop = $state(false);
+  let sectionFollowStartOffset = $state(0);
   let lastFollowPanel: HTMLElement | undefined;
   let lastFollowTop = -1;
   $effect(() => {
@@ -753,33 +1515,279 @@
     observer.observe(panel);
     return () => observer.disconnect();
   });
+  const chapterLayoutsForChapter = $derived.by(() => {
+    if (!book || book.version.startsWith('en-')) return undefined;
+    return book.layouts?.[chapterNumber - 1] ?? sourceLayouts[selected as keyof typeof sourceLayouts]?.[chapterNumber - 1];
+  });
+  const chapterAllSentences = $derived.by(() => {
+    if (loading || !chapter || !draft || draft.sutraId !== selected || draft.chapter !== chapterNumber) return [];
+    return copyingChapterSentences(chapter.blocks, chapterLayoutsForChapter);
+  });
   const sourceSentences = $derived.by(() => {
     if (loading || !chapter || !draft || draft.sutraId !== selected || draft.chapter !== chapterNumber) return [];
-    const source = chapter.blocks[block], layout = sourceLayouts[selected]?.[chapterNumber - 1]?.[block];
+    const source = chapter.blocks[block];
+    const layout = chapterLayoutsForChapter?.[block];
     if (typeof source !== 'string') return [];
     return copyingSentences(chapter.blocks, block, layout ? copySourceLayoutLines(source, layout) : undefined);
   });
-  const sourceWordLines = $derived(copyingSourceWordLines(sourceSentences));
-  const sourceSentenceGroups = $derived.by(() => {
-    const groups: { line: (typeof sourceSentences)[number]; index: number }[][] = [];
-    sourceSentences.forEach((line, index) => {
-      const last = groups[groups.length - 1];
-      if (last && last[0].line.paragraph === line.paragraph) last.push({ line, index });
-      else groups.push([{ line, index }]);
-    });
-    return groups;
+  const isContinuousNormal = $derived(!ghostEnabled && Boolean(chapter && draft));
+  const isContinuousGhost = $derived(ghostEnabled && Boolean(chapter && draft && typeof workspace?.editChapter === 'function'));
+  const chapterMaxLength = $derived(chapter ? chapter.blocks.reduce((sum, blk) => sum + blk.length * 2 + 1000, 0) : 20000);
+  const referenceSections = $derived(book ? buildCopyReferenceSections(book) : []);
+  const preferredReferenceSection = $derived(preferredSectionId ? referenceSections.find(item => item.id === preferredSectionId && item.chapter === chapterNumber) : undefined);
+  const caretAtBlock = $derived.by(() => {
+    if (!isContinuousNormal || loading || !chapter || !draft || draft.sutraId !== selected || draft.chapter !== chapterNumber) return null;
+    const rawCaret = caretPosition ?? text.length;
+    const resolved = copyingBlockOffsetAtCaret(chapter.blocks, text, rawCaret, effectiveAnchorBlock());
+    if (preferredReferenceSection && !preferredReferenceSection.ranges.some(r => r.block === resolved.block)) {
+      const sectionTyped = rawCaret >= sectionFollowStartOffset ? text.slice(sectionFollowStartOffset, rawCaret) : text.slice(0, rawCaret);
+      if (!sectionTyped.trim()) {
+        return { block, typed: '' };
+      }
+      const sectionRanges = preferredReferenceSection.ranges;
+      const sectionSources = sectionRanges.map(r => copySourceText(chapter.blocks[r.block] ?? '').slice(r.start, r.end));
+      const sub = copyingBlockOffsetAtCaret(sectionSources, sectionTyped, sectionTyped.length, 0);
+      return { block: sectionRanges[sub.block]?.block ?? block, typed: sub.typed };
+    }
+    if (block !== resolved.block && !(draft?.texts[block] ?? '') && (caretPosition === null || caretPosition >= text.length)) {
+      return { block, typed: '' };
+    }
+    return resolved;
   });
+  const activeFollowBlock = $derived(caretAtBlock?.block ?? block);
+  const activeBlockSentences = $derived.by(() => {
+    if (!isContinuousNormal || !chapter) return sourceSentences;
+    const source = chapter.blocks[activeFollowBlock];
+    const layout = chapterLayoutsForChapter?.[activeFollowBlock];
+    if (typeof source !== 'string') return [];
+    return copyingSentences(chapter.blocks, activeFollowBlock, layout ? copySourceLayoutLines(source, layout) : undefined);
+  });
+  const sourceWordLines = $derived(copyingSourceWordLines(activeBlockSentences));
+  const followText = $derived(caretPosition === null ? text : text.slice(0, caretPosition));
+  const activeFollowTyped = $derived(caretAtBlock?.typed ?? followText);
+  const referenceActiveSource = $derived({
+    chapter: chapterNumber, block: activeFollowBlock, sourceText: chapter ? copySourceText(chapter.blocks[activeFollowBlock] ?? '') : '', sentences: activeBlockSentences,
+  });
+  const currentPosition = $derived.by(() => {
+    const range = preferredReferenceSection?.ranges.find(r => r.block === activeFollowBlock);
+    if (range && range.start > 0 && activeBlockSentences.length > 0) {
+      const firstSentence = activeBlockSentences.findIndex((_, sentenceIndex) => {
+        const offset = copyReferenceSourceOffset(referenceActiveSource, { sentence: sentenceIndex });
+        return offset !== undefined && offset >= range.start;
+      });
+      if (firstSentence > 0) {
+        const pos = copyingCursorPosition(activeBlockSentences.slice(firstSentence), activeFollowTyped);
+        return { sentence: pos.sentence + firstSentence, word: pos.word };
+      }
+    }
+    return copyingCursorPosition(activeBlockSentences, activeFollowTyped);
+  });
+  const currentSentence = $derived(currentPosition.sentence);
+  const currentWord = $derived(currentPosition.word);
+  // Kinh mẫu và Chữ mờ cùng theo nháp thực; ưu tiên mục Mục lục vừa chọn ở đoạn giao thoa.
+  const activeReferenceSection = $derived(
+    isContinuousGhost
+      ? (findCopyReferenceSection(referenceSections, chapterNumber, block, preferredSectionId) ?? referenceSections[0])
+      : findCopyReferenceSection(referenceSections, chapterNumber, activeFollowBlock, preferredSectionId, copyReferenceSourceOffset(
+          referenceActiveSource, speechState === 'playing' && readingSentence !== null
+            ? { sentence: readingSentence, word: readingWord } : currentPosition
+        ))
+  );
+  const referenceSection = $derived(activeReferenceSection);
+  const referenceIndex = $derived(Math.max(0, referenceSections.findIndex(item => item.id === referenceSection?.id)));
+  const referenceNavigationReady = $derived(Boolean(book) && step === 'write' && !loading && !networkBusy && !restarting && !referenceNavigating && referenceSections.length > 0);
+  const referenceCounter = $derived(localizeUi(
+    COPYING_BOOKS.find(item => item.id === selected)?.unit === 'quyển' ? 'Quyển {0}/{1}' : 'Phẩm {0}/{1}',
+    referenceIndex + 1, referenceSections.length,
+  ));
+  const referenceProjection = $derived(book && referenceSection
+    ? projectCopyReferenceSection(book, referenceSection, book.version.startsWith('en-') ? undefined : sourceLayouts[selected as keyof typeof sourceLayouts])
+    : { lines: [] });
+  const ghostSectionSentences = $derived.by(() => {
+    if (!isContinuousGhost || loading || !book || !chapter || !draft || draft.sutraId !== selected || draft.chapter !== chapterNumber || !referenceSection) {
+      return sourceSentences;
+    }
+    return copyReferenceSectionSentences(referenceProjection);
+  });
+  const sourceSentenceGroups = $derived(annotateCopyReferenceProjection(referenceProjection, referenceActiveSource).lines);
+  const sectionCompletion = $derived.by(() => {
+    if (!book || !referenceSection) return null;
+    const curTexts = draft && draft.sutraId === selected && draft.chapter === referenceSection.chapter
+      ? draft.texts : (bookSnapshot?.drafts[referenceSection.chapter - 1]?.texts ?? []);
+    return copyingSectionCompletion(book, referenceSection, curTexts);
+  });
+  const sectionWordStats = $derived.by(() => {
+    if (!book || !referenceSection || !sectionCompletion) return { typed: 0, total: 0 };
+    const chBlocks = book.chapters[referenceSection.chapter - 1]?.blocks ?? [];
+    return {
+      typed: sectionCompletion.matched,
+      total: sectionCompletion.total || chBlocks.reduce((s, b) => s + normalizeCopyText(b).split(' ').filter(Boolean).length, 0),
+    };
+  });
+  const activeSectionComplete = $derived(Boolean(draft && sectionCompletion?.accepted));
+  async function chooseReference(index: number) {
+    const item = referenceSections[index];
+    if (!book || !chapter || !item || !draft || book.id !== selected || draft.sutraId !== selected
+      || draft.chapter !== chapterNumber || !referenceNavigationReady) return;
+    const current = ticket, sequence = ++referenceNavigationSequence;
+    const target: ReferenceNavigation = { scope, bookId: book.id, version: book.version, chapter: item.chapter, sectionId: item.id, sequence };
+    const keepKeyboard = restoreFocusAfterToc && !softKeyboardHidden;
+    referenceNavigating = true;
+    closeSourceToc(false);
+    sampleSpeech.stop();
+    cancelAutoAdvance();
+    try {
+      // Lưu nháp cũ trước khi đổi owner; không mang text của phẩm cũ sang phẩm mới.
+      await workspace.flushLocal();
+      if (current !== ticket || sequence !== referenceNavigationSequence || scope !== target.scope || selected !== target.bookId
+        || book?.id !== target.bookId || book.version !== target.version || step !== 'write') return;
+      localError = false;
+      if (!ghostEnabled) {
+        pinSourceToTop = true;
+        sectionFollowStartOffset = chapterNumber === item.chapter ? text.length : 0;
+        if (sourceElement) sourceElement.scrollTop = 0;
+      }
+      if (chapterNumber !== item.chapter) {
+        preferredSectionId = item.id;
+        pendingReferenceNavigation = target;
+        latestCopy = null; latestNotice = '';
+        onSelectChapter(item.chapter, keepKeyboard);
+        return;
+      }
+      preferredSectionId = item.id;
+      const nextBlock = copyReferenceDraftBlock(item, chapter.blocks, draft.texts, block);
+      if (nextBlock === undefined) return;
+      if (isContinuousGhost) {
+        block = nextBlock;
+        await workspace.selectBlock(nextBlock);
+        syncView();
+        refreshEditor();
+        editor?.resetScroll();
+      } else if (!ghostEnabled && typeof workspace?.editChapter === 'function') {
+        caretPosition = null;
+        if (nextBlock !== block) {
+          block = nextBlock;
+          await workspace.selectBlock(nextBlock);
+          syncView();
+        }
+      } else if (nextBlock !== block) {
+        await goBlock(nextBlock, true);
+      }
+      if (current !== ticket || sequence !== referenceNavigationSequence || step !== 'write') return;
+      lastFollowTop = -1; sourceLayoutVersion++;
+      await tick();
+      if (!ghostEnabled && sourceElement) sourceElement.scrollTop = 0;
+      scheduleEditorReflow();
+      if (keepKeyboard) restoreEditorKeyboardFocus();
+    } catch {
+      if (current === ticket) {
+        localError = true;
+        localStatus = localizeUi('Không thể lưu trên máy. Hãy giữ màn hình này và thử lại.');
+      }
+    } finally {
+      if (sequence === referenceNavigationSequence) referenceNavigating = false;
+    }
+  }
+  function referenceIsComplete(item: CopyReferenceSection): boolean {
+    if (!book || book.id !== selected) return false;
+    const chapterDraft = draft && draft.sutraId === selected && draft.chapter === item.chapter
+      ? draft
+      : bookSnapshot?.drafts[item.chapter - 1];
+    if (!chapterDraft) return false;
+    return copyingSectionCompletion(book, item, chapterDraft.texts).accepted;
+  }
+  let userFormatSpans = $state<UserFormatSpan[]>([]);
+  let activeBold = $state(false);
+  let activeItalic = $state(false);
+  let caretFormatPinned = false;
+  let loadedFormatKey = '';
+  function formatSpansStorageKey(runId: string, chapterNum: number) {
+    return `tt_copy_fmt_v1:${runId}:${chapterNum}`;
+  }
+  function loadFormatSpans(runId: string, chapterNum: number) {
+    const key = formatSpansStorageKey(runId, chapterNum);
+    if (key === loadedFormatKey) return;
+    loadedFormatKey = key;
+    activeBold = false; activeItalic = false; caretFormatPinned = false;
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : [];
+      userFormatSpans = Array.isArray(parsed) ? parsed : [];
+    } catch { userFormatSpans = []; }
+  }
+  function saveFormatSpans(spans: UserFormatSpan[]) {
+    if (!draft?.runId || typeof window === 'undefined') return;
+    try {
+      const key = formatSpansStorageKey(draft.runId, draft.chapter);
+      if (spans.length) localStorage.setItem(key, JSON.stringify(spans));
+      else localStorage.removeItem(key);
+    } catch { /* Device preference only. */ }
+  }
+  $effect(() => {
+    const scopeKey = `${scope}:${selected}:${chapterNumber}:${draft?.runId ?? ''}`;
+    if (!draft?.runId) {
+      userFormatSpans = []; loadedFormatKey = ''; activeBold = false; activeItalic = false; caretFormatPinned = false;
+    } else if (!isContinuousNormal) {
+      void scopeKey; void block;
+      userFormatSpans = []; loadedFormatKey = ''; activeBold = false; activeItalic = false; caretFormatPinned = false;
+    } else {
+      loadFormatSpans(draft.runId, draft.chapter);
+    }
+  });
+  function toggleInlineFormat(field: 'bold' | 'italic') {
+    if (ghostEnabled) return;
+    if (composing) editor?.flushComposition();
+    const pageStart = editorPages[editorPage] ?? 0;
+    const sel = editor?.getSelection();
+    const relStart = sel ? sel[0] : Math.max(0, (caretPosition ?? text.length) - pageStart);
+    const relEnd = sel ? sel[1] : relStart;
+    const start = pageStart + Math.min(relStart, relEnd);
+    const end = pageStart + Math.max(relStart, relEnd);
+    if (end > start) {
+      const target = field === 'bold' ? !activeBold : !activeItalic;
+      userFormatSpans = toggleFormatSpansRange(userFormatSpans, start, end, field, target);
+      if (isContinuousNormal) saveFormatSpans(userFormatSpans);
+      if (field === 'bold') activeBold = target;
+      else activeItalic = target;
+      caretFormatPinned = false;
+      void tick().then(() => {
+        editor?.focus({ preventScroll: true });
+        editor?.setSelectionRange(relStart, relEnd);
+      });
+    } else {
+      if (field === 'bold') activeBold = !activeBold;
+      else activeItalic = !activeItalic;
+      caretFormatPinned = true;
+    }
+  }
+  function editorTextRuns(value: string): TypedRun[] {
+    if (ghostEnabled) return formatTypedCopy(isContinuousGhost ? ghostSectionSentences : sourceSentences, value);
+    const base: TypedRun[] = value.split('\n').map((lineText, index, lines) => ({
+      text: index < lines.length - 1 ? `${lineText}\n` : lineText,
+      line: index,
+      align: 'justify',
+      bold: false,
+    }));
+    return overlayUserFormatRuns(base, userFormatSpans);
+  }
   const typedRuns = $derived.by(() => {
     let offset = 0;
     const start = editorPages[editorPage], end = editorPages[editorPage + 1] ?? text.length;
-    return formatTypedCopy(sourceSentences, text).flatMap(run => {
+    return editorTextRuns(text).flatMap(run => {
       const left = Math.max(start, offset), right = Math.min(end, offset + run.text.length);
       const clipped = right > left ? [{ ...run, text: run.text.slice(left - offset, right - offset) }] : [];
       offset += run.text.length; return clipped;
     });
   });
-  const fullGhostRuns = $derived(formatGhostRuns(sourceSentences));
-  const canonicalTraceEligible = $derived(fullGhostRuns.map(run => run.text).join('').startsWith(text));
+  const fullGhostRuns = $derived(formatGhostRuns(isContinuousGhost ? ghostSectionSentences : sourceSentences));
+  const canonicalGhostText = $derived(fullGhostRuns.map(run => run.text).join(''));
+  const canonicalTraceEligible = $derived(canonicalizeGhostPrefix(canonicalGhostText, text).matched);
+  const canonicalGhostRuns = $derived.by(() => {
+    if (!ghostEnabled) return [];
+    if (continuousScroll) return fullGhostRuns;
+    const start = editorPages[editorPage], end = editorPages[editorPage + 1] ?? Infinity;
+    return clipGhostRuns(fullGhostRuns, start, end);
+  });
   const ghostRuns = $derived.by(() => {
     if (!ghostEnabled) return [];
     const alignedRuns = alignGhostRuns(fullGhostRuns, text) ?? fullGhostRuns;
@@ -787,32 +1795,39 @@
     const start = editorPages[editorPage], end = editorPages[editorPage + 1] ?? Infinity;
     return clipGhostRuns(alignedRuns, start, end);
   });
-  const followText = $derived(caretPosition === null ? text : text.slice(0, caretPosition));
-  const currentPosition = $derived(copyingCursorPosition(sourceSentences, followText));
-  const currentSentence = $derived(currentPosition.sentence);
-  const currentWord = $derived(currentPosition.word);
   $effect(() => {
     void sourceLayoutVersion;
+    const pinnedTop = pinSourceToTop && !ghostEnabled;
     const word = currentWord;
-    const index = currentSentence, panel = sourceElement, fontSize = sourceFontSize, sentences = sourceSentences;
-    if (step !== 'write' || !sourceVisible || composing || !panel || !sentences.length) return;
+    const index = currentSentence, panel = sourceElement, fontSize = sourceFontSize, sentences = activeBlockSentences;
+    if (step !== 'write' || !sourceVisible || !panel || !sentences.length) return;
     let cancelled = false, frame: number | undefined;
     void tick().then(() => {
       if (cancelled) return;
       frame = requestAnimationFrame(() => {
-      if (sourceElement !== panel || sourceSentences !== sentences || currentSentence !== index || currentWord !== word || composing || step !== 'write') return;
+      if (sourceElement !== panel || activeBlockSentences !== sentences || currentSentence !== index || currentWord !== word || step !== 'write') return;
+      if (pinnedTop) {
+        panel.scrollTop = 0;
+        lastFollowPanel = panel;
+        lastFollowTop = 0;
+        return;
+      }
       const sentence = panel.querySelector<HTMLElement>('[data-copy-sentence="' + index + '"]');
       if (!sentence) return;
       const anchor = sentence.querySelector<HTMLElement>('[data-copy-word="' + word + '"]') ?? sentence;
       const bounds = panel.getBoundingClientRect(), rect = anchor.getBoundingClientRect();
       const margin = Math.min(fontSize, panel.clientHeight * 0.15);
       if (rect.top >= bounds.top + margin && rect.bottom <= bounds.bottom - margin) return;
+      const offset = panel.clientHeight < fontSize * 4
+        ? Math.max(0, (panel.clientHeight - rect.height) / 2)
+        : panel.clientHeight * 0.25;
       const top = Math.max(0, Math.min(panel.scrollHeight - panel.clientHeight,
-        panel.scrollTop + rect.top - bounds.top - panel.clientHeight * 0.25));
+        panel.scrollTop + rect.top - bounds.top - offset));
       if (Math.abs(panel.scrollTop - top) < 1) return;
       lastFollowPanel = panel; lastFollowTop = top;
       const instant = keyboardOpen || window.matchMedia('(max-width:700px)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches || Math.abs(top - panel.scrollTop) > panel.clientHeight * 2;
-      panel.scrollTo({ top, behavior: instant ? 'auto' : uiScrollBehavior() });
+      if (instant) panel.scrollTop = top;
+      else panel.scrollTo({ top, behavior: uiScrollBehavior() });
       });
     });
     return () => { cancelled = true; if (frame !== undefined) cancelAnimationFrame(frame); };
@@ -832,19 +1847,32 @@
   });
   let optionsOpen = $state(false);
   let keyboardOpen = $state(false);
+  let writingViewportHeight = $state(0);
+  const normalKeyboard = $derived(!ghostEnabled && keyboardOpen);
   let fullscreen = $state(false);
   let fullscreenAvailable = $state(false);
+  function isIosWebView(): boolean {
+    if (nativePlatform() === 'ios') return true;
+    if (typeof window === 'undefined') return false;
+    const win = window as { webkit?: { messageHandlers?: unknown } };
+    return document.documentElement.dataset.nativeApp === 'true' && Boolean(win.webkit?.messageHandlers);
+  }
+  function canRequestFullscreen(): boolean {
+    // iOS WebKit fullscreen puts its controls and the cutout over the writing header.
+    // Native Android handles system bars without DOM fullscreen so IME resize/show stays reliable.
+    return !isIosWebView() && nativePlatform() !== 'android' && Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen);
+  }
   async function toggleFullscreen() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else await document.documentElement.requestFullscreen();
-    } catch { message = 'Trình duyệt chưa cho phép mở toàn màn hình.'; }
+    } catch { message = localizeUi('Trình duyệt chưa cho phép mở toàn màn hình.'); }
   }
   let authOpen = $state(false);
   async function toggleOptions() {
     optionsOpen = !optionsOpen;
     await tick();
-    const target = optionsOpen ? document.querySelector<HTMLElement>('#copy-options button') : document.getElementById('copy-options-trigger');
+    const target = optionsOpen ? document.querySelector<HTMLElement>('#copy-options button') : Array.from(document.querySelectorAll<HTMLElement>('[data-copy-options-trigger]')).find(button => button.getClientRects().length);
     target?.focus({ preventScroll: true });
   }
   let selectionTitle = $state<HTMLHeadingElement>();
@@ -852,35 +1880,77 @@
   let writingTitle = $state<HTMLHeadingElement>();
   async function prepareCopying(id?: CopyBookId) {
     if (!mounted || networkBusy || restarting) return;
-    if (id) { selected = id; chapterNumber = 1; }
+    if (id) { latestCopy = null; latestNotice = ''; selected = id; chapterNumber = 1; }
     step = 'guide'; optionsOpen = false;
     await tick(); preparationTitle?.focus();
   }
   $effect(() => {
     if (!mounted || step === 'write') return;
     document.dispatchEvent(new CustomEvent('qts:practice-header', {
-      detail: { active: true, title: localizeUi('Chép kinh'), onBack: step === 'guide' ? chooseAgain : () => void goto('/tu-tap') },
+      detail: { active: true, title: localizeUi('Chép kinh'), onBack: step === 'guide' || step === 'mode' || step === 'ended' ? chooseAgain : () => void goto('/tu-tap') },
     }));
     return () => document.dispatchEvent(new CustomEvent('qts:practice-header', { detail: { active: false } }));
   });
   async function beginWriting() {
     if (loading || !chapter || !draft || networkBusy) return;
+    if (latestCopy) {
+      const current = ticket, copy = latestCopy;
+      cloudChoiceOpen = true;
+      const openCloud = await new Promise<boolean>(resolve => { resolveCloudChoice = resolve; });
+      if (current !== ticket) return;
+      latestCopy = null;
+      if (openCloud) {
+        restarting = true;
+        try { await openLatestCopy(copy, current); }
+        catch { if (current === ticket) { latestCopy = copy; latestNotice = localizeUi('Chưa mở được bản lưu. Nháp trên máy được giữ nguyên.'); } return; }
+        finally { if (current === ticket) restarting = false; }
+        if (current !== ticket) return;
+      } else latestNotice = localizeUi('Tiếp tục nháp trên thiết bị. Chưa gửi phần mới lên máy chủ.');
+    }
+    if (!bookSnapshot?.mode) {
+      releaseMobileKeyboardGesture();
+      pendingMode = ''; step = 'mode';
+      await tick(); modeTitle?.focus({ preventScroll: true });
+      return;
+    }
     // Request within the button gesture, before tick consumes user activation.
-    if (document.fullscreenEnabled && !document.fullscreenElement) {
+    if (canRequestFullscreen() && !document.fullscreenElement) {
       void document.documentElement.requestFullscreen().catch(() => {});
     }
-    step = 'write'; optionsOpen = false;
-    await tick(); writingTitle?.focus({ preventScroll: true });
+    flushSync(() => {
+      softKeyboardHidden = false;
+      continuousScroll = true;
+      step = 'write'; optionsOpen = false; sourceToolsOpen = false; editorToolsOpen = false;
+      approvedLocalDeparture = '';
+      if (latestNotice) message = latestNotice;
+    });
+    focusEditorForTyping(true);
+    await tick();
+    if (step === 'write' && !softKeyboardHidden && editor && !editor.hasFocus()) {
+      focusEditorForTyping(true);
+    }
     scheduleEditorReflow();
+  }
+  function onSelectChapter(nextChapter: number, keepFocus = false) {
+    if (chapterNumber === nextChapter) return;
+    if (composing) editor?.flushComposition();
+    latestCopy = null; latestNotice = '';
+    if (!pendingReferenceNavigation) preferredSectionId = undefined;
+    if (keepFocus || editor?.hasFocus() || keyboardOpen) {
+      focusAfterChapter = { scope, book: selected, chapter: nextChapter };
+    }
+    block = 0;
+    chapterNumber = nextChapter;
   }
   async function chooseAgain() {
     if (networkBusy || restarting) return;
+    if (!await allowDeparture()) return;
     cancelAutoAdvance();
     step = 'choose'; optionsOpen = false;
     await tick(); selectionTitle?.focus({ preventScroll: true });
   }
   function writingKeys(event: KeyboardEvent) {
-    if (step !== 'write' || event.isComposing || authOpen) return;
+    if (step !== 'write' || event.isComposing || authOpen || checked || cloudChoiceOpen || leaveChoiceOpen || finishChoiceOpen || completionDialogOpen || saveFeedback) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       if (optionsOpen) void toggleOptions(); else void chooseAgain();
@@ -896,7 +1966,7 @@
   $effect(() => {
     if (step !== 'write') return;
     const releaseScroll = lockBodyScroll();
-    fullscreenAvailable = Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen);
+    fullscreenAvailable = canRequestFullscreen();
     const fullscreenChanged = () => { fullscreen = Boolean(document.fullscreenElement); };
     fullscreenChanged();
     document.addEventListener('fullscreenchange', fullscreenChanged);
@@ -913,28 +1983,39 @@
     };
     window.addEventListener('quangtu:login-modal-state', authChanged);
     const viewport = window.visualViewport;
+    const ios = nativePlatform() === 'ios'
+      || (document.documentElement.dataset.nativeApp === 'true' && Boolean((window as { webkit?: { messageHandlers?: unknown } }).webkit?.messageHandlers));
     const coarsePointer = window.matchMedia('(pointer:coarse)');
     let fullHeight = Math.max(window.innerHeight, viewport?.height ?? 0);
     let lastViewport = '';
+    let prevHeight = viewport?.height ?? window.innerHeight;
+    let prevKeyboardOpen = keyboardOpen;
     const update = () => {
       const height = viewport?.height ?? window.innerHeight;
       const editing = Boolean(document.activeElement?.closest('#copy-text'));
       if (!editing) fullHeight = Math.max(fullHeight, window.innerHeight, height);
       const touchKeyboard = coarsePointer.matches || (document.documentElement.dataset.nativeApp === 'true' && navigator.maxTouchPoints > 0);
       const nextKeyboardOpen = touchKeyboard && editing && fullHeight - height > 120;
-      const signature = `${height}:${viewport?.offsetTop ?? 0}:${window.innerWidth}:${nextKeyboardOpen}`;
+      // WKWebView đã phản ánh độ dịch bàn phím trong body; bù một lần để giữ vùng chép ở đầu màn hình.
+      const top = ios ? -document.body.getBoundingClientRect().top : (viewport?.offsetTop ?? 0);
+      const signature = `${height}:${top}:${window.innerWidth}:${nextKeyboardOpen}`;
       if (signature === lastViewport) return;
+      const heightChanged = Math.abs(height - prevHeight) > 4 || nextKeyboardOpen !== prevKeyboardOpen;
       lastViewport = signature;
+      prevHeight = height;
+      prevKeyboardOpen = nextKeyboardOpen;
+      writingViewportHeight = height;
       keyboardOpen = nextKeyboardOpen;
       document.documentElement.style.setProperty('--copy-viewport-height', (viewport?.height ?? window.innerHeight) + 'px');
-      document.documentElement.style.setProperty('--copy-viewport-top', (viewport?.offsetTop ?? 0) + 'px');
+      document.documentElement.style.setProperty('--copy-viewport-top', top + 'px');
       lastFollowTop = -1;
       sourceLayoutVersion++;
-      void tick().then(() => { followEditorCaret(); scheduleEditorReflow(); });
+      void tick().then(() => { followEditorCaret(heightChanged); scheduleEditorReflow(); });
     };
     untrack(update);
     viewport?.addEventListener('resize', update);
     viewport?.addEventListener('scroll', update);
+    if (ios) window.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
     coarsePointer.addEventListener('change', update);
     document.addEventListener('focusin', update);
@@ -950,6 +2031,7 @@
       document.documentElement.style.removeProperty('--copy-viewport-top');
       viewport?.removeEventListener('resize', update);
       viewport?.removeEventListener('scroll', update);
+      if (ios) window.removeEventListener('scroll', update);
       window.removeEventListener('resize', update);
       coarsePointer.removeEventListener('change', update);
       document.removeEventListener('focusin', update);
@@ -959,9 +2041,10 @@
 
 </script>
 
-<svelte:head><title>{localizeUi("Chép kinh — Tu tập Phật pháp")}</title><meta name="description" content={localizeUi("Tự tay chép kinh, rà soát sai thiếu và tự lưu trên thiết bị. Chỉ lưu lên tài khoản khi bạn bấm lưu.")} /></svelte:head>
+<svelte:head><title>{localizeUi("Chép kinh — Tu Tập Phật Pháp")}</title><meta name="description" content={localizeUi("Tự tay chép kinh, rà soát sai thiếu và tự lưu trên thiết bị. Chỉ lưu lên tài khoản khi bạn bấm lưu.")} /></svelte:head>
 
-<div class="copy-page" data-paper={paper} class:copy-writing={step === 'write'} class:keyboard-open={keyboardOpen} style:--copy-line-height={lineSpacing} data-testid="copying-page" data-practice-route-back={step !== 'write' ? true : undefined} role={step === 'write' ? 'dialog' : undefined} aria-modal={step === 'write' ? true : undefined} aria-label={step === 'write' ? localizeUi('Không gian chép kinh') : undefined} tabindex="-1" onkeydown={writingKeys}>
+<div class="copy-page" data-paper={theme.paper} class:copy-writing={step === 'write'} class:copy-ios={step === 'write' && isIosWebView()} class:keyboard-open={keyboardOpen} class:normal-keyboard={normalKeyboard} class:normal-keyboard-short={normalKeyboard && writingViewportHeight < 420} class:normal-keyboard-tiny={normalKeyboard && writingViewportHeight < 300} style:--copy-line-height={lineSpacing} data-testid="copying-page" data-practice-route-back={step !== 'write' ? true : undefined} role={step === 'write' ? 'dialog' : undefined} aria-modal={step === 'write' ? true : undefined} aria-label={step === 'write' ? localizeUi('Không gian chép kinh') : undefined} tabindex="-1" onkeydown={writingKeys}>
+  <input bind:this={keyboardFocusProxy} class="sr-keyboard-proxy" type="text" inputmode="text" tabindex="-1" aria-hidden="true" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
   {#if step === 'choose'}
     <header class="choose-header"><span class="eyebrow">{localizeUi("TỪNG CHỮ CHUYÊN TÂM")}</span><h1 bind:this={selectionTitle} tabindex="-1">{localizeUi("Chép kinh")}</h1><p>{localizeUi("Chọn một bộ kinh, dành một khoảng lặng để tự tay chép lời kinh.")}</p></header>
     <ol class="stepper" aria-label={localizeUi('Các bước chép kinh')}><li aria-current="step"><span>1</span>{localizeUi('Chọn kinh')}</li><li><span>2</span>{localizeUi('Hướng dẫn')}</li><li><span>3</span>{localizeUi('Chép kinh')}</li></ol>
@@ -969,277 +2052,868 @@
       <h2 id="choose-sutra-title">{localizeUi('Bạn muốn chép bộ kinh nào?')}</h2>
       <nav class="books" aria-label={localizeUi("Chọn bộ kinh")}>
         {#each COPYING_BOOKS as item, index}
-          <button type="button" class:active={selected === item.id} aria-pressed={selected === item.id} disabled={!mounted || networkBusy} onclick={() => void prepareCopying(item.id)}>
-            <span class="book-number">0{index + 1}</span><strong>{item.title}</strong><small>{item.count} {localizeUi(item.unit)}</small>
+          <button type="button" class:active={selected === item.id} aria-pressed={selected === item.id} disabled={!mounted || loading || networkBusy} onclick={() => void prepareCopying(item.id)}>
+            <span class="book-number">0{index + 1}</span><strong>{localizeUi(item.title)}</strong><small>{item.count} {localizeUi(item.unit)}</small>
             {#if selected === item.id}<Check size={18} class="selected-mark" aria-hidden="true" />{/if}
           </button>
         {/each}
       </nav>
-      <div class="chapter-choice"><label for="copy-chapter">{localizeUi("Phẩm / quyển")}</label><select id="copy-chapter" disabled={loading || networkBusy} value={chapterNumber} onchange={e => chapterNumber = Number(e.currentTarget.value)}>{#if book}{#each book.chapters as item}<option value={item.number}>{item.title}</option>{/each}{/if}</select></div>
-      {#if loading}<p role="status" class="muted">{localizeUi("Đang mở bản chép trên máy…")}</p>{:else if localError}<p role="alert" class="error">{localStatus}</p>{:else if draft?.texts.some(Boolean)}<p class="resume-note">{localizeUi('Có bản chép trên máy · Tiếp tục từ đoạn {0}', block + 1)}</p>{/if}
+      <div class="chapter-choice-card">
+        <div class="chapter-choice"><label for="copy-chapter">{localizeUi("Phẩm / quyển")}</label><select id="copy-chapter" disabled={loading || networkBusy} value={chapterNumber} onchange={e => onSelectChapter(Number(e.currentTarget.value))}>{#if book}{#each book.chapters as item (item.number)}<option value={item.number}>{item.title}</option>{/each}{/if}</select></div>
+        <section class="selection-progress" aria-labelledby="copy-progress-title" aria-busy={loading || progressBusy}>
+          <h2 id="copy-progress-title" class="sr-only">{localizeUi('Tiến độ chép kinh')}</h2>
+          <button class="progress-row" type="button" title={book?.title} disabled={loading || progressBusy || progressError || localError || !draft || networkBusy} onclick={() => void prepareCopying()}>
+            <span>{book?.title || localizeUi('Tiến độ chép kinh')}</span><strong>{loading || progressBusy ? '…' : progressError || localError ? '—' : progressPercent + '%'}</strong>
+          </button>
+          <div class="progress-rail" aria-hidden="true"><span style:width={(loading || progressBusy || progressError || localError ? 0 : progressPercent) + '%'}></span></div>
+          {#if progressError || localError}<span class="sr-only" role="status">{localizeUi('Chưa đọc được tiến độ trên thiết bị. Bản chép được giữ nguyên.')}</span>{/if}
+        </section>
+        {#if latestNotice}<p class="resume-note" role="status">{latestNotice}</p>{/if}
+        {#if loading}<p role="status" class="muted">{localizeUi("Đang mở bản chép trên máy…")}</p>{:else if localError}<p role="alert" class="error">{localStatus}</p>{:else if draft?.texts.some(Boolean)}<p class="resume-note">{localizeUi('Có bản chép trên máy · Tiếp tục từ đoạn {0}', block + 1)}</p>{/if}
+      </div>
       <button class="primary start-copying" data-testid="start-copying" type="button" disabled={loading || !chapter || !draft || networkBusy} onclick={() => void prepareCopying()}><BookOpen size={20} aria-hidden="true" />{localizeUi('Xem hướng dẫn và tiếp tục')}<ChevronRight size={19} aria-hidden="true" /></button>
       <p class="selection-hint">{localizeUi('Tự lưu trên thiết bị. Đăng nhập khi bạn muốn lưu vào tài khoản.')}</p>
     </section>
-
-    <section class="selection-progress" aria-labelledby="copy-progress-title" aria-busy={loading || progressBusy}>
-      <h2 id="copy-progress-title" class="sr-only">{localizeUi('Tiến độ chép kinh')}</h2>
-      <button class="progress-row" type="button" title={book?.title} disabled={loading || progressBusy || progressError || localError || !draft || networkBusy} onclick={() => void prepareCopying()}>
-        <span>{book?.title || localizeUi('Tiến độ chép kinh')}</span><strong>{loading || progressBusy ? '…' : progressError || localError ? '—' : progressPercent + '%'}</strong>
-      </button>
-      {#if progressError || localError}<span class="sr-only" role="status">{localizeUi('Chưa đọc được tiến độ trên thiết bị. Bản chép được giữ nguyên.')}</span>{/if}
+    {#if showIntro}<aside class="notice" aria-labelledby="copy-notice-title"><div class="notice-body"><h2 id="copy-notice-title">{localizeUi("Bản chép được lưu ở đâu?")}</h2><p>{localizeUi(COPY_NOTICE)}</p></div><button type="button" onclick={dismissIntro}>{localizeUi("Đã hiểu")}</button></aside>{/if}
+  {:else if step === 'mode'}
+    <header class="choose-header"><h1 bind:this={modeTitle} tabindex="-1">{localizeUi('Chọn cách chép kinh')}</h1><p class="copy-book-title">{selectedBookInfo ? localizeUi(selectedBookInfo.title) : ''}</p></header>
+    <section class="selection-section mode-selection" aria-labelledby="copy-mode-legend">
+      <p>{localizeUi('Mỗi lượt chép sử dụng một chế độ. Muốn đổi chế độ, hãy kết thúc lượt hiện tại và bắt đầu lại từ đầu.')}</p>
+      <fieldset disabled={loading || restarting || networkBusy}><legend id="copy-mode-legend">{localizeUi('Chế độ chép')}</legend><div class="copy-mode-options">
+        <label class="copy-mode-choice"><input type="radio" name="copy-mode" aria-label={localizeUi('Chép chữ thường')} value="normal" bind:group={pendingMode} /><span><strong>{localizeUi('Chép chữ thường')}</strong><span>{localizeUi('Tự do gõ chữ và xuống dòng. Kinh mẫu theo từ bạn gõ, kể cả không dấu.')}</span></span></label>
+        <label class="copy-mode-choice"><input type="radio" name="copy-mode" aria-label={localizeUi('Chép chữ mờ')} value="ghost" bind:group={pendingMode} /><span><strong>{localizeUi('Chép chữ mờ')}</strong><span>{localizeUi('Gõ theo chữ gợi ý. Bố cục, dấu cách và xuống dòng theo kinh mẫu.')}</span></span></label>
+      </div></fieldset>
+      {#if message}<p class="error" role="alert">{message}</p>{/if}
+      <button class="primary start-copying" type="button" disabled={!pendingMode || loading || restarting || networkBusy} onclick={() => void selectCopyMode()}>{localizeUi(restarting ? 'Đang mở bản chép…' : 'Bắt đầu chép')}</button>
     </section>
-    {#if showIntro}<aside class="notice" aria-labelledby="copy-notice-title"><h2 id="copy-notice-title">{localizeUi("Bản chép được lưu ở đâu?")}</h2><p>{localizeUi(COPY_NOTICE)}</p><button type="button" onclick={dismissIntro}>{localizeUi("Đã hiểu")}</button></aside>{/if}
+  {:else if step === 'ended'}
+    <header class="choose-header"><h1 bind:this={modeTitle} tabindex="-1">{localizeUi('Đã kết thúc lượt chép')}</h1><p>{localizeUi('Bản cũ được giữ để xem lại. Lượt mới bắt đầu từ đầu và được chọn lại chế độ.')}</p></header>
+    <section class="selection-section ended-copying">{#if localError}<p role="alert" class="error">{localStatus}</p>{/if}<button class="primary" type="button" disabled={loading || restarting || networkBusy} onclick={() => void startAfterFinish()}>{localizeUi('Bắt đầu lượt mới')}</button></section>
   {:else if step === 'guide'}
-    <header class="choose-header"><span class="eyebrow">{localizeUi('BƯỚC 2 · CHUẨN BỊ')}</span><h1 bind:this={preparationTitle} tabindex="-1">{localizeUi('Hướng dẫn trước khi chép kinh')}</h1><p>{selectedBookInfo?.title}</p></header>
+    <header class="choose-header"><span class="eyebrow">{localizeUi('BƯỚC 2 · CHUẨN BỊ')}</span><h1 bind:this={preparationTitle} tabindex="-1">{localizeUi('Hướng dẫn trước khi chép kinh')}</h1><p class="copy-book-title">{selectedBookInfo ? localizeUi(selectedBookInfo.title) : ''}</p></header>
     <ol class="stepper" aria-label={localizeUi('Các bước chép kinh')}><li><span>1</span>{localizeUi('Chọn kinh')}</li><li aria-current="step"><span>2</span>{localizeUi('Hướng dẫn')}</li><li><span>3</span>{localizeUi('Chép kinh')}</li></ol>
     <CopyingPreparation />
     <section class="selection-section" aria-labelledby="copy-preparation-book">
-      <h2 id="copy-preparation-book">{selectedBookInfo?.title}</h2>
-      <div class="chapter-choice"><label for="copy-chapter">{localizeUi('Phẩm / quyển')}</label><select id="copy-chapter" disabled={loading || networkBusy} value={chapterNumber} onchange={e => chapterNumber = Number(e.currentTarget.value)}>{#if book?.id === selected}{#each book.chapters as item}<option value={item.number}>{item.title}</option>{/each}{/if}</select></div>
+      <h2 id="copy-preparation-book">{selectedBookInfo ? localizeUi(selectedBookInfo.title) : ''}</h2>
+      <div class="chapter-choice"><label for="copy-chapter">{localizeUi('Phẩm / quyển')}</label><select id="copy-chapter" disabled={networkBusy} value={chapterNumber} onchange={e => onSelectChapter(Number(e.currentTarget.value))}>{#if book}{#each book.chapters as item}<option value={item.number}>{item.title}</option>{/each}{/if}</select></div>
       {#if loading}<p role="status" class="muted">{localizeUi('Đang mở bản chép trên máy…')}</p>{:else if localError}<p role="alert" class="error">{localStatus}</p>{:else if draft?.texts.some(Boolean)}<p class="resume-note">{localizeUi('Có bản chép trên máy · Tiếp tục từ đoạn {0}', block + 1)}</p>{/if}
       <button class="primary start-copying" data-testid="confirm-copying-guide" type="button" disabled={loading || !chapter || !draft || networkBusy} onclick={beginWriting}><PenLine size={20} aria-hidden="true" />{localizeUi('Tôi đã đọc, tiếp tục chép')}<ChevronRight size={19} aria-hidden="true" /></button>
+      {#if latestNotice}<p class="resume-note" role="status">{latestNotice}</p>{/if}
       <p class="selection-hint">{localizeUi('Tự lưu trên thiết bị. Đăng nhập khi bạn muốn lưu vào tài khoản.')}</p>
     </section>
   {:else}
     <header class="writing-bar" inert={optionsOpen}>
-      <button class="icon-button" type="button" aria-label={localizeUi('Đổi kinh hoặc phẩm')} title={localizeUi('Đổi kinh hoặc phẩm')} disabled={networkBusy} onclick={chooseAgain}><ChevronLeft size={23} aria-hidden="true" /></button>
-      <div class="writing-title"><span class="eyebrow">{localizeUi('BƯỚC 2 · CHÉP KINH')}</span><h1 bind:this={writingTitle} tabindex="-1">{book?.title}</h1><p title={chapter?.title}>{chapter?.title}</p></div>
-      {#if fullscreenAvailable}<button class="icon-button" type="button" title={fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'} aria-label={fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'} onclick={toggleFullscreen}>{#if fullscreen}<Minimize size={19} aria-hidden="true" />{:else}<Maximize size={19} aria-hidden="true" />{/if}</button>{/if}
-      <button class="icon-button" type="button" aria-label={localizeUi('Tùy chọn và bản đã lưu')} title={localizeUi('Tùy chọn và bản đã lưu')} id="copy-options-trigger" aria-expanded={optionsOpen} aria-controls="copy-options" onclick={toggleOptions}><Settings size={22} strokeWidth={1.8} aria-hidden="true" /></button>
-      <button class="primary save-button" type="button" disabled={loading || !draft || networkBusy} onclick={save}>{networkBusy ? localizeUi("Đang xử lý…") : draft?.pending ? localizeUi("Thử lưu lại lên hệ thống") : localizeUi("Lưu lên hệ thống")}</button>
-    </header>
-    <div class="save-status" class:error={localError}><span role="status">{localStatus || localizeUi("Đang mở bộ nhớ ứng dụng…")}</span><span class="account-note">{draft?.dirty ? localizeUi('Chưa lưu thay đổi vào tài khoản') : draft?.savedAt ? localizeUi('Đã lưu vào tài khoản') : localizeUi('Bản chép chỉ ở trên thiết bị')}</span></div>
-    {#if message}<div class="message" role="status"><p>{message}</p><button class="icon-button" type="button" aria-label={localizeUi('Đóng thông báo')} onclick={() => message = ''}><X size={18} aria-hidden="true" /></button></div>{/if}
-    {#if guestDraft?.texts.some(Boolean)}<aside class="guest-draft"><p>{localizeUi("Có bản chép khách trên thiết bị này. Bản đó chưa được lưu vào tài khoản.")}</p><button type="button" onclick={adoptGuest} disabled={networkBusy}>{localizeUi("Tiếp tục bản chép khách trong tài khoản")}</button></aside>{/if}
-    {#if loading || (draft && (draft.sutraId !== selected || draft.chapter !== chapterNumber))}<p role="status">{localizeUi("Đang mở bản chép trên máy…")}</p>
-    {:else if chapter && draft}
-      <div class="block-toolbar">
-        <div class="block-nav"><button class="icon-button" type="button" aria-label={localizeUi('Đoạn trước')} disabled={block === 0} onclick={() => goBlock(block - 1)}><ChevronLeft size={20} aria-hidden="true" /></button><label for="copy-block">{localizeUi('Đoạn')}</label><select id="copy-block" value={block} onchange={e => goBlock(Number(e.currentTarget.value))}>{#each chapter.blocks as _, i}<option value={i}>{i + 1}{copyingTextCompletion(chapter.blocks[i], draft.texts[i] ?? '').accepted ? ' ✓' : ''}</option>{/each}</select><span class="muted">/ {chapter.blocks.length}</span><button class="icon-button" type="button" aria-label={localizeUi('Đoạn sau')} disabled={block === chapter.blocks.length - 1} onclick={() => goBlock(block + 1)}><ChevronRight size={20} aria-hidden="true" /></button></div>
-        <label class="font-picker"><span class="sr-only">{localizeUi('Phông chữ')}</span><select aria-label={localizeUi('Phông chữ')} value={selectedFont} onchange={chooseFont}>{#each fontOptions as font}<option value={font.id}>{localizeUi(font.name)}</option>{/each}</select></label>
+      <button class="icon-button" type="button" aria-label={localizeUi('Đổi kinh hoặc phẩm')} title={localizeUi('Đổi kinh hoặc phẩm')} disabled={networkBusy || referenceNavigating} onclick={chooseAgain}><ChevronLeft size={22} aria-hidden="true" /></button>
+      <div class="writing-title">
+        <span class="sr-only">{localizeUi('BƯỚC 3 · CHÉP KINH')}</span>
+        <h1 bind:this={writingTitle} tabindex="-1">{localizeUi('Chép kinh')} · {localizeUi(ghostEnabled ? 'Chữ mờ' : 'Chữ thường')}</h1>
+        <p title={book?.title} class:normal-keyboard-context={normalKeyboard}><span class="normal-keyboard-book">{book?.title}</span></p>
       </div>
-      <p class="book-run-progress" role="status">{localizeUi('Lượt {0} · Đã hoàn thành {1}/{2} phẩm/quyển', (bookSnapshot?.previousRuns.length ?? 0) + 1, completedChapters, book?.chapters.length ?? 0)}</p>
+      <div class="writing-actions">
+        {#if fullscreenAvailable}<button class="icon-button fullscreen-button" type="button" title={localizeUi(fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình')} aria-label={localizeUi(fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình')} onclick={toggleFullscreen}>{#if fullscreen}<Minimize size={19} aria-hidden="true" />{:else}<Maximize size={19} aria-hidden="true" />{/if}</button>{/if}
+        <button class="icon-button toolbar-toggle-btn" type="button" class:active={toolbarVisible} disabled={networkBusy || referenceNavigating} aria-label={localizeUi('Công cụ bản chép')} title={localizeUi('Công cụ bản chép')} aria-expanded={toolbarVisible} aria-pressed={toolbarVisible} aria-controls="copy-toolbar-drawer" onpointerdown={event => { if (editor?.hasFocus()) event.preventDefault(); }} onclick={() => toolbarVisible = !toolbarVisible}><Wrench size={18} strokeWidth={1.9} aria-hidden="true" /></button>
+        <button class="icon-button" type="button" disabled={networkBusy || referenceNavigating} aria-label={localizeUi('Tùy chọn và bản đã lưu')} title={localizeUi('Tùy chọn và bản đã lưu')} data-copy-options-trigger aria-expanded={optionsOpen} aria-controls="copy-options" onclick={toggleOptions}><Settings size={20} strokeWidth={1.8} aria-hidden="true" /></button>
+        <button class="primary save-button top-save-button" type="button" aria-label={networkBusy ? localizeUi('Đang lưu lên máy chủ') : localizeUi('Lưu lên máy chủ')} aria-busy={networkBusy} disabled={loading || !draft || networkBusy || restarting || referenceNavigating} onclick={() => void save()}><Save size={16} aria-hidden="true" /><span>{localizeUi(networkBusy ? 'Lưu…' : 'Lưu')}</span></button>
+      </div>
+    </header>
+    {#if toolbarVisible}
+      <div id="copy-toolbar-drawer" class="toolbar-drawer" inert={optionsOpen}>
+        {#if !ghostEnabled}
+          <div class="editor-tools normal-tools tools-open" id="copy-editor-tools" role="toolbar" aria-label={localizeUi('Công cụ bản chép')}>
+            <button
+              type="button"
+              class="tool-btn is-compact tool-font font-select-btn"
+              aria-label={localizeUi('Phông chữ: {0}', currentFontOption.name)}
+              title={localizeUi('Phông chữ: {0}', currentFontOption.name)}
+              aria-haspopup="dialog"
+              aria-expanded={fontSheetOpen}
+              onpointerdown={event => { if (editor?.hasFocus()) event.preventDefault(); }}
+              onclick={openFontSheet}
+            >
+              <span class="tool-chip"><span class="btn-text">{currentFontOption.short}</span><ChevronDown size={11} aria-hidden="true" /></span>
+            </button>
+            <button
+              type="button"
+              class="tool-btn is-compact tool-size size-select-btn"
+              aria-label={localizeUi('Cỡ chữ bản chép: {0}px', editorFontSize)}
+              aria-haspopup="dialog"
+              aria-expanded={sizeSheetOpen}
+              onpointerdown={event => { if (editor?.hasFocus()) event.preventDefault(); }}
+              onclick={openSizeSheet}
+            >
+              <span class="tool-chip"><span class="btn-text">{editorFontSize}</span><ChevronDown size={11} aria-hidden="true" /></span>
+            </button>
+            <button
+              type="button"
+              class="tool-btn is-compact tool-square editor-fmt-btn editor-fmt-bold"
+              class:active={activeBold}
+              aria-pressed={activeBold}
+              aria-label={localizeUi('Chữ đậm')}
+              title={localizeUi('Chữ đậm')}
+              onpointerdown={event => { if (editor?.hasFocus()) event.preventDefault(); }}
+              onmousedown={event => { if (editor?.hasFocus()) event.preventDefault(); }}
+              onclick={() => toggleInlineFormat('bold')}
+            ><span class="tool-chip"><strong>B</strong></span></button>
+            <button
+              type="button"
+              class="tool-btn is-compact tool-square editor-fmt-btn editor-fmt-italic"
+              class:active={activeItalic}
+              aria-pressed={activeItalic}
+              aria-label={localizeUi('Chữ nghiêng')}
+              title={localizeUi('Chữ nghiêng')}
+              onpointerdown={event => { if (editor?.hasFocus()) event.preventDefault(); }}
+              onmousedown={event => { if (editor?.hasFocus()) event.preventDefault(); }}
+              onclick={() => toggleInlineFormat('italic')}
+            ><span class="tool-chip"><em>I</em></span></button>
+            <button
+              type="button"
+              class="tool-btn is-compact tool-square sample-speech"
+              class:active={speechState === 'playing'}
+              disabled={speechState === 'loading'}
+              aria-busy={speechState === 'loading'}
+              aria-pressed={speechState === 'playing'}
+              aria-label={localizeUi(speechState === 'playing' ? 'Dừng đọc' : 'Đọc để chép')}
+              title={localizeUi(speechState === 'playing' ? 'Dừng đọc' : 'Đọc để chép')}
+              onpointerdown={event => { if (editor?.hasFocus()) event.preventDefault(); }}
+              onclick={toggleSampleSpeech}
+            ><span class="tool-chip">{#if speechState === 'playing'}<Square size={13} fill="currentColor" aria-hidden="true" />{:else}<Volume2 size={15} strokeWidth={1.9} aria-hidden="true" />{/if}</span></button>
+            <button
+              type="button"
+              class="tool-btn is-compact tool-finish danger editor-finish-btn"
+              disabled={loading || !draft || networkBusy || restarting || referenceNavigating}
+              aria-label={localizeUi('Kết thúc chép')}
+              onpointerdown={event => { if (editor?.hasFocus()) event.preventDefault(); }}
+              onmousedown={event => { if (editor?.hasFocus()) event.preventDefault(); }}
+              onclick={() => { if (composing) editor?.flushComposition(); cancelAutoAdvance(); finishError = ''; finishChoiceOpen = true; }}
+            ><span class="tool-chip">{localizeUi('Kết thúc')}</span></button>
+          </div>
+        {:else}
+          <div class="editor-tools ghost-tools tools-open" id="copy-editor-tools" role="toolbar" aria-label={localizeUi('Công cụ bản chép')}>
+            <button
+              type="button"
+              class="tool-btn is-compact tool-ghost-wide font-select-btn"
+              aria-label={localizeUi('Phông chữ: {0}', currentFontOption.name)}
+              aria-haspopup="dialog"
+              aria-expanded={fontSheetOpen}
+              onpointerdown={event => { if (editor?.hasFocus()) event.preventDefault(); }}
+              onclick={openFontSheet}
+            >
+              <span class="tool-chip"><span class="btn-text">{localizeUi('Phông chữ')}: {currentFontOption.short}</span><ChevronDown size={11} aria-hidden="true" /></span>
+            </button>
+            <button
+              type="button"
+              class="tool-btn is-compact tool-ghost-item size-select-btn"
+              aria-label={localizeUi('Cỡ chữ bản chép: {0}px', editorFontSize)}
+              aria-haspopup="dialog"
+              aria-expanded={sizeSheetOpen}
+              onpointerdown={event => { if (editor?.hasFocus()) event.preventDefault(); }}
+              onclick={openSizeSheet}
+            >
+              <span class="tool-chip"><span class="btn-text">{editorFontSize}px</span><ChevronDown size={11} aria-hidden="true" /></span>
+            </button>
+            <button
+              type="button"
+              class="tool-btn is-compact tool-ghost-item sample-speech"
+              class:active={speechState === 'playing'}
+              disabled={speechState === 'loading'}
+              aria-busy={speechState === 'loading'}
+              aria-pressed={speechState === 'playing'}
+              aria-label={localizeUi(speechState === 'playing' ? 'Dừng đọc' : 'Đọc để chép')}
+              onpointerdown={event => { if (editor?.hasFocus()) event.preventDefault(); }}
+              onclick={toggleSampleSpeech}
+            ><span class="tool-chip">{#if speechState === 'playing'}<Square size={13} fill="currentColor" aria-hidden="true" />{:else}<Volume2 size={14} strokeWidth={1.9} aria-hidden="true" />{/if}<span>{localizeUi(speechState === 'playing' ? 'Dừng' : 'Đọc')}</span></span></button>
+            <button
+              type="button"
+              class="tool-btn is-compact tool-finish danger editor-finish-btn"
+              disabled={loading || !draft || networkBusy || restarting || referenceNavigating}
+              aria-label={localizeUi('Kết thúc chép')}
+              onpointerdown={event => { if (editor?.hasFocus()) event.preventDefault(); }}
+              onclick={() => { if (composing) editor?.flushComposition(); cancelAutoAdvance(); finishError = ''; finishChoiceOpen = true; }}
+            ><span class="tool-chip">{localizeUi('Kết thúc')}</span></button>
+          </div>
+        {/if}
+      </div>
+    {/if}
+    {#if localError && localStatus && !optionsOpen}<div class="message error" role="alert"><p>{localStatus}</p></div>{/if}
+    {#if message && !optionsOpen && !saveFeedback}<div class="message" role="status"><p>{message}</p><button class="icon-button" type="button" aria-label={localizeUi('Đóng thông báo')} onclick={() => message = ''}><X size={18} aria-hidden="true" /></button></div>{/if}
+    {#if showGuestBanner && guestDraft?.texts.some(Boolean)}
+      <aside class="guest-draft" role="status">
+        <p>{localizeUi("Có bản chép khách trên thiết bị này. Bản đó chưa được lưu vào tài khoản.")}</p>
+        <button type="button" class="guest-adopt-btn" onclick={adoptGuest} disabled={networkBusy}>{localizeUi("Tiếp tục bản chép khách trong tài khoản")}</button>
+        <button type="button" class="icon-button guest-close-btn" aria-label={localizeUi('Đóng thông báo')} title={localizeUi('Đóng thông báo')} onclick={dismissGuestBanner}><X size={16} aria-hidden="true" /></button>
+      </aside>
+    {/if}
+    {#if !chapter || !draft}
+      <p role="status" class="loading-copy-status">{localizeUi("Đang mở bản chép trên máy…")}</p>
+    {:else}
+      <p class="copy-chapter-location" title={chapter.title}>{chapter.title}</p>
       <progress class="chapter-progress" max={100} value={chapterCompletion.percent} aria-label={localizeUi('Tiến độ chép kinh')} title={localizeUi('Đạt từ 90% được ghi nhận hoàn thành. Rà soát chỉ để tham khảo.')}></progress>
-      {#if bookComplete || chapterComplete}<div class="completion-banner" class:book-complete={bookComplete}><div><strong>{localizeUi(bookComplete ? 'Đã chép trọn bộ kinh' : 'Đã chép xong phẩm/quyển này')}</strong><p role="status">{localizeUi(completionError ? 'Chưa ghi được công phu. Hãy thử lại trước khi mở lượt mới.' : bookComplete ? bookSnapshot?.legacyCompleted ? 'Bản chép cũ và lịch sử công phu được giữ nguyên.' : 'Đã ghi nhận 1 lượt vào Công phu của tôi. Bản chép được giữ nguyên.' : 'Chỉ ghi nhận 1 lượt công phu khi hoàn thành trọn bộ kinh.')}</p></div>{#if completionError}<button type="button" onclick={() => void recordCompletion()}>{localizeUi('Thử lại')}</button>{:else if bookComplete}<div class="book-run-actions"><button class="primary" type="button" disabled={restarting || networkBusy || composing || completionRun !== bookSnapshot?.runId} onclick={restartCopy}>{localizeUi('Bắt đầu lượt {0}', (bookSnapshot?.previousRuns.length ?? 0) + 2)}</button><button type="button" onclick={() => { archivePreview = draft; optionsOpen = true; }}>{localizeUi('Xem bản đã chép')}</button><a href="/tien-do-tu-tap">{localizeUi('Công phu của tôi')}</a></div>{:else if book && chapterNumber < book.chapters.length}<button type="button" onclick={() => { focusAfterChapter = { scope, book: selected, chapter: chapterNumber + 1 }; chapterNumber++; }}>{localizeUi('Sang phẩm/quyển tiếp theo')}</button>{:else if nextIncompleteChapter > 0}<button type="button" onclick={() => { focusAfterChapter = { scope, book: selected, chapter: nextIncompleteChapter }; chapterNumber = nextIncompleteChapter; }}>{localizeUi('Tiếp tục phẩm/quyển chưa hoàn thành: {0}', nextIncompleteChapter)}</button>{/if}</div>{/if}
-      <div class="writing-grid" inert={optionsOpen} class:source-hidden={!sourceVisible}>
+      {#if bookComplete || chapterComplete}<div class="completion-banner" class:book-complete={bookComplete}><div><strong>{localizeUi(bookComplete ? 'Đã chép trọn bộ kinh' : 'Đã chép xong phẩm/quyển này')}</strong><p role="status">{localizeUi(completionError ? 'Chưa ghi được công phu. Hãy thử lại trước khi mở lượt mới.' : bookComplete ? bookSnapshot?.legacyCompleted ? 'Bản chép cũ và lịch sử công phu được giữ nguyên.' : 'Đã ghi nhận 1 lượt vào Công phu của tôi. Bản chép được giữ nguyên.' : 'Chỉ ghi nhận 1 lượt công phu khi hoàn thành trọn bộ kinh.')}</p></div>{#if completionError}<button type="button" onclick={() => void recordCompletion()}>{localizeUi('Thử lại')}</button>{:else if bookComplete}<div class="book-run-actions"><button class="primary" type="button" disabled={restarting || networkBusy || completionRun !== bookSnapshot?.runId} onclick={restartCopy}>{localizeUi('Bắt đầu lượt {0}', (bookSnapshot?.previousRuns.length ?? 0) + 2)}</button><button type="button" onclick={() => { archivePreview = draft; optionsOpen = true; }}>{localizeUi('Xem bản đã chép')}</button><a href="/tien-do-tu-tap">{localizeUi('Công phu của tôi')}</a></div>{:else if book && chapterNumber < book.chapters.length}<button type="button" onclick={() => onSelectChapter(chapterNumber + 1, true)}>{localizeUi('Sang phẩm/quyển tiếp theo')}</button>{:else if nextIncompleteChapter > 0}<button type="button" onclick={() => onSelectChapter(nextIncompleteChapter, true)}>{localizeUi('Tiếp tục phẩm/quyển chưa hoàn thành: {0}', nextIncompleteChapter)}</button>{/if}</div>{/if}
+      <div class="writing-grid" inert={optionsOpen} class:source-hidden={!sourceVisible || ghostEnabled} class:ghost-enabled={ghostEnabled}>
+        {#if !ghostEnabled && sourceVisible}
         <section class="source-panel" aria-labelledby="copy-source-title">
-          <div class="panel-heading"><h2 id="copy-source-title">{localizeUi('Kinh mẫu')} <small>{block + 1}/{chapter.blocks.length}</small></h2>
-            {#if sourceVisible}<div class="source-font-controls" role="group" aria-label={localizeUi('Cỡ chữ')}><button type="button" aria-label={localizeUi('Giảm cỡ chữ')} disabled={sourceFontSize <= 14} onclick={() => sourceFontSize = Math.max(14, sourceFontSize - 2)}>A−</button><output aria-live="polite">{sourceFontSize}px</output><button type="button" aria-label={localizeUi('Tăng cỡ chữ')} disabled={sourceFontSize >= 40} onclick={() => sourceFontSize = Math.min(40, sourceFontSize + 2)}>A+</button></div>{/if}
-            <button class="sample-speech" class:reading={speechState === 'playing'} type="button" disabled={speechState === 'loading'} aria-busy={speechState === 'loading'} aria-pressed={speechState === 'playing'} onpointerdown={event => { if (editor?.hasFocus()) event.preventDefault(); }} onclick={toggleSampleSpeech}>{#if speechState === 'playing'}<Square size={17} fill="currentColor" aria-hidden="true" />{:else}<Volume2 size={22} strokeWidth={1.8} aria-hidden="true" />{/if}{localizeUi(speechState === 'loading' ? 'Đang chuẩn bị đọc…' : speechState === 'playing' ? 'Dừng đọc' : speechState === 'paused' ? 'Đọc tiếp' : 'Đọc để chép')}</button>
-            <button class="source-toggle" type="button" aria-expanded={sourceVisible} aria-controls="copy-source-text" onclick={() => sourceVisible = !sourceVisible}>{sourceVisible ? localizeUi('Thu gọn') : localizeUi('Hiện kinh mẫu')}{#if sourceVisible}<ChevronUp size={16} aria-hidden="true" />{:else}<ChevronDown size={16} aria-hidden="true" />{/if}</button>
+          <div class="source-top-row source-heading">
+            <div class="source-badge">
+              <span id="copy-source-title">{localizeUi('Kinh mẫu')}</span>
+              {#if sectionWordStats.total > 0}<span class="source-sync-stat">· {sectionWordStats.typed}/{sectionWordStats.total} {localizeUi('từ')}</span>{/if}
+            </div>
+            <div class="source-zoom-group" role="group" aria-label={localizeUi('Cỡ chữ kinh mẫu')}>
+              <button type="button" class="source-zoom-btn" aria-label={localizeUi('Giảm cỡ chữ')} title={localizeUi('Giảm cỡ chữ kinh mẫu')} disabled={sourceFontSize <= 12} onclick={() => changeSourceFontSize(-2)}><span class="source-zoom-chip">A−</span></button>
+              <button type="button" class="source-zoom-btn" aria-label={localizeUi('Tăng cỡ chữ')} title={localizeUi('Tăng cỡ chữ kinh mẫu')} disabled={sourceFontSize >= 32} onclick={() => changeSourceFontSize(2)}><span class="source-zoom-chip">A+</span></button>
+            </div>
           </div>
           {#if speechState === 'playing' || speechState === 'paused' || speechState === 'loading'}<p class="speech-status" role="status"><span aria-hidden="true"></span>{localizeUi(speechState === 'playing' ? 'Đang đọc kinh mẫu' : speechState === 'paused' ? 'Đã dừng · Đọc tiếp để tiếp tục' : 'Đang chuẩn bị đọc…')}</p>{/if}
-          {#if sourceVisible}
-            <!-- svelte-ignore a11y_no_noninteractive_tabindex (The reference scroll area must be keyboard accessible.) -->
-            <div id="copy-source-text" bind:this={sourceElement} class="source notranslate" translate="no" lang="vi" class:admin-copy={canPaste} role="document" tabindex="0" aria-label={localizeUi('Nội dung kinh mẫu')} style:font-size={sourceFontSize + 'px'} oncopy={disallow} oncut={disallow} oncontextmenu={disallow}>
-              {#each sourceSentenceGroups as group}<p class="source-paragraph" style:text-align={group[0].line.align}>{#each group as {index: sentenceIndex}}<span class="source-line" class:source-line--current={sentenceIndex === currentSentence} class:source-line--reading={speechState === 'playing' && sentenceIndex === readingSentence} data-copy-sentence={sentenceIndex} aria-current={sentenceIndex === currentSentence ? 'true' : undefined}>{#each sourceWordLines[sentenceIndex] as part}<span data-copy-word={part.word} class:source-guidance={part.italic} class:source-word--current={sentenceIndex === currentSentence && part.word === currentWord} class:source-word--reading={speechState === 'playing' && sentenceIndex === readingSentence && (readingWord === undefined || part.word === readingWord)}>{#if part.bold}<strong>{part.text}</strong>{:else}{part.text}{/if}</span>{/each}</span>{/each}</p>{/each}
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex (The reference scroll area must be keyboard accessible.) -->
+          <div id="copy-source-text" bind:this={sourceElement} class="source tt-scroll-thin notranslate" translate="no" lang={locale.current === 'en' ? 'en' : 'vi'} class:admin-copy={canPaste} role="document" tabindex="0" aria-label={localizeUi('Nội dung kinh mẫu')} style:font-size={sourceFontSize + 'px'} oncopy={disallow} oncut={disallow} oncontextmenu={disallow}>
+            {#each sourceSentenceGroups as group}<p class="source-paragraph" style:text-align={group.align}>{#each group.groups as run}<span class="source-line" class:source-line--current={run.sentence !== undefined && run.sentence === currentSentence} class:source-line--reading={run.sentence !== undefined && speechState === 'playing' && run.sentence === readingSentence} data-copy-sentence={run.sentence} aria-current={run.sentence !== undefined && run.sentence === currentSentence ? 'true' : undefined}>{#each run.parts as part}<span data-copy-word={part.word} class:source-guidance={part.italic} class:source-word--current={run.sentence !== undefined && run.sentence === currentSentence && part.word === currentWord} class:source-word--reading={run.sentence !== undefined && speechState === 'playing' && run.sentence === readingSentence && (readingWord === undefined || part.word === readingWord)}>{#if part.bold}<strong>{part.text}</strong>{:else}{part.text}{/if}</span>{/each}</span>{/each}</p>{/each}
+          </div>
+        </section>
+        <div class="pane-divider" aria-label={localizeUi('Bản chép của bạn')}>
+          <span class="divider-label">✍ {localizeUi('Bản chép của bạn')}</span>
+        </div>
+        {/if}
+        <section class="editor-panel" aria-labelledby="copy-editor-title">
+          {#if !ghostEnabled}
+            <div class="tablet-paper-head">
+              <label id="copy-editor-title" for="copy-text" class="divider-label">✍ {localizeUi('Bản chép của bạn')}</label>
+            </div>
+          {:else}
+            <span id="copy-editor-title" class="sr-only">{localizeUi('Bản chép của bạn')}</span>
+          {/if}
+          <RichCopyEditor
+            editingContext={isContinuousNormal
+              ? JSON.stringify([scope, selected, chapterNumber, 'continuous'])
+              : isContinuousGhost
+                ? JSON.stringify([scope, selected, chapterNumber, referenceSection?.id ?? 'continuous', 'ghost'])
+                : JSON.stringify([scope, selected, chapterNumber, block, editorPage])}
+            readonly={loading || restarting || draft.sutraId !== selected || draft.chapter !== chapterNumber}
+            lang={locale.current === 'en' ? 'en' : 'vi'}
+            inputMode={softKeyboardHidden ? 'none' : 'text'}
+            autoAlign={false}
+            allowPaste={canPaste}
+            bind:this={editor}
+            value={pageText}
+            runs={typedRuns}
+            {ghostRuns}
+            {canonicalGhostRuns}
+            traceCanonical={canonicalTraceEligible}
+            showGhost={ghostEnabled}
+            mismatch={Boolean(ghostMismatchWord)}
+            onmismatch={triggerGhostMismatch}
+            font={editorFont}
+            scale={editorScale}
+            size={editorFontSize}
+            label={localizeUi('Tự gõ bản chép của bạn')}
+            placeholder={localizeUi('Chậm rãi gõ từng lời kinh…')}
+            invalid={issues.length > 0}
+            maxlength={(isContinuousNormal || isContinuousGhost) ? chapterMaxLength : Math.max(0, chapter.blocks[block].length * 2 + 1000 - (text.length - pageText.length))}
+            onreferencepaste={pasteReference}
+            onlayout={scheduleEditorReflow}
+            onvalue={(next, type) => { clearGhostMismatch(); input(next, type); }}
+            onbeforeinput={beforeInput}
+            ondisallow={disallow}
+            oncaret={() => followEditorCaret(false)}
+            onformatshortcut={toggleInlineFormat}
+            oncomposing={active => { composing = active; if (active) cancelAutoAdvance(); if (!active) { pageTurnPending = true; followEditorCaret(false); if (reflowPending) { reflowPending = false; scheduleEditorReflow(); } checkTypingAutoAdvance(text, ''); } }}
+          />{#if ghostMismatchWord}<span class="copy-mismatch-hint" role="status" aria-live="polite">{localizeUi('Cần gõ:')} <strong>{ghostMismatchWord}</strong></span>{/if}<span id="copy-input-help" class="sr-only">{localizeUi(canPaste ? "Quản trị viên có thể dán văn bản để kiểm tra." : "Không hỗ trợ dán hoặc kéo thả. Bạn có thể sửa, xóa và gõ dấu tiếng Việt.")}</span>
+          {#if ghostEnabled && !isContinuousGhost && copyingTextCompletion(chapter.blocks[block], text).accepted}
+            <div class="review-actions">
+              <strong>{#if autoAdvancePending || autoAdvancingBlock}{localizeUi('✓ Đã xong · Đang chuyển đoạn tiếp theo…')}{:else}{localizeUi('✓ Đạt yêu cầu chép')}{/if}</strong>
+              {#if nextRequiredBlockIndex(chapter.blocks, block + 1) >= 0}<button type="button" class="btn-next-block" onclick={() => void triggerAutoAdvanceBlock()}>{localizeUi('Sang đoạn tiếp theo')} →</button>{/if}
             </div>
           {/if}
         </section>
-        <section class="editor-panel" aria-labelledby="copy-editor-title">
-          <div class="panel-heading editor-heading">
-            <label id="copy-editor-title" for="copy-text">{localizeUi('Bản chép của bạn')}</label>
-            <div class="editor-tools">
-              <button class="ghost-toggle-btn" type="button" disabled={composing} aria-pressed={ghostEnabled} title={localizeUi(ghostEnabled ? 'Đang bật chữ in mờ (vở chép kinh)' : 'Bật chữ in mờ để chép')} onclick={toggleGhostMode}>{localizeUi('Chữ mờ')}</button>
-              <div class="compact-editor-display">
-                <select aria-label={localizeUi('Phông chữ')} value={selectedFont} disabled={composing} onchange={chooseFont}>{#each fontOptions as font (font.id)}<option value={font.id}>{localizeUi(font.name)}</option>{/each}</select>
-                <select aria-label={localizeUi('Cỡ chữ bản chép')} value={editorFontSize} disabled={composing} onchange={e => changeEditorFontSize(Number(e.currentTarget.value) - editorFontSize)}>{#each [14,16,18,20,22,24,26,28,30,32,34,36,38,40] as size (size)}<option value={size}>{size}</option>{/each}</select>
-              </div>
-              <div class="source-font-controls editor-font-controls" role="group" aria-label={localizeUi('Cỡ chữ bản chép')}>
-                <button type="button" aria-label={localizeUi('Giảm cỡ chữ bản chép')} disabled={editorFontSize <= 14 || composing} onclick={() => changeEditorFontSize(-2)}>A−</button><output aria-live="polite">{editorFontSize}px</output><button type="button" aria-label={localizeUi('Tăng cỡ chữ bản chép')} disabled={editorFontSize >= 40 || composing} onclick={() => changeEditorFontSize(2)}>A+</button>
-              </div>
-              <button class="icon-button" type="button" disabled={composing} aria-pressed={continuousScroll} aria-label="Cuộn liên tục" title={continuousScroll ? 'Chuyển sang chia trang' : 'Chuyển sang cuộn liên tục'} onclick={toggleEditorScroll}>{#if continuousScroll}<ArrowDownUp size={18} aria-hidden="true" />{:else}<BookOpen size={18} aria-hidden="true" />{/if}</button>
-              {#if !continuousScroll}<div class="editor-pages" role="group" aria-label={localizeUi('Trang gõ')}><button type="button" aria-label={localizeUi('Trang gõ trước')} disabled={editorPage === 0 || composing} onclick={() => goEditorPage(editorPage - 1)}><ChevronLeft size={16} aria-hidden="true" /></button><output aria-live="polite">{editorPage + 1}/{editorPages.length}</output><button type="button" aria-label={localizeUi('Trang gõ sau')} disabled={editorPage === editorPages.length - 1 || composing} onclick={() => goEditorPage(editorPage + 1)}><ChevronRight size={16} aria-hidden="true" /></button></div>{/if}
-            </div>
-          </div>
-          <RichCopyEditor editingContext={JSON.stringify([scope, selected, chapterNumber, block, editorPage])} readonly={restarting} allowPaste={canPaste} bind:this={editor} value={pageText} runs={typedRuns} {ghostRuns} traceCanonical={canonicalTraceEligible} showGhost={ghostEnabled} font={editorFont} scale={editorScale} size={editorFontSize} label={localizeUi('Tự gõ bản chép của bạn')} placeholder={localizeUi('Chậm rãi gõ từng lời kinh…')} invalid={issues.length > 0} maxlength={Math.max(0, chapter.blocks[block].length * 2 + 1000 - (text.length - pageText.length))} onreferencepaste={pasteReference} onlayout={scheduleEditorReflow} onvalue={input} onbeforeinput={beforeInput} ondisallow={disallow} oncaret={followEditorCaret} oncomposing={active => { composing = active; if (active) cancelAutoAdvance(); if (!active) { pageTurnPending = true; followEditorCaret(); if (reflowPending) { reflowPending = false; scheduleEditorReflow(); } checkTypingAutoAdvance(text, ''); } }} /><span class="copy-note">{localizeUi('Phần trong ngoặc ( ) là hướng dẫn, không bắt buộc chép.')}</span><span id="copy-input-help" class="sr-only">{localizeUi(canPaste ? "Quản trị viên có thể dán văn bản để kiểm tra." : "Không hỗ trợ dán hoặc kéo thả. Bạn có thể sửa, xóa và gõ dấu tiếng Việt.")}</span>
-          <div class="review-actions"><button type="button" onclick={() => review(true)}>{localizeUi('Rà soát đoạn này')}</button>{#if copyingTextCompletion(chapter.blocks[block], text).accepted}<strong>{#if autoAdvancePending || autoAdvancingBlock}{localizeUi('✓ Đã xong · Đang chuyển đoạn tiếp theo…')}{:else}{localizeUi('✓ Đạt yêu cầu chép')}{/if}</strong>{#if block < chapter.blocks.length - 1}<button type="button" class="btn-next-block" onclick={() => void triggerAutoAdvanceBlock()}>{localizeUi('Sang đoạn tiếp theo')} →</button>{/if}{:else}<span class="muted">{localizeUi(canPaste ? 'Quản trị · Cho phép dán' : 'Tự gõ · Không dán văn bản')}</span>{/if}</div>
-          {#if issues.length}<section class="issues" aria-label={localizeUi('Vị trí cần sửa')}><div class="issues-heading"><h3>{issues.length} {localizeUi('vị trí cần rà soát')}</h3><button type="button" aria-label={localizeUi('Đóng rà soát')} onclick={() => { issues = []; checked = false; }}><X size={16} aria-hidden="true" /></button></div><ol>{#each issues as issue}<li><button type="button" onclick={() => pointTo(issue)}>{issue.kind === 'missing' ? localizeUi('Thiếu “{0}”', issue.expected) : issue.kind === 'extra' ? localizeUi('Thừa “{0}”', issue.actual) : localizeUi('Bạn gõ “{0}” · Bản kinh “{1}”', issue.actual, issue.expected)} <small>{localizeUi('— vị trí')} {issue.start + 1}</small></button></li>{/each}</ol></section>{:else if checked}<div class="review-success-banner" role="status"><p class="review-success">{localizeUi('Đoạn này đã chép đúng bản kinh.')}</p>{#if block < chapter.blocks.length - 1}<button type="button" class="btn-next-block" onclick={() => void triggerAutoAdvanceBlock()}>{localizeUi('Chép đoạn tiếp theo')} ({block + 2}/{chapter.blocks.length}) →</button>{/if}</div>{/if}
-        </section>
       </div>
+      <div class="session-bar" inert={optionsOpen}>
+        <span>{text.length} {localizeUi('ký tự')} · <output class="reference-counter">{referenceCounter}</output>{#if localStatus && (!localError || optionsOpen)}<span class="session-local-status"> · <span role="status">{localStatus}</span></span>{/if}{#if canPaste} · <span class="session-admin-badge">{localizeUi('Quản trị · Cho phép dán')}</span>{/if}</span>
+        <span>{#if ghostEnabled}<span class="session-mode-note">{localizeUi('Chữ mờ · Đã chọn cho lượt này')}</span><span class="session-mode-sep" aria-hidden="true"> · </span>{/if}{currentFontOption.short} {editorFontSize}px</span>
+      </div>
+      <div class="bottom-action-bar" inert={optionsOpen}>
+        <button type="button" class="bottom-btn" disabled={!referenceNavigationReady} aria-haspopup="dialog" aria-expanded={sourceTocOpen} aria-controls="copy-reference-toc" aria-label={localizeUi('Mục lục')} onpointerdown={event => { if (editor?.hasFocus()) event.preventDefault(); }} onmousedown={event => { if (editor?.hasFocus()) event.preventDefault(); }} onclick={openSourceToc}>
+          <span class="bottom-pill"><List size={13} aria-hidden="true" /><span>{localizeUi('Mục lục')}</span></span>
+        </button>
+        <button type="button" class="bottom-btn" disabled={restarting} aria-label={localizeUi('Rà soát đoạn này')} onpointerdown={event => { if (editor?.hasFocus()) event.preventDefault(); }} onmousedown={event => { if (editor?.hasFocus()) event.preventDefault(); }} onclick={review}>
+          <span class="bottom-pill">{localizeUi('Rà soát')}</span>
+        </button>
+        <button type="button" class="bottom-btn" class:active={softKeyboardHidden} aria-pressed={softKeyboardHidden} aria-label={localizeUi(softKeyboardHidden ? 'Mở phím' : 'Ẩn phím')} title={localizeUi(softKeyboardHidden ? 'Mở phím' : 'Ẩn phím')} onpointerdown={event => { if (editor?.hasFocus()) event.preventDefault(); }} onclick={toggleSoftKeyboard}>
+          <span class="bottom-pill"><Keyboard size={13} aria-hidden="true" /><span>{localizeUi(softKeyboardHidden ? 'Mở phím' : 'Ẩn phím')}</span></span>
+        </button>
+        {#if book && referenceSections.length > 0 && referenceIndex + 1 < referenceSections.length}
+          <button type="button" class="bottom-btn primary-gold" class:section-ready={chapterComplete || activeSectionComplete} disabled={!referenceNavigationReady} aria-label={localizeUi('Sang phẩm/quyển tiếp theo')} onpointerdown={event => { if (editor?.hasFocus()) event.preventDefault(); }} onclick={() => void chooseReference(referenceIndex + 1)}>
+            <span class="bottom-pill">{localizeUi('Phẩm tiếp')} →</span>
+          </button>
+        {:else if book && chapterNumber < book.chapters.length}
+          <button type="button" class="bottom-btn primary-gold" class:section-ready={chapterComplete || activeSectionComplete} disabled={loading || networkBusy || restarting} aria-label={localizeUi('Sang phẩm/quyển tiếp theo')} onpointerdown={event => { if (editor?.hasFocus()) event.preventDefault(); }} onclick={() => onSelectChapter(chapterNumber + 1, true)}>
+            <span class="bottom-pill">{localizeUi('Phẩm tiếp')} →</span>
+          </button>
+        {:else}
+          <button type="button" class="bottom-btn primary-gold" disabled={loading || !draft || networkBusy || restarting} onclick={() => void save()}>
+            <span class="bottom-pill">{localizeUi('Lưu')}</span>
+          </button>
+        {/if}
+      </div>
+    {/if}
+    {#if completionDialogOpen}
+      <dialog class="copy-save-dialog" data-dialog-glass use:modalDialog aria-labelledby="copy-complete-title" oncancel={event => { event.preventDefault(); }}>
+        <h2 id="copy-complete-title">{localizeUi('Đã chép xong 1 biến kinh')}</h2>
+        <p>{localizeUi('Đã ghi nhận vào Công phu của tôi. Bản vừa chép được giữ để xem lại.')}</p>
+        {#if message}<p class="error" role="alert">{message}</p>{/if}
+        <div class="copy-save-actions"><button type="button" disabled={restarting || networkBusy} onclick={() => void leaveCompletedCopy()}>{localizeUi('Về trang Tu tập')}</button><button class="primary" type="button" disabled={restarting || networkBusy} aria-busy={restarting} onclick={() => void finishCopying(true)}>{localizeUi('Chép lượt tiếp theo')}</button></div>
+      </dialog>
+    {/if}
+    {#if finishChoiceOpen}
+      <dialog class="copy-save-dialog" data-dialog-glass use:modalDialog oncancel={event => { event.preventDefault(); if (!restarting) finishChoiceOpen = false; }} aria-labelledby="copy-finish-title">
+        <h2 id="copy-finish-title">{localizeUi('Kết thúc lượt chép?')}</h2>
+        <p>{localizeUi('Kết thúc lượt này, bạn sẽ phải chép lại từ đầu khi mở lượt mới. Toàn bộ tiến độ hiện tại không được chuyển sang lượt mới. Bản cũ vẫn được giữ để xem lại.')}</p>
+        {#if finishError}<p class="error" role="alert">{finishError}</p>{/if}
+        <div class="copy-save-actions"><button type="button" disabled={restarting} onclick={() => finishChoiceOpen = false}>{localizeUi('Chép tiếp')}</button><button class="primary" type="button" disabled={restarting} aria-busy={restarting} onclick={() => void finishCopying()}>{localizeUi(restarting ? 'Đang kết thúc…' : 'Kết thúc chép')}</button></div>
+      </dialog>
+    {/if}
+    {#if checked}
+      <dialog class="copy-review" data-dialog-glass aria-labelledby="copy-review-title" use:modalDialog oncancel={event => { event.preventDefault(); closeReview(); }}>
+        <header class="copy-review-header">
+          <h2 id="copy-review-title" tabindex="-1" data-modal-focus>{localizeUi('Rà soát đoạn này')}</h2>
+          <button class="icon-button" type="button" aria-label={localizeUi('Đóng rà soát')} onclick={closeReview}><X size={20} aria-hidden="true" /></button>
+          {#if issues.length}<p>{localizeUi('{0} vị trí cần rà soát', issues.length)}</p>{/if}
+        </header>
+        <div class="copy-review-body">
+          {#if issues.length}
+            <ol class="copy-review-list" aria-label={localizeUi('Vị trí cần sửa')}>
+              {#each issues as issue, index (issue)}
+                <li><button type="button" onclick={() => pointTo(issue)}>
+                  <span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+                  <span>{#if issue.kind === 'wrong'}{localizeUi('Bạn gõ: {0}', issue.actual)}<br />{localizeUi('Kinh mẫu: {0}', issue.expected)}{:else if issue.kind === 'missing'}{localizeUi('Thiếu “{0}”', issue.expected)}{:else}{localizeUi('Thừa “{0}”', issue.actual)}{/if}</span>
+                  <ChevronRight size={16} aria-hidden="true" />
+                </button></li>
+              {/each}
+            </ol>
+          {:else}
+            {#if reviewComplete}<Check class="review-complete-mark" size={28} aria-hidden="true" />{/if}
+            <p role="status">{localizeUi(reviewComplete ? 'Đoạn này đã chép đúng bản kinh.' : 'Chưa thấy lỗi trong phần đã gõ. Phần đuôi chưa gõ được tính là chưa chép.')}</p>
+            <p class="muted">{localizeUi('Phần trong ngoặc ( ) là hướng dẫn, không bắt buộc chép.')}</p>
+          {/if}
+        </div>
+        <footer class="copy-review-footer">
+          <button type="button" onclick={closeReview}>{localizeUi('Đóng')}</button>
+          {#if issues.length}
+            <button class="primary" type="button" onclick={() => pointTo(issues[0])}>{localizeUi('Về chỗ cần sửa')}</button>
+          {:else if reviewComplete && chapter && block < chapter.blocks.length - 1}
+            <button class="primary" type="button" onclick={() => { closeReview(); void triggerAutoAdvanceBlock(); }}>{localizeUi('Chép đoạn tiếp theo')}</button>
+          {/if}
+        </footer>
+      </dialog>
     {/if}
     {#if optionsOpen}
       <button type="button" class="options-backdrop" tabindex="-1" aria-label={localizeUi('Đóng nền tùy chọn')} onclick={toggleOptions}></button>
-      <div id="copy-options" class="options-panel" data-dialog-glass role="dialog" aria-modal="true" aria-labelledby="copy-options-title" style:--copy-line-height={lineSpacing}>
+      <div id="copy-options" class="options-panel" role="dialog" aria-modal="true" aria-labelledby="copy-options-title" style:--copy-line-height={lineSpacing}>
         <div class="panel-heading"><h2 id="copy-options-title">{localizeUi('Cài đặt chép kinh')}</h2><button class="icon-button" type="button" aria-label={localizeUi('Đóng tùy chọn')} onclick={toggleOptions}><X size={21} aria-hidden="true" /></button></div>
+        {#if !ghostEnabled && chapter && draft}
+          <section class="normal-copy-actions storage-details" aria-label={localizeUi('Chép kinh')}>
+            <div class="normal-copy-action-buttons">
+              <button type="button" disabled={restarting} aria-label={localizeUi('Rà soát đoạn này')} onclick={async () => { await toggleOptions(); review(); }}>{localizeUi('Rà soát')}</button>
+              <button type="button" disabled={loading || !draft || networkBusy || restarting || referenceNavigating} onclick={async () => { await toggleOptions(); if (composing) editor?.flushComposition(); cancelAutoAdvance(); finishError = ''; finishChoiceOpen = true; }}>{localizeUi('Kết thúc chép')}</button>
+            </div>
+            <div class="normal-copy-reference-buttons">
+              <button type="button" disabled={!referenceNavigationReady} aria-haspopup="dialog" aria-expanded={sourceTocOpen} aria-controls="copy-reference-toc" onclick={async () => { await toggleOptions(); sourceTocOpen = true; }}><List size={18} aria-hidden="true" />{localizeUi('Mục lục')}</button>
+              <button type="button" aria-expanded={sourceVisible} aria-controls="copy-source-text" onclick={() => sourceVisible = !sourceVisible}>{localizeUi(sourceVisible ? 'Thu gọn' : 'Hiện kinh mẫu')}</button>
+              <button type="button" class="sample-speech" disabled={speechState === 'loading'} aria-busy={speechState === 'loading'} aria-pressed={speechState === 'playing'} onclick={toggleSampleSpeech}>{#if speechState === 'playing'}<Square size={17} fill="currentColor" aria-hidden="true" />{:else}<Volume2 size={22} strokeWidth={1.8} aria-hidden="true" />{/if}{localizeUi(speechState === 'loading' ? 'Đang chuẩn bị đọc…' : speechState === 'playing' ? 'Dừng đọc' : speechState === 'paused' ? 'Đọc tiếp' : 'Đọc để chép')}</button>
+            </div>
+          </section>
+        {/if}
+        <div class="mobile-account-actions">
+          <button class="primary save-button" type="button" disabled={loading || !draft || networkBusy || restarting || referenceNavigating} onclick={() => void save()}>{networkBusy ? localizeUi("Đang xử lý…") : draft?.pending ? localizeUi("Thử lưu lại lên hệ thống") : localizeUi("Lưu lên hệ thống")}</button>
+          {#if fullscreenAvailable}<button class="icon-button" type="button" title={localizeUi(fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình')} aria-label={localizeUi(fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình')} onclick={toggleFullscreen}>{#if fullscreen}<Minimize size={19} aria-hidden="true" />{:else}<Maximize size={19} aria-hidden="true" />{/if}</button>{/if}
+        </div>
+        {#if message}<div class="options-message" role="status"><p>{message}</p><button class="icon-button" type="button" aria-label={localizeUi('Đóng thông báo')} onclick={() => message = ''}><X size={18} aria-hidden="true" /></button></div>{/if}
         <section class="storage-details">
           <h3>{localizeUi('Đọc để chép')}</h3>
           <p>{localizeUi('Dùng trình đọc Kinh sách. Ưu tiên giọng ngoại tuyến đã cài trên thiết bị.')}</p>
-          <div class="setting-row"><span>{localizeUi('Giọng đọc')}</span>{#if nativeSpeechSettings}<button type="button" onclick={openSpeechSettings}>{localizeUi('Cài đặt giọng thiết bị')}<ChevronRight size={16} aria-hidden="true" /></button>{:else}<span class="muted">{localizeUi('Mặc định thiết bị')}</span>{/if}</div>
+          <div class="setting-row"><span>{localizeUi('Giọng đọc')}</span>{#if nativeSpeechSettings}<button type="button" onclick={openSpeechSettings}>{localizeUi('Cài đặt giọng thiết bị')}<ChevronRight size={16} aria-hidden="true" /></button>{:else if iosSpeechGuidance}<span class="muted">{localizeUi('Cài đặt iPhone → Trợ năng → Nội dung được đọc')}</span>{:else}<span class="muted">{localizeUi('Mặc định thiết bị')}</span>{/if}</div>
           <div class="setting-row"><label for="copy-speech-rate">{localizeUi('Tốc độ đọc')}</label>
           <select id="copy-speech-rate" bind:value={speechRate} onchange={(event) => sampleSpeech.setRate(Number(event.currentTarget.value))}>{#each [0.3, 0.5, 0.8, 1, 1.2, 1.5] as rate (rate)}<option value={rate}>{rate}×</option>{/each}</select></div>
         </section>
         {#if chapter && draft}
-          <section class="storage-details"><fieldset class="paper-picker"><legend>{localizeUi('Nền giấy')}</legend><div>{#each [{id:'white',label:'Trắng'},{id:'cream',label:'Kem'},{id:'gray',label:'Xám'}] as option (option.id)}<button type="button" class:chosen={paper === option.id} aria-pressed={paper === option.id} onclick={() => choosePaper(option.id as typeof paper)}><span class="paper-swatch" data-paper={option.id} aria-hidden="true">≡</span>{localizeUi(option.label)}{#if paper === option.id}<Check size={16} aria-hidden="true" />{/if}</button>{/each}</div></fieldset></section>
+          <section class="storage-details">
+            <fieldset class="paper-picker">
+              <legend>{localizeUi('Nền giao diện')}</legend>
+              <div>
+                {#each paperChoices as choice (choice)}
+                  <button type="button" class:chosen={paperChoice === choice} aria-pressed={paperChoice === choice} onclick={() => choosePaper(choice)}>
+                    <span class="paper-swatch" data-paper={choice} aria-hidden="true"></span>
+                    {localizeUi(paperLabels[choice])}
+                    {#if paperChoice === choice}<Check size={16} aria-hidden="true" />{/if}
+                  </button>
+                {/each}
+              </div>
+            </fieldset>
+          </section>
           <section class="mobile-writing-options storage-details">
             <h3>{localizeUi('Hiển thị')}</h3>
-            
-            <label for="mobile-copy-block">{localizeUi('Đoạn')}</label>
-            <select id="mobile-copy-block" value={block} onchange={e => goBlock(Number(e.currentTarget.value))}>{#each chapter.blocks as _, i}<option value={i}>{i + 1} / {chapter.blocks.length}</option>{/each}</select>
             <label for="mobile-copy-font">{localizeUi('Phông chữ')}</label>
             <select id="mobile-copy-font" value={selectedFont} onchange={chooseFont}>{#each fontOptions as font}<option value={font.id}>{localizeUi(font.name)}</option>{/each}</select>
             <label for="mobile-source-size">{localizeUi('Cỡ chữ kinh mẫu')}</label>
             <select id="mobile-source-size" value={sourceFontSize} onchange={e => sourceFontSize = Number(e.currentTarget.value)}>{#each [14,16,18,20,22,24,26,28,30,32,34,36,38,40] as size}<option value={size}>{size}px</option>{/each}</select>
             <label for="mobile-editor-size">{localizeUi('Cỡ chữ bản chép')}</label>
-            <select id="mobile-editor-size" value={editorFontSize} disabled={composing} onchange={e => changeEditorFontSize(Number(e.currentTarget.value) - editorFontSize)}>{#each [14,16,18,20,22,24,26,28,30,32,34,36,38,40] as size}<option value={size}>{size}px</option>{/each}</select>
+            <select id="mobile-editor-size" value={editorFontSize} onchange={e => changeEditorFontSize(Number(e.currentTarget.value) - editorFontSize)}>{#each [14,16,18,20,22,24,26,28,30,32,34,36,38,40] as size}<option value={size}>{size}px</option>{/each}</select>
             <label for="copy-line-spacing">{localizeUi('Khoảng cách dòng')}</label>
-            <select id="copy-line-spacing" bind:value={lineSpacing} onchange={scheduleEditorReflow}>{#each [1.5,1.8,1.9,2] as spacing (spacing)}<option value={spacing}>{spacing}×</option>{/each}</select>
+            <select id="copy-line-spacing" bind:value={lineSpacing} onchange={scheduleEditorReflow}>{#each [1.5,1.8,1.9,2,2.2,2.5,3] as spacing (spacing)}<option value={spacing}>{spacing}×</option>{/each}</select>
           </section>
         {/if}
-        <section class="storage-details">{#if canPaste}<div class="admin-copy-actions"><button type="button" onclick={() => copyReference()}>{localizeUi('Sao chép đoạn kinh mẫu')}</button><button type="button" onclick={() => copyReference(true)}>{localizeUi('Sao chép toàn bộ kinh mẫu')}</button></div>{/if}<p>{localizeUi('Đạt từ 90% được ghi nhận hoàn thành. Rà soát chỉ để tham khảo.')}</p><h3>{localizeUi('Bản chép được lưu ở đâu?')}</h3><p>{localizeUi(COPY_NOTICE)}</p><p>{draft?.savedAt ? localizeUi('Bản hệ thống: {0}', formatTime(draft.savedAt)) : localizeUi('Chưa lưu lên hệ thống')}</p><p>{!owner ? localizeUi('Đăng nhập để lưu vào tài khoản.') : localizeUi('Bạn có thể lưu cả khi chép dở.')}</p>{#if draft?.pending || draft?.savedAt}<button type="button" disabled={networkBusy} onclick={keepSeparateCopy}>{localizeUi('Giữ bản trên máy thành lượt chép riêng')}</button>{/if}</section>
-        {#if draft?.previousRuns?.length || archivePreview}<section class="storage-details"><h3>{localizeUi('Lượt chép trước trên máy')}</h3>{#if draft?.previousRuns?.length}<div class="previous-runs">{#each [...draft.previousRuns].reverse() as runId, index (runId)}<button type="button" onclick={() => previewPrevious(runId)}>{localizeUi('Xem lượt chép {0}', draft.previousRuns!.length - index)}</button>{/each}</div>{/if}{#if archivePreview}<p>{localizeUi('Bản chép cũ được giữ nguyên; lượt hiện tại không thay đổi.')}</p><div class="archive-preview">{#each archivePreview.texts as copied, index (index)}<p>{copied}</p>{/each}</div>{/if}</section>{/if}
-        <section class="cloud-panel"><h3>{localizeUi('Bản đã lưu trong tài khoản')}</h3><p>{localizeUi('Chỉ tải khi bạn bấm xem. Bản dở trên thiết bị khác chưa bấm lưu sẽ không có ở đây.')}</p><button type="button" onclick={() => listCloud()} disabled={cloud.isFetching || networkBusy}>{localizeUi('Xem bản đã lưu trên hệ thống')}</button>{#if cloud.isFetching}<p role="status">{localizeUi('Đang tải danh sách…')}</p>{/if}{#if cloud.error}<p class="error" role="alert">{cloud.error.message}</p>{/if}{#if owner && cloud.data}<ul>{#each cloud.data.copies as copy}<li><span>{formatTime(copy.savedAt)} · {copy.complete ? localizeUi('Đã hoàn thành') : localizeUi('Đang chép')}</span><button type="button" disabled={networkBusy || copy.sourceVersion !== book?.version} onclick={() => restore(copy.runId)}>{localizeUi('Mở bản này')}</button></li>{:else}<li>{localizeUi('Không có bản lưu khác của phẩm/quyển này.')}</li>{/each}</ul>{#if cloud.data.nextCursor}<button type="button" disabled={cloud.isFetching || networkBusy} onclick={() => listCloud(cloud.data!.nextCursor!)}>{localizeUi('Xem bản cũ hơn')}</button>{/if}{/if}</section>
+        <section class="storage-details">{#if canPaste}<div class="admin-copy-actions"><button type="button" onclick={() => copyReference()}>{localizeUi('Sao chép đoạn kinh mẫu')}</button><button type="button" onclick={() => copyReference(true)}>{localizeUi('Sao chép toàn bộ kinh mẫu')}</button></div>{/if}<p>{localizeUi('Đạt từ 90% được ghi nhận hoàn thành. Rà soát chỉ để tham khảo.')}</p><h3>{localizeUi('Bản chép được lưu ở đâu?')}</h3><p>{localizeUi(COPY_NOTICE)}</p><p>{draft?.savedAt ? localizeUi('Bản hệ thống: {0}', formatTime(draft.savedAt)) : localizeUi('Chưa lưu lên hệ thống')}</p><p>{!owner ? localizeUi('Đăng nhập để lưu vào tài khoản.') : localizeUi('Bạn có thể lưu cả khi chép dở.')}</p>{#if draft?.pending || draft?.savedAt}<button type="button" disabled={networkBusy} onclick={keepSeparateCopy}>{localizeUi('Giữ bản trên máy thành lượt chép riêng')}</button>{/if}{#if guestDraft?.texts.some(Boolean)}<button type="button" class="adopt-guest-option-btn" disabled={networkBusy} onclick={() => { toggleOptions(); void adoptGuest(); }}>{localizeUi('Tiếp tục bản chép khách trong tài khoản')}</button>{/if}</section>
+        {#if draft?.unsentBackupRunId || (unsentEdition && unsentEdition !== book?.version)}<section class="storage-details"><h3>{localizeUi('Nháp chưa gửi trên thiết bị')}</h3><p>{localizeUi('Nháp được giữ riêng trước khi mở bản máy chủ.')}</p><button type="button" disabled={loading || networkBusy || restarting} onclick={recoverUnsentCopy}>{localizeUi('Mở nháp chưa gửi')}</button></section>{/if}
+        {#if draft?.previousRuns?.length || archivePreview}<section class="storage-details"><h3>{localizeUi('Lượt chép trước trên máy')}</h3>{#if draft?.previousRuns?.length}<div class="previous-runs">{#each draft.previousRuns.slice(-1) as runId (runId)}<button type="button" onclick={() => previewPrevious(runId)}>{localizeUi('Xem lượt chép gần nhất')}</button>{/each}</div>{/if}{#if archivePreview}<p>{localizeUi('Bản chép cũ được giữ nguyên; lượt hiện tại không thay đổi.')}</p><div class="archive-preview">{#each archivePreview.texts as copied, index (index)}<p>{copied}</p>{/each}</div>{/if}</section>{/if}
+        <section class="cloud-panel"><h3>{localizeUi('Bản đã lưu trong tài khoản')}</h3><p>{localizeUi('Bản lưu gần nhất tự mở khi vào mục này. Chưa bấm Lưu thì nội dung chỉ ở trên máy.')}</p><button type="button" onclick={() => listCloud()} disabled={cloud.isFetching || networkBusy}>{localizeUi('Xem bản đã lưu trên hệ thống')}</button>{#if cloud.isFetching}<p role="status">{localizeUi('Đang tải danh sách…')}</p>{/if}{#if cloud.error}<p class="error" role="alert">{cloud.error.message}</p>{/if}{#if owner && cloud.data}<ul>{#each cloud.data.copies as copy}<li><span>{formatTime(copy.savedAt)} · {copy.complete ? localizeUi('Đã hoàn thành') : localizeUi('Đang chép')}</span><button type="button" disabled={networkBusy} onclick={() => restore(copy.runId)}>{localizeUi('Mở bản này')}</button></li>{:else}<li>{localizeUi('Không có bản lưu khác của phẩm/quyển này.')}</li>{/each}</ul>{#if cloud.data.nextCursor}<button type="button" disabled={cloud.isFetching || networkBusy} onclick={() => listCloud(cloud.data!.nextCursor!)}>{localizeUi('Xem bản cũ hơn')}</button>{/if}{/if}</section>
         <p class="edition-note">{localizeUi('Bản chép theo văn bản đang có trong Tu tập, gồm cả nghi thức mở đầu/kết thúc của từng phẩm/quyển. Đối chiếu theo đúng bản này; không tự sửa cách viết cổ.')}</p>
       </div>
     {/if}
   {/if}
+
+  {#if saveFeedback}
+    <dialog class="copy-save-dialog copy-save-feedback" data-dialog-glass class:copy-save-feedback--error={saveFeedback.tone === 'error'} use:modalDialog oncancel={() => saveFeedback = null} aria-labelledby="copy-save-feedback-title">
+      <div class="copy-save-dialog-header">
+        <h2 id="copy-save-feedback-title">{saveFeedback.title}</h2>
+        <button class="icon-button copy-save-dialog-close" type="button" aria-label={localizeUi('Đóng')} onclick={() => saveFeedback = null}><X size={20} aria-hidden="true" /></button>
+      </div>
+      <p role={saveFeedback.tone === 'error' ? 'alert' : 'status'}>{saveFeedback.body}</p>
+      <div class="copy-save-dialog-actions">
+        <button class="primary" type="button" data-modal-focus onclick={() => saveFeedback = null}>{localizeUi('Đóng')}</button>
+      </div>
+    </dialog>
+  {/if}
+  {#if leaveChoiceOpen}
+    <dialog class="copy-save-dialog" data-dialog-glass use:modalDialog oncancel={() => finishLeaveChoice('stay')} aria-labelledby="copy-leave-title">
+      <div class="copy-save-dialog-header">
+        <h2 id="copy-leave-title">{localizeUi('Lưu bản chép trước khi rời?')}</h2>
+        <button class="icon-button copy-save-dialog-close" type="button" aria-label={localizeUi('Ở lại')} onclick={() => finishLeaveChoice('stay')}><X size={20} aria-hidden="true" /></button>
+      </div>
+      <p>{localizeUi(localError || localSavePending ? 'Bản chép chưa lưu xong trên thiết bị. Bạn có muốn lưu lên máy chủ trước khi rời?' : 'Bản chép đã tự lưu trên máy. Bạn có muốn lưu lên máy chủ để mở tiếp trên thiết bị khác?')}</p>
+      <div class="copy-save-dialog-actions">
+        <button type="button" onclick={() => finishLeaveChoice('local')}>{localizeUi('Rời không lưu')}</button>
+        <button class="primary" type="button" onclick={() => finishLeaveChoice('save')}>{localizeUi('Lưu và rời')}</button>
+      </div>
+    </dialog>
+  {/if}
+  {#if cloudChoiceOpen}
+    <dialog class="copy-save-dialog" data-dialog-glass use:modalDialog oncancel={() => finishCloudChoice(false)} aria-labelledby="copy-cloud-choice-title">
+      <h2 id="copy-cloud-choice-title">{localizeUi('Có phần chép mới chưa lưu lên máy chủ')}</h2>
+      <p>{localizeUi('Bạn muốn mở bản đã lưu hay tiếp tục phần mới trên thiết bị? Nháp mới vẫn được giữ khi mở bản máy chủ.')}</p>
+      <div class="copy-save-dialog-actions">
+        <button type="button" onclick={() => finishCloudChoice(false)}>{localizeUi('Giữ nháp trên thiết bị')}</button>
+        <button class="primary" type="button" onclick={() => finishCloudChoice(true)}>{localizeUi('Mở bản đã lưu')}</button>
+      </div>
+    </dialog>
+  {/if}
+  {#if sourceTocOpen}
+    <dialog class="copy-reference-toc-dialog" data-dialog-glass id="copy-reference-toc" bind:this={sourceTocElement} use:modalDialog aria-labelledby="copy-reference-toc-heading" tabindex="-1" onclick={(event) => { if (event.target === event.currentTarget) closeSourceToc(); }} oncancel={(event) => { event.preventDefault(); closeSourceToc(); }} onkeydown={(event) => event.stopPropagation()}>
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <header class="copy-reference-toc-heading"><h2 id="copy-reference-toc-heading">{localizeUi('Mục lục kinh mẫu')}</h2><button class="icon-button" type="button" data-modal-focus aria-label={localizeUi('Đóng')} onclick={() => closeSourceToc()}><X size={20} aria-hidden="true" /></button></header>
+      <nav class="tt-scroll-thin" aria-label={localizeUi('Mục lục kinh mẫu')}>
+        {#each referenceSections as item, position (item.id)}
+          <button type="button" class:current={item.id === referenceSection?.id} aria-current={item.id === referenceSection?.id ? 'true' : undefined} disabled={!referenceNavigationReady} onclick={() => chooseReference(position)}>
+            <span>{position + 1}. {item.title}{referenceIsComplete(item) ? ' ✓' : ''}</span>
+            {#if item.id === referenceSection?.id}<small><Check size={14} aria-hidden="true" />{localizeUi('Đang xem')}</small>{/if}
+          </button>
+        {/each}
+      </nav>
+    </dialog>
+  {/if}
+  {#if fontSheetOpen}
+    <dialog class="bottom-sheet-dialog" data-dialog-glass use:modalDialog onclick={(event) => { if (event.target === event.currentTarget) closeFontSheet(); }} oncancel={(event) => { event.preventDefault(); closeFontSheet(); }}>
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h3>{localizeUi('Chọn phông chữ')}</h3>
+        <button type="button" class="icon-button" onclick={closeFontSheet} aria-label={localizeUi('Đóng')}><X size={20} aria-hidden="true" /></button>
+      </div>
+      <div class="sheet-list" role="listbox" aria-label={localizeUi('Danh sách phông chữ')}>
+        {#each fontOptions as font (font.id)}
+          <button
+            type="button"
+            class="sheet-item"
+            class:selected={font.id === selectedFont}
+            role="option"
+            aria-selected={font.id === selectedFont}
+            onclick={() => void selectFontAndClose(font.id)}
+          >
+            <span class="sheet-item-label" style:font-family={font.family}>{localizeUi(font.name)}</span>
+            {#if font.id === selectedFont}
+              <Check size={18} class="check-mark" aria-hidden="true" />
+            {/if}
+          </button>
+        {/each}
+      </div>
+    </dialog>
+  {/if}
+
+  {#if sizeSheetOpen}
+    <dialog class="bottom-sheet-dialog" data-dialog-glass use:modalDialog onclick={(event) => { if (event.target === event.currentTarget) closeSizeSheet(); }} oncancel={(event) => { event.preventDefault(); closeSizeSheet(); }}>
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h3>{localizeUi('Chọn cỡ chữ bản chép')}</h3>
+        <button type="button" class="icon-button" onclick={closeSizeSheet} aria-label={localizeUi('Đóng')}><X size={20} aria-hidden="true" /></button>
+      </div>
+      <div class="sheet-grid" role="listbox" aria-label={localizeUi('Danh sách cỡ chữ')}>
+        {#each [14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40] as size (size)}
+          <button
+            type="button"
+            class="sheet-size-btn"
+            class:selected={size === editorFontSize}
+            role="option"
+            aria-selected={size === editorFontSize}
+            onclick={() => void selectSizeAndClose(size)}
+          >
+            {size}px
+          </button>
+        {/each}
+      </div>
+    </dialog>
+  {/if}
 </div>
 
 <style>
-  .issues{color:var(--text)}
-  .ghost-toggle-btn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:var(--radius-sm) calc(var(--radius-sm) * 2);font-size:var(--font-size-meta);font-weight:600;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg2);color:var(--text2);cursor:pointer;transition:background .15s,color .15s,border-color .15s;white-space:nowrap}
-  .ghost-toggle-btn:hover{background:var(--bg3);color:var(--text)}
-  .ghost-toggle-btn[aria-pressed="true"]{background:var(--gold-light,var(--bg3));border-color:var(--gold);color:var(--brown);font-weight:700}
-  .compact-editor-display{display:none}
-  @media(max-width:700px){
-    .copy-writing .compact-editor-display{display:flex;gap:calc(var(--space-page) / 5);min-width:0}
-    .copy-writing .compact-editor-display select{min-height:44px;padding:calc(var(--space-page) / 5);font-size:11px;min-width:0;border-radius:var(--radius-sm);color:var(--text);background:var(--bg2)}
-    .copy-writing .compact-editor-display select:first-child{width:86px}
-    .copy-writing .compact-editor-display select:last-child{width:48px}
-    .copy-writing .editor-heading>label{min-width:0;flex:1;line-height:1.4}
-    .copy-writing .editor-tools>.icon-button{min-width:44px!important;min-height:44px!important}
-    .copy-writing .editor-tools{flex-shrink:0}
+  /* Thin 4px scrollbars without OS arrow buttons */
+  .tt-scroll-thin::-webkit-scrollbar,.sheet-list::-webkit-scrollbar,.sheet-grid::-webkit-scrollbar,.copy-review-body::-webkit-scrollbar{width:4px;height:4px}
+  .tt-scroll-thin::-webkit-scrollbar-button,.sheet-list::-webkit-scrollbar-button,.sheet-grid::-webkit-scrollbar-button,.copy-review-body::-webkit-scrollbar-button{display:none;width:0;height:0}
+  .tt-scroll-thin::-webkit-scrollbar-track,.sheet-list::-webkit-scrollbar-track,.sheet-grid::-webkit-scrollbar-track,.copy-review-body::-webkit-scrollbar-track{background:transparent}
+  .tt-scroll-thin::-webkit-scrollbar-thumb,.sheet-list::-webkit-scrollbar-thumb,.sheet-grid::-webkit-scrollbar-thumb,.copy-review-body::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text2) 32%,transparent);border-radius:999px}
+  .tt-scroll-thin::-webkit-scrollbar-thumb:hover,.sheet-list::-webkit-scrollbar-thumb:hover,.sheet-grid::-webkit-scrollbar-thumb:hover,.copy-review-body::-webkit-scrollbar-thumb:hover{background:var(--gold)}
+  @supports not selector(::-webkit-scrollbar){
+    .tt-scroll-thin,.sheet-list,.sheet-grid,.copy-review-body{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text2) 32%,transparent) transparent}
   }
+
+  /* Bottom sheet picker */
+  .bottom-sheet-dialog{position:fixed;inset:auto 0 0 0;margin:0 auto;width:100%;max-width:500px;box-sizing:border-box;padding:12px 18px max(18px,env(safe-area-inset-bottom,0px));background:var(--card);border:1px solid var(--border);border-bottom:none;border-radius:22px 22px 0 0;box-shadow:0 -8px 32px rgba(0,0,0,.28);animation:sheetSlideUp .22s cubic-bezier(.16,1,.3,1);z-index:1000}
+  .bottom-sheet-dialog::backdrop{background:var(--practice-dialog-backdrop,rgba(0,0,0,.5));backdrop-filter:blur(4px)}
+  @keyframes sheetSlideUp{from{transform:translateY(100%);opacity:0}to{transform:translateY(0);opacity:1}}
+  .sheet-handle{width:36px;height:4px;border-radius:2px;background:var(--border2);margin:0 auto 10px}
+  .sheet-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .sheet-header h3{margin:0;font-size:16px;font-weight:700;color:var(--text)}
+  .sheet-list{display:flex;flex-direction:column;gap:6px;max-height:50vh;max-height:50dvh;overflow-y:auto}
+  .sheet-item{display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:10px 14px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--bg2);color:var(--text);font-size:15px;cursor:pointer;transition:background .15s,border-color .15s}
+  .sheet-item.selected{background:var(--gold-light);border-color:var(--gold);color:var(--brown);font-weight:700}
+  .sheet-item :global(.check-mark){color:var(--gold)}
+  .sheet-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-height:50vh;max-height:50dvh;overflow-y:auto;padding:4px 0}
+  .sheet-size-btn{min-height:46px;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg2);color:var(--text);font-size:15px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}
+  .sheet-size-btn.selected{background:var(--gold);border-color:var(--gold);color:var(--on-gold);font-weight:700}
+
   .completion-banner.book-complete{flex-direction:column;align-items:stretch}
   .book-complete strong{display:block;text-align:center;font-weight:700}
-  .keyboard-open .book-run-progress{display:none}
-  .book-run-progress{color:var(--text2);margin:0;flex-shrink:0}
   .book-run-actions{display:flex;gap:calc(var(--space-page) * .4);flex-wrap:wrap;align-items:center}
-  @media(max-width:700px){.book-run-actions{flex-direction:column;align-items:stretch}}
   .book-run-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:calc(var(--space-page) * .4);border:1px solid var(--border);border-radius:var(--radius-control);color:var(--text);text-decoration:none}
-  .choose-header h1,.selection-section h2,.notice h2,.options-panel h2,.options-panel h3{font-weight:700;text-align:center}
+  .choose-header h1,.selection-section h2,.notice h2{font-weight:700;text-align:center}
   .choose-header p,.notice p,.storage-details>p,.cloud-panel>p,.edition-note{text-align:justify}
+  .choose-header .copy-book-title,#copy-preparation-book{font-weight:700;text-align:center;text-transform:uppercase;margin-inline:auto}
+
   /* Giấy vẫn sáng trong chế độ tối; chữ trên giấy dùng màu mực riêng. */
-  .copy-writing .source-panel h2 small,.copy-writing .copy-note,.copy-writing .review-actions .muted,.copy-writing .review-actions strong,.copy-writing .review-success{color:var(--copy-paper-ink)}
-  .copy-writing .editor-tools>.icon-button{color:var(--text)}
-  .mobile-writing-options{display:none}
+  .copy-writing .review-actions strong{color:var(--copy-paper-ink)}
   .source-paragraph{margin:0 0 .15em;white-space:pre-line;text-align-last:auto}
   .source-paragraph[style*="justify"]{text-align-last:left}
   .source-paragraph .source-line{margin:0;white-space:normal}
-  .source-word--current{background:var(--gold-light,var(--bg3));border-radius:3px;text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:4px}.admin-copy-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-
-  .copy-note{font-size:10px;line-height:1.4;color:var(--text2);padding:5px 12px;flex-shrink:0}.issues-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.issues-heading button{display:flex;align-items:center;justify-content:center;min-width:32px;min-height:32px;padding:4px}
-
-  .editor-tools{display:flex;align-items:center;justify-content:space-between;gap:14px}.editor-font-controls{border-right:1px solid var(--border);padding-right:12px}.editor-font-controls button{min-width:34px;min-height:34px}.editor-heading{row-gap:3px}
-  @media(max-width:700px){.editor-heading{flex-wrap:wrap}.editor-heading>label{flex-basis:100%;margin-right:0}.editor-tools{width:100%;gap:8px}.editor-font-controls{border:0;padding:0}.editor-font-controls button{min-height:32px;min-width:34px}.editor-tools .editor-pages button{min-height:32px;width:32px}}
-
-  .completion-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0;padding:10px 14px;margin-bottom:8px;border:1px solid var(--gold);border-radius:12px;background:var(--gold-light,var(--bg2));font-size:12px}.completion-banner p{font-size:11px;margin:3px 0 0;color:var(--text2)}.completion-banner button{flex-shrink:0;font-size:12px;font-weight:600}.previous-runs{display:flex;gap:8px;flex-wrap:wrap}.archive-preview{max-height:40vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--border);border-radius:10px;padding:12px}
-
-
-  .selection-progress{margin-top:14px}.progress-row{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;padding:13px 16px;text-align:left;border:1px solid var(--border);border-radius:12px;background:var(--bg2)}.progress-row span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600}.progress-row strong{flex-shrink:0;font-size:16px;color:var(--brown);font-variant-numeric:tabular-nums}
+  .source-guidance{font-style:italic}
+  .source-word--current{background:var(--gold);color:var(--on-gold);border-radius:var(--radius-sm);text-decoration:none}
+  .admin-copy-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .completion-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0;padding:8px 12px;margin-bottom:6px;border:1px solid var(--gold);border-radius:12px;background:var(--gold-light);font-size:12px}
+  .completion-banner p{font-size:11px;margin:2px 0 0;color:var(--text2)}
+  .completion-banner button{flex-shrink:0;font-size:12px;font-weight:600}
+  .previous-runs{display:flex;gap:8px;flex-wrap:wrap}
+  .archive-preview{max-height:40vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--border);border-radius:10px;padding:12px}
+  .selection-progress{margin-top:14px}
+  .progress-row{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;padding:13px 16px;text-align:left;border:1px solid var(--border);border-radius:12px;background:var(--bg2)}
+  .progress-row span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600}
+  .progress-row strong{flex-shrink:0;font-size:16px;color:var(--brown);font-variant-numeric:tabular-nums}
 
   :global(.copying-workspace-open:not(.copying-auth-open) .qts-header),:global(.copying-workspace-open:not(.copying-auth-open) .qts-nav),:global(.copying-workspace-open:not(.copying-auth-open) .tt-topbar),:global(.copying-workspace-open .qts-bottom-nav),:global(:root[data-native-app='true'] .copying-workspace-open .qts-bottom-nav),:global(.copying-workspace-open [data-guest-notice-banner]),:global(.copying-workspace-open .qts-footer){display:none!important}
-  /* Chỉ màn chọn/chuẩn bị dành chỗ theo chiều cao thật của thanh điều hướng. */
-  .copy-page:not(.copy-writing){padding-top:calc(var(--practice-topbar-height,calc(64px + var(--app-safe-top,env(safe-area-inset-top,0px)))) + var(--space-page))}
-  .copy-page{max-width:1040px;margin:0 auto;padding:26px 24px 100px;color:var(--text);font-family:var(--font-ui,inherit)}
-  button,select{font:inherit;color:inherit}button,select{min-height:44px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);padding:10px 14px}button{cursor:pointer}button:disabled{cursor:default;opacity:.45}button:focus-visible,select:focus-visible,.source:focus-visible{outline:3px solid var(--gold);outline-offset:2px}h1,h2,h3,p{margin:0}p{line-height:1.6}h2{font-size:19px}h3{font-size:16px}.muted,.selection-hint,.edition-note{color:var(--text2);font-size:12px}.error{color:var(--danger-text)}.eyebrow{font-size:10px;letter-spacing:.13em;color:var(--text2)}.choose-header h1{font:700 var(--font-size-section-title)/1.3 var(--font-app);margin:8px 0}.choose-header p{color:var(--text2);max-width:550px;font-size:15px}.choose-header h1:focus,.writing-title h1:focus{outline:none}
-  .stepper{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:12px;list-style:none;padding:0;margin:26px 0}.stepper li{display:flex;align-items:center;gap:9px;color:var(--text2);font-size:14px}.stepper li[aria-current]{color:var(--brown);font-weight:700}.stepper span{display:grid;place-items:center;width:28px;height:28px;background:var(--bg3);border-radius:50%;border:1px solid var(--border)}.stepper li[aria-current] span{background:var(--gold);color:var(--on-gold,#fff);border-color:var(--gold)}
-  .selection-section{border:1px solid var(--border);background:var(--bg2);border-radius:22px;padding:26px}.books{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0 24px}.books button{position:relative;display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:20px 18px;gap:12px;border:2px solid var(--border);min-height:160px;background:var(--bg);transition:border-color .15s,background .15s}.books button.active{border-color:var(--gold);background:var(--gold-light,var(--bg3))}.books strong{font-family:var(--font-reader,serif);font-size:17px;line-height:1.5}.book-number,.books small{color:var(--text2);font-size:12px}.books :global(.selected-mark){position:absolute;right:12px;top:15px;color:var(--brown)}.chapter-choice{display:grid;gap:9px}.chapter-choice label{font-size:13px;font-weight:650}.chapter-choice select{width:100%;min-width:0;max-width:100%;padding-right:26px}.primary{display:inline-flex;align-items:center;justify-content:center;gap:10px;background:var(--gold);border-color:var(--gold);color:var(--on-gold,#fff);font-weight:700}.start-copying{width:100%;margin:22px 0 10px;min-height:52px}.selection-hint{text-align:center}.resume-note{font-size:13px;color:var(--brown);margin-top:14px}.notice{margin-top:20px;border-radius:16px;background:var(--bg3);padding:18px 20px;border:1px solid var(--border)}.notice h2{font-size:15px;margin-bottom:8px}.notice p{color:var(--text2);font-size:13px}.notice button{margin-top:12px}
-  .copy-writing{position:fixed;inset:0;top:var(--copy-viewport-top,0px);height:100vh;height:var(--copy-viewport-height,100dvh);max-width:none;width:100%;box-sizing:border-box;z-index:150;background:var(--bg);padding:0 max(20px,calc((100vw - 1440px)/2)) max(10px,env(safe-area-inset-bottom));display:flex;flex-direction:column;overflow:hidden}
-  .writing-bar{display:flex;align-items:center;gap:12px;padding:12px 0 8px;flex-shrink:0}.icon-button{display:inline-flex;align-items:center;justify-content:center;min-width:44px;padding:8px;flex-shrink:0}.writing-title{flex:1;min-width:0}.writing-title h1{font-size:16px;line-height:1.4;margin:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.writing-title p{font-size:11px;color:var(--text2);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.save-button{font-size:12px;max-width:190px}.save-status{display:flex;justify-content:space-between;gap:12px;color:var(--text2);font-size:11px;padding:0 0 10px;flex-shrink:0}.save-status.error{color:var(--danger-text)}.message{display:flex;align-items:flex-start;gap:8px;background:var(--bg3);border-left:3px solid var(--gold);padding:6px 10px;margin:0 0 8px;max-height:20vh;overflow:auto;flex-shrink:0}.message p{font-size:12px;flex:1}.guest-draft{display:flex;align-items:center;gap:10px;font-size:12px;padding:8px;background:var(--bg3);max-height:20vh;overflow:auto;flex-shrink:0}.guest-draft button{font-size:12px}.block-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0}.block-nav{display:flex;align-items:center;gap:8px}.block-nav label{font-size:13px}.block-nav select{max-width:90px;min-width:62px;padding:6px 10px}.font-picker{min-width:0}.font-picker select{width:145px;max-width:100%;font-size:12px;padding:8px}.chapter-progress{display:block;width:100%;height:3px;min-height:3px;margin:10px 0 14px;accent-color:var(--gold);flex-shrink:0}
-  .writing-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:18px;flex:1;min-height:0}.source-panel,.editor-panel{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg2);border:1px solid var(--border);border-radius:16px;overflow:hidden}.panel-heading{display:flex;align-items:center;gap:10px;padding:10px 14px;flex-shrink:0;flex-wrap:wrap}.panel-heading h2,.panel-heading label{font-size:13px;font-weight:700;margin-right:auto}.source-font-controls{display:flex;align-items:center;gap:7px}.source-font-controls button{padding:6px;min-width:40px;min-height:40px;font-size:14px;font-weight:700}.source-font-controls output{font-size:11px;min-width:30px;font-variant-numeric:tabular-nums;text-align:center}.source-toggle{display:flex;align-items:center;gap:5px;border:0;background:none;padding:5px;font-size:11px;min-height:40px}.source{font-family:var(--font-reader,serif);font-size:20px;line-height:1.8;user-select:none;-webkit-user-select:none;overflow-wrap:anywhere;overflow:auto;overscroll-behavior:contain;flex:1;padding:10px 20px 24px;scrollbar-width:thin}.source-line{margin:0 0 .5em;line-height:inherit;white-space:pre-wrap}.source-line:last-child{margin-bottom:0}.review-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border-top:1px solid var(--border);flex-shrink:0}.review-actions button{font-size:12px;padding:8px 12px}.review-actions strong{font-size:11px;color:var(--brown)}.review-actions .muted{font-size:10px}.source-hidden{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.source-hidden .source-panel{align-self:start}.issues{max-height:24vh;overflow:auto;padding:12px 16px;background:var(--bg3);border-top:1px solid var(--border);flex-shrink:0}.issues h3{color:var(--danger-text);font-size:13px}.issues ol{padding-left:20px;margin:6px 0}.issues li{margin:6px 0}.issues button{text-align:left;font-size:12px;overflow-wrap:anywhere;padding:8px;min-height:36px}.review-success{padding:8px 14px;font-size:12px;color:var(--brown)}
-  .options-panel{position:absolute;right:max(16px,calc((100vw - 1440px)/2));top:68px;bottom:max(16px,env(safe-area-inset-bottom));width:min(440px,calc(100% - 32px));z-index:3;overflow:auto;box-sizing:border-box;background:var(--bg2);border:1px solid var(--border);border-radius:18px;box-shadow:0 12px 48px #0003;padding:6px 18px 20px}.options-panel>.panel-heading{position:sticky;top:-6px;z-index:1;background:var(--bg2);padding:8px 0;border-bottom:1px solid var(--border)}.storage-details,.cloud-panel{padding:18px 0;border-bottom:1px solid var(--border)}.options-panel h3{margin-bottom:8px}.options-panel p{font-size:13px;color:var(--text2);margin:8px 0}.options-panel button{font-size:12px}.cloud-panel ul{list-style:none;padding:0}.cloud-panel li{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;margin:12px 0}.edition-note{margin-top:16px!important}
-  @media(max-width:700px){.copy-page{padding:20px 14px 90px}.choose-header h1{font-size:var(--font-size-section-title)}.choose-header p{font-size:var(--font-size-body)}.stepper{margin:20px 0;gap:8px}.stepper li{flex-direction:column;text-align:center;font-size:12px}.selection-section{padding:18px 14px;border-radius:18px}.selection-section h2{font-size:var(--font-size-card-title)}.books{grid-template-columns:1fr;gap:9px;margin:16px 0}.books button{min-height:78px;padding:12px 34px 12px 13px;display:grid;grid-template-columns:24px 1fr;gap:4px 10px}.books strong{font-size:15px}.books small{grid-column:2}.book-number{align-self:center}.chapter-choice select{font-size:12px}.selection-hint{font-size:11px}.copy-writing{padding:0 10px max(6px,env(safe-area-inset-bottom))}.writing-bar{padding:7px 0 5px;gap:6px}.writing-title h1{font-size:12px}.writing-title p{display:none}.writing-title .eyebrow{font-size:8px}.writing-bar .icon-button{min-width:40px;min-height:40px;padding:7px}.save-button{max-width:105px;font-size:10px;padding:7px 9px;min-height:40px;line-height:1.4}.save-status{font-size:10px;padding-bottom:6px}.account-note{max-width:52%;text-align:right}.block-toolbar{gap:5px}.block-nav{gap:5px}.block-nav label{font-size:12px}.block-nav .icon-button{min-width:36px;min-height:36px;padding:4px}.block-nav select{min-height:36px;min-width:58px;font-size:12px;padding:5px}.font-picker select{width:120px;min-height:36px;font-size:11px;padding:5px}.chapter-progress{margin:5px 0 8px}.writing-grid,.source-hidden{display:flex;flex-direction:column;gap:8px}.source-panel{flex:0 1 auto;max-height:36%;border-radius:12px}.source-hidden .source-panel{align-self:stretch;max-height:none;flex-shrink:0}.panel-heading{padding:5px 9px;gap:5px;flex-wrap:nowrap}.panel-heading h2,.panel-heading label{font-size:12px}.source-font-controls{gap:3px}.source-font-controls button{min-width:36px;min-height:36px;font-size:12px;padding:5px}.source-font-controls output{font-size:10px;min-width:28px}.source-toggle{font-size:10px;min-height:36px;padding:4px;gap:2px}.source-toggle :global(svg){width:12px}.source{max-height:20vh;max-height:20dvh;padding:4px 12px 12px;flex:0 1 auto;line-height:1.7}.editor-panel{flex:1;border-radius:12px}.review-actions{padding:5px 8px;gap:6px}.review-actions button{font-size:11px;min-height:36px;padding:7px 10px}.review-actions .muted{font-size:9px}.options-panel{top:55px;right:10px;bottom:8px;width:calc(100% - 20px)}.issues{max-height:20vh;padding:8px 12px}.message p,.guest-draft{font-size:11px}.guest-draft button{font-size:10px;padding:6px}}
-  .source.admin-copy{user-select:text;-webkit-user-select:text}.source-line--current{background:var(--gold-light,var(--bg3));box-shadow:-3px 0 0 var(--gold);border-radius:3px}.source-panel h2 small{font:400 10px/1.2 var(--font-ui,inherit);color:var(--text2);white-space:nowrap}
-  .editor-pages{display:flex;align-items:center;gap:5px}.editor-pages button{display:flex;align-items:center;justify-content:center;padding:4px;min-width:34px;min-height:34px}.editor-pages output{font-size:11px;min-width:34px;text-align:center;font-variant-numeric:tabular-nums}
-  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.keyboard-open .source{max-height:64px}.keyboard-open .source-panel{max-height:32%}.keyboard-open .review-actions .muted,.keyboard-open .account-note,.keyboard-open .writing-title .eyebrow{display:none}
-  @media(max-height:520px){.writing-title .eyebrow,.save-status .account-note{display:none}.writing-bar{padding:3px 0}.source-panel{max-height:32%}.source{max-height:14dvh}.chapter-progress{margin:3px 0}.panel-heading{padding-block:3px}.review-actions{padding-block:3px}}
-  @media(max-width:700px){
-    .mobile-writing-options{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center;gap:12px 8px}
-    .mobile-writing-options label{font-size:12px}
-    .mobile-writing-options select{min-width:0;width:100%;min-height:40px;font-size:13px}
-    .copy-writing .block-toolbar,.copy-writing .source-font-controls,.copy-writing .writing-title .eyebrow,.copy-writing .account-note{display:none}
-    .copy-writing{padding-inline:6px}
-    .copy-writing .writing-bar{gap:5px;padding:4px 0}
-    .copy-writing .writing-bar .icon-button{min-width:36px;min-height:36px;padding:6px}
-    .copy-writing .save-button{min-height:36px;max-width:96px;font-size:10px;padding:5px 7px}
-    .copy-writing .save-status{font-size:10px;padding-bottom:3px}
-    .copy-writing .chapter-progress{margin:2px 0 5px}
-    .copy-writing .panel-heading{padding:3px 8px;min-height:34px;flex-wrap:nowrap}
-    .copy-writing .editor-heading>label{flex-basis:auto;margin-right:auto}
-    .copy-writing .editor-tools{width:auto;gap:4px}
-    .copy-writing .editor-tools>.icon-button{min-width:34px;min-height:34px;padding:5px}
-    .copy-writing .editor-tools>.ghost-toggle-btn{min-height:44px;padding:4px 7px;font-size:11px}
-    @media(max-width:360px){
-      .compact-editor-display select:first-child{width:68px}
-      .compact-editor-display select:last-child{width:44px}
-      .ghost-toggle-btn{padding:3px 5px;font-size:10px}
-      .editor-heading>label{font-size:11px}
-    }
-    .copy-writing .source-panel,.copy-writing .editor-panel{border-radius:8px}
-    .copy-writing .source-toggle{min-height:34px}
-    .copy-writing .copy-note{display:none}
-    .keyboard-open.copy-writing{padding:0 6px max(2px,env(safe-area-inset-bottom))}
-    .keyboard-open .writing-bar{padding:3px 0;gap:5px}
-    .keyboard-open .writing-bar .icon-button{min-width:32px;min-height:32px;padding:4px}
-    .keyboard-open .save-button{min-height:32px;padding:4px 7px}
-    .keyboard-open .save-status{font-size:9px;padding-bottom:2px}
-    .keyboard-open .block-toolbar,.keyboard-open .source-font-controls,.keyboard-open .copy-note{display:none}
-    .keyboard-open .chapter-progress{margin:2px 0 4px}
-    .keyboard-open .writing-grid{gap:5px}
-    .keyboard-open .source-panel{flex:0 0 36%;max-height:36%;border-radius:8px}
-    .keyboard-open .source-hidden .source-panel{flex:0 0 auto}
-    .keyboard-open .source{flex:1;min-height:0;max-height:none;padding:3px 10px 6px;line-height:1.5}
-    .keyboard-open .panel-heading{min-height:28px;padding:2px 8px}
-    .keyboard-open .source-toggle{min-height:28px}
-    .keyboard-open .editor-panel{flex:1;min-height:0;border-radius:8px}
-    .keyboard-open .review-actions{padding:2px 6px}
-    .keyboard-open .review-actions button{min-height:28px;padding:3px 8px;font-size:10px}
+  .copy-page:not(.copy-writing){padding-top:var(--space-page)}
+  .copy-page{max-width:1040px;margin:0 auto;padding:26px 24px 100px;color:var(--text);font-family:var(--font-ui,inherit);--copy-paper:var(--bg);--copy-paper-ink:var(--text);--copy-paper-rule:var(--border2)}
+  button,select{font:inherit;color:inherit;min-height:44px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);padding:10px 14px}
+  button{cursor:pointer}
+  button:disabled{cursor:default;opacity:.45}
+  button:focus-visible,select:focus-visible,.source:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+  h1,h2,h3,p{margin:0}
+  p{line-height:1.6}
+  h2{font-size:19px}
+  h3{font-size:16px}
+  .muted,.selection-hint,.edition-note{color:var(--text2);font-size:12px}
+  .error{color:var(--danger-text)}
+  .eyebrow{font-size:10px;letter-spacing:.13em;color:var(--text2)}
+  .choose-header{text-align:center}
+  .choose-header h1{font:700 var(--font-size-section-title)/1.3 var(--font-app);margin:8px 0}
+  .choose-header p{color:var(--text2);max-width:550px;font-size:15px;margin-inline:auto;text-align:center}
+  .choose-header h1:focus,.writing-title h1:focus{outline:none}
+  .stepper{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:10px;list-style:none;padding:0;max-width:520px;margin:18px auto 20px}
+  .stepper li{display:flex;align-items:center;justify-content:center;gap:9px;color:var(--text2);font-size:var(--font-size-label);font-weight:600}
+  .stepper li[aria-current]{color:var(--brown);font-weight:700}
+  .stepper span{display:grid;place-items:center;width:28px;height:28px;background:var(--bg3);border-radius:50%;border:1px solid var(--border)}
+  .stepper li[aria-current] span{background:var(--gold);color:var(--on-gold,#fff);border-color:var(--gold)}
+  .selection-section{border:1px solid var(--border);background:var(--card);border-radius:var(--radius-card);padding:20px;box-shadow:var(--shadow-sm)}
+  .books{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 18px}
+  .books button{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr);align-items:start;text-align:left;padding:14px 36px 14px 14px;gap:3px 12px;border:1.5px solid var(--border);border-radius:var(--radius-control);min-height:82px;background:var(--bg);transition:border-color .15s,background .15s}
+  .books button.active{border-color:var(--gold);background:var(--gold-light);box-shadow:var(--shadow-sm)}
+  .books strong{font-family:var(--font-reader,serif);font-size:var(--font-size-card-title);line-height:1.45;text-transform:uppercase}
+  .book-number,.books small{color:var(--text2);font-size:12px}
+  .books .book-number{grid-row:1 / 3;display:grid;place-items:center;width:28px;height:28px;border-radius:var(--radius-sm);background:var(--bg3);color:var(--brown);font-weight:700;flex-shrink:0;margin-top:2px}
+  .books small{grid-column:2}
+  .books button.active .book-number{background:var(--gold);color:var(--on-gold)}
+  .books :global(.selected-mark){position:absolute;right:12px;top:15px;color:var(--brown)}
+  .chapter-choice-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-control);padding:14px;display:grid;gap:10px}
+  .chapter-choice{display:grid;gap:9px}
+  .chapter-choice label{font-size:13px;font-weight:650}
+  .chapter-choice select{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis;padding-right:36px;background:var(--card);border-radius:var(--radius)}
+  .chapter-choice-card .selection-progress{margin-top:2px;display:grid;gap:6px}
+  .chapter-choice-card .progress-row{padding:8px 12px;min-height:44px;border-radius:var(--radius);background:var(--card);border-color:var(--border2)}
+  .chapter-choice-card .progress-row span{text-transform:uppercase;font-size:var(--font-size-label);color:var(--text2)}
+  .chapter-choice-card .progress-row strong{font-size:var(--font-size-card-title);color:var(--brown)}
+  .progress-rail{height:4px;border-radius:var(--radius-pill);background:var(--border2);overflow:hidden}
+  .progress-rail>span{display:block;height:100%;background:var(--gold);border-radius:var(--radius-pill);transition:width var(--motion-fast) var(--ease-standard)}
+  .chapter-choice-card .resume-note{margin-top:0;font-size:var(--font-size-label);font-weight:600}
+  .primary{display:inline-flex;align-items:center;justify-content:center;gap:10px;background:var(--gold);border-color:var(--gold);color:var(--on-gold,#fff);font-weight:700}
+  .start-copying{width:100%;margin:16px 0 8px;min-height:52px;border-radius:var(--radius-control)}
+  .selection-hint{text-align:center}
+  .resume-note{font-size:13px;color:var(--brown);margin-top:14px}
+  .notice{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:14px;padding:12px 16px;border-radius:var(--radius-control);background:var(--bg2);border:1px solid var(--border)}
+  .notice-body{flex:1;min-width:0}
+  .notice h2{font-size:var(--font-size-label);text-align:left;margin-bottom:4px;color:var(--brown)}
+  .notice p{font-size:var(--font-size-meta);line-height:1.5;text-align:left}
+  .notice button{margin-top:0;flex-shrink:0;background:var(--card);font-size:var(--font-size-label);font-weight:600}
+
+  /* Fullscreen writing workspace shell */
+  .copy-writing{position:fixed;inset:0;top:var(--copy-viewport-top,0px);height:100vh;height:var(--copy-viewport-height,100dvh);max-width:none;width:100%;box-sizing:border-box;z-index:150;background:var(--bg);padding:0 max(20px,calc((100vw - 1440px)/2),env(safe-area-inset-right,0px)) max(6px,env(safe-area-inset-bottom)) max(20px,calc((100vw - 1440px)/2),env(safe-area-inset-left,0px));display:flex;flex-direction:column;overflow:hidden}
+  :global(:root[data-native-app='true']) .copy-writing{padding-top:var(--app-safe-top,env(safe-area-inset-top,0px))}
+  .copy-writing.copy-ios{position:absolute;bottom:auto}
+
+  /* Compact App Header */
+  .writing-bar{display:flex;align-items:center;gap:5px;padding:5px 0;background:var(--bg2);border-bottom:1px solid var(--border);flex-shrink:0}
+  .writing-bar .icon-button{min-width:44px;min-height:44px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border-radius:11px;background:var(--card);flex-shrink:0}
+  .writing-bar .toolbar-toggle-btn.active{background:var(--gold-light);border-color:var(--gold);color:var(--brown)}
+  .writing-title{flex:1;min-width:0;text-align:center}
+  .writing-title h1{font-size:12px;font-weight:800;letter-spacing:.02em;line-height:1.3;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase}
+  .writing-title p{font-size:10.5px;color:var(--text2);line-height:1.3;margin:1px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase}
+  .writing-actions{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-shrink:0}
+  .copy-writing .top-save-button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:44px;min-width:56px;font-size:12px;font-weight:700;padding:0 10px;border-radius:11px;white-space:nowrap}
+
+  .copy-chapter-location{flex-shrink:0;margin:0;padding:2px 4px;text-align:center;font-size:var(--font-size-meta);color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chapter-progress{display:block;width:100%;height:3px;min-height:3px;margin:0;accent-color:var(--gold);flex-shrink:0}
+
+  /* Collapsible Single-Row Toolbar Drawer (collapses ONLY tools, keeps Kinh mẫu visible) */
+  .toolbar-drawer{display:flex;flex-direction:column;flex-shrink:0}
+  .normal-tools,.ghost-tools{display:flex;align-items:center;gap:3px;height:44px;padding:0 4px;background:var(--bg2);border-bottom:1px solid var(--border);overflow:hidden;flex-shrink:0}
+  .tool-btn{min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;white-space:nowrap;flex-shrink:0}
+  .tool-btn.is-compact{height:44px;padding:8px 0;border:0;background:transparent;box-shadow:none;background-image:none}
+  .tool-chip{width:100%;height:28px;padding:0 6px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text2);font-size:11px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;box-shadow:var(--glass-button-shadow)}
+  .tool-btn.active .tool-chip{background:var(--gold-light);border-color:var(--gold);color:var(--brown);font-weight:700}
+  .tool-btn.danger .tool-chip{color:var(--danger-text);border-color:color-mix(in srgb,var(--danger-text) 35%,var(--border))}
+  .tool-font{flex:1 1 0;min-width:66px}
+  .tool-font .tool-chip{justify-content:space-between;padding:0 6px}
+  .tool-btn .btn-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tool-size{flex:0 0 44px;min-width:44px}
+  .tool-size .tool-chip,.tool-square .tool-chip{padding:0 3px}
+  .tool-square{flex:0 0 44px;min-width:44px}
+  .tool-finish{flex:0 0 58px;min-width:58px}
+  .tool-ghost-wide{flex:1.15 1 0;min-width:82px}
+  .tool-ghost-wide .tool-chip{justify-content:space-between;padding:0 8px}
+  .tool-ghost-item{flex:0.85 1 0;min-width:62px}
+
+  .loading-copy-status{padding:12px;color:var(--text2);font-size:13px}
+  .message{display:flex;align-items:flex-start;gap:8px;background:var(--bg3);border-left:3px solid var(--gold);padding:5px 10px;margin:4px 0;max-height:18vh;overflow:auto;flex-shrink:0}
+  .message.error{border-left-color:var(--danger-text);color:var(--danger-text)}
+  .message p{font-size:12px;flex:1}
+  .guest-draft{display:flex;align-items:center;gap:8px;font-size:12px;padding:6px 10px;margin:4px 0;background:var(--bg3);border-left:3px solid var(--gold);border-radius:10px;max-height:18vh;overflow:auto;flex-shrink:0}
+  .guest-draft p{font-size:12px;flex:1;margin:0;line-height:1.4}
+  .guest-draft .guest-adopt-btn{font-size:11px;padding:6px 10px;white-space:nowrap;flex-shrink:0}
+  .guest-draft .guest-close-btn{min-width:var(--touch-target-size);min-height:var(--touch-target-size);padding:4px;flex-shrink:0;color:var(--text2);border:0;background:transparent}
+
+  /* Workspace Grid + Reference Panel + Divider + Editor Panel */
+  .writing-grid{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+  .source-panel,.editor-panel{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--copy-paper);color:var(--copy-paper-ink)}
+  .source-panel{flex:0 1 auto;max-height:38%;overflow:hidden;border-bottom:0}
+  .editor-panel{flex:1 1 0;overflow:hidden;position:relative}
+  .writing-grid.source-hidden .source-panel,.writing-grid.ghost-enabled .source-panel{display:none}
+  .source-top-row{display:flex;align-items:center;justify-content:space-between;gap:6px;height:44px;padding:0 10px;background:var(--bg2);border-bottom:1px solid var(--border2);overflow:hidden;flex-shrink:0}
+  .source-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:var(--brown);background:var(--gold-light);border:1px solid var(--border);height:26px;padding:0 9px;border-radius:999px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .source-sync-stat{font-variant-numeric:tabular-nums}
+  .source-zoom-group{display:inline-flex;align-items:center;gap:2px;flex-shrink:0}
+  .source-zoom-btn{min-width:44px;min-height:44px;height:44px;padding:9px 2px;border:0;background:transparent;box-shadow:none;background-image:none;display:inline-flex;align-items:center;justify-content:center}
+  .source-zoom-chip{width:100%;height:26px;padding:0 7px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;box-shadow:var(--glass-button-shadow)}
+  .source{flex:1;min-height:0;font-family:var(--font-reader,serif);font-size:16px;line-height:1.75;user-select:none;-webkit-user-select:none;overflow-wrap:anywhere;overflow-y:auto;overscroll-behavior:contain;padding:8px 14px 16px;color:var(--copy-paper-ink)}
+  .source.admin-copy{user-select:text;-webkit-user-select:text}
+  .source-line--current{background:var(--gold-light);padding:1px 4px;border-radius:4px;color:var(--copy-paper-ink)}
+  .copy-writing .source-word--current{background:var(--gold);color:var(--on-gold)}
+  .speech-status{margin:0;padding:3px 10px;font-size:11px;color:var(--brown);background:var(--gold-light);border-bottom:1px solid var(--border2);flex-shrink:0}
+  .copy-writing :global(.rich-copy),.copy-writing :global(.rich-copy-ghost){color:var(--copy-paper-ink)}
+  .copy-writing :global(.rich-copy[data-empty='true']::before){color:var(--copy-paper-ink);opacity:.55}
+
+  /* Clear Divider between Kinh mẫu and Bản chép */
+  .pane-divider{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 12px;min-height:24px;background:var(--bg3);border-top:1px solid var(--border);border-bottom:1.5px solid var(--gold);box-shadow:0 2px 6px rgba(28,26,21,.06);flex-shrink:0;z-index:2}
+  :global([data-theme="dark"]) .pane-divider{box-shadow:0 2px 8px rgba(0,0,0,.3)}
+  .divider-label{font-size:10.5px;font-weight:800;letter-spacing:.04em;color:var(--brown);text-transform:uppercase;white-space:nowrap}
+  .tablet-paper-head{display:none;align-items:center;justify-content:space-between;padding:7px 14px;background:var(--bg3);border-bottom:1.5px solid var(--gold);flex-shrink:0}
+
+  .copy-mismatch-hint{display:inline-flex;align-items:center;gap:4px;padding:4px var(--space-page);font-size:var(--font-size-meta);color:var(--danger-text);font-weight:600;flex-shrink:0}
+  .review-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 12px;background:var(--bg2);border-top:1px solid var(--border2);flex-shrink:0}
+  .review-actions button{font-size:12px;padding:6px 12px}
+  .review-actions strong{font-size:11px;color:var(--brown)}
+  .btn-next-block{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;min-height:44px;border-radius:var(--radius-control);background:var(--gold);color:var(--on-gold);border:1px solid var(--gold);font-weight:700;font-size:12px}
+
+  /* Slim Session Info + Compact Pill Bottom Bar */
+  .session-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 10px;background:var(--bg2);border-top:1px solid var(--border);font-size:10.5px;color:var(--text2);font-variant-numeric:tabular-nums;flex-shrink:0}
+  .bottom-action-bar{display:flex;align-items:center;gap:4px;padding:0 4px;height:44px;background:var(--bg2);border-top:1px solid var(--border2);overflow:hidden;flex-shrink:0}
+  .bottom-btn{height:44px;min-height:44px;min-width:44px;flex:1 1 0;padding:8px 0;border:0;background:transparent;box-shadow:none;background-image:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+  .bottom-pill{width:100%;height:28px;padding:0 6px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--text2);font-size:11px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;box-shadow:var(--glass-button-shadow)}
+  .bottom-btn.active .bottom-pill{background:var(--gold-light);border-color:var(--gold);color:var(--brown);font-weight:700}
+  .bottom-btn.primary-gold .bottom-pill{border:0;background:var(--gold);color:var(--on-gold);font-weight:700}
+  .bottom-btn.primary-gold.section-ready .bottom-pill{box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 35%,transparent)}
+
+  /* Desktop & Tablet split-view (>= 701px) */
+  @media(min-width:701px){
+    .writing-bar{display:grid;grid-template-columns:minmax(min(30%,14rem),1fr) minmax(0,2fr) minmax(min(30%,14rem),1fr);padding:6px 0}
+    .writing-bar>.icon-button{justify-self:start}
+    .normal-tools,.ghost-tools{padding:0 8px;gap:6px;justify-content:center}
+    .tool-font{flex:0 1 140px}
+    .writing-grid{display:grid;grid-template-columns:minmax(0,46fr) 10px minmax(0,54fr);gap:0;border:1px solid var(--border);border-radius:16px;margin:6px 0;background:var(--copy-paper)}
+    .writing-grid.source-hidden,.writing-grid.ghost-enabled{grid-template-columns:minmax(0,1fr)}
+    .source-panel{max-height:none;height:100%}
+    .pane-divider{width:10px;padding:0;flex-direction:column;justify-content:center;border-top:0;border-bottom:0;border-left:1px solid var(--border);border-right:1px solid var(--border);box-shadow:none}
+    .pane-divider>*{display:none}
+    .pane-divider::after{content:'';width:2px;height:44px;border-radius:999px;background:var(--gold);opacity:.7}
+    .tablet-paper-head{display:flex}
+    .source{padding:12px 18px 20px}
+    .mobile-writing-options{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);align-items:center;gap:6px 10px}
   }
 
-  .copy-writing{padding:0 max(20px,calc((100vw - 1440px)/2)) max(10px,env(safe-area-inset-bottom))}
-  .options-panel{bottom:max(16px,env(safe-area-inset-bottom))}.copy-writing{padding:0 10px max(6px,env(safe-area-inset-bottom))}
-    .keyboard-open.copy-writing{padding:0 6px max(2px,env(safe-area-inset-bottom))}
-  :global(:root[data-native-app='true']) .copy-writing{padding-top:var(--app-safe-top,env(safe-area-inset-top,0px))}
-  :global(:root[data-native-app='true']) .options-panel{top:calc(55px + var(--app-safe-top,env(safe-area-inset-top,0px)))}
-    .copy-writing .options-panel,:global(:root[data-native-app='true']) .copy-writing .options-panel{padding-bottom:max(var(--space-page),env(safe-area-inset-bottom))}
-  button{min-height:44px}
-  select{min-height:44px}
-  /* CSS web cũ dùng nút nhỏ; mobile giữ vùng chạm kể cả khi bàn phím đang mở. */
-  .copy-writing button,.copy-writing select{min-height:44px;min-width:44px}
-  .copy-writing .writing-bar .icon-button,.copy-writing .save-button,.copy-writing .source-toggle,.copy-writing .editor-tools>.icon-button,.copy-writing .review-actions button,.copy-writing .block-nav .icon-button{min-height:44px;min-width:44px}
-  :global(body:has(.copy-page) .tt-topbar button){min-width:44px;min-height:44px}
+  /* Compact Phone & Open Soft Keyboard (< 701px) */
+  @media(max-width:700px){
+    .copy-page{padding:20px 14px 90px}
+    .stepper li{flex-direction:column;text-align:center;font-size:12px}
+    .selection-section{padding:14px;border-radius:18px}
+    .books{grid-template-columns:1fr;gap:8px;margin:12px 0 14px}
+    .books button{min-height:72px;padding:12px 34px 12px 12px}
+    .notice{flex-direction:column;align-items:stretch;gap:8px}
+    .notice button{align-self:flex-end}
+    .copy-writing{padding:0 max(6px,env(safe-area-inset-right,0px)) max(4px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left,0px))}
+    .writing-actions .fullscreen-button{display:none}
+    .copy-chapter-location,.session-local-status,.session-mode-note,.session-mode-sep{display:none}
+    .mobile-writing-options{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);align-items:center;gap:6px 10px}
+    .mobile-writing-options label{font-size:12px}
+    .mobile-writing-options select{min-width:0;width:100%;min-height:44px;padding:6px 10px;border-radius:var(--radius);font-size:13px}
+    .options-panel{top:calc(50px + var(--app-safe-top,env(safe-area-inset-top,0px)));right:10px;bottom:max(10px,env(safe-area-inset-bottom,0px));width:min(372px,calc(100% - 20px))}
+    .book-run-actions{flex-direction:column;align-items:stretch}
+    .copy-review-footer button{flex:1 1 auto}
+    .keyboard-open .source-panel{flex:0 0 auto;max-height:30%}
+    .keyboard-open .source{max-height:92px;padding:4px 10px 8px;line-height:1.5}
+    .copy-writing.normal-keyboard .writing-bar{padding:2px 0}
+    .copy-writing.normal-keyboard .copy-chapter-location,.copy-writing.normal-keyboard .chapter-progress{display:none}
+    .copy-writing.normal-keyboard .source-panel{max-height:112px}
+    .copy-writing.normal-keyboard .source{max-height:64px;padding:0 var(--radius-sm);line-height:1.35}
+    .copy-writing.normal-keyboard .pane-divider{min-height:18px;padding:1px 12px}
+    .copy-writing.normal-keyboard .session-bar{padding:1px 10px}
+    .copy-writing.normal-keyboard.normal-keyboard-short .source{max-height:1.35em}
+    .copy-writing.normal-keyboard.normal-keyboard-tiny .source-panel,.copy-writing.normal-keyboard.normal-keyboard-tiny .pane-divider{display:none}
+  }
 
-  .copy-page[data-paper='white']{--copy-paper:var(--copy-paper-white)}
-  .copy-page[data-paper='cream']{--copy-paper:var(--copy-paper-cream)}
-  .copy-page[data-paper='gray']{--copy-paper:var(--copy-paper-gray)}
-  .copy-writing .source-panel,.copy-writing .editor-panel{background:var(--copy-paper);color:var(--copy-paper-ink)}
-  .copy-writing .source,.copy-writing :global(.rich-copy),.copy-writing :global(.rich-copy-ghost){color:var(--copy-paper-ink)}
-  .copy-writing :global(.rich-copy[data-empty='true']::before){color:var(--copy-paper-ink);opacity:.55}
-  .copy-writing .source-font-controls button,.copy-writing .review-actions button{color:var(--text)}
-  .copy-writing .source-line--current,.copy-writing .source-word--current{background:var(--copy-paper-cream);color:var(--copy-paper-ink)}
-  .setting-row{display:flex;align-items:center;justify-content:space-between;gap:var(--radius);margin-top:var(--radius)}
+  @media(max-height:520px){
+    .writing-bar{padding:3px 0}
+    .source-panel{max-height:32%}
+    .source{max-height:14dvh}
+  }
+
+  /* Drawers & Modals */
+  .options-panel{position:absolute;right:max(16px,calc((100vw - 1440px)/2),env(safe-area-inset-right,0px));top:64px;bottom:max(16px,env(safe-area-inset-bottom));width:min(372px,calc(100% - 24px));z-index:10;overflow:auto;box-sizing:border-box;border-radius:var(--radius-card);background:var(--card);border:1px solid var(--border);box-shadow:var(--shadow-xl);padding:0 14px max(16px,env(safe-area-inset-bottom))}
+  .options-panel>.panel-heading{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;background:var(--card);margin:0 -14px;padding:8px 14px;border-bottom:1px solid var(--border2)}
+  .options-panel h2{margin:0;font-size:var(--font-size-card-title);font-weight:700;text-align:left}
+  .mobile-account-actions{display:flex;flex-wrap:wrap;gap:6px;padding-block:8px}
+  .mobile-account-actions .save-button{flex:1;max-width:none}
+  .options-message{position:sticky;top:54px;z-index:1;display:flex;align-items:flex-start;gap:8px;background:var(--bg3);border-left:3px solid var(--gold);border-radius:var(--radius-sm);padding:6px 8px;margin:8px 0 0}
+  .options-message p{margin:0;font-size:12px;flex:1;color:var(--text)}
+  .storage-details,.cloud-panel{padding:10px 0;border-bottom:1px solid var(--border2)}
+  .options-panel h3{margin:0 0 6px;font-size:var(--font-size-label);font-weight:700;color:var(--brown);text-align:left}
+  .options-panel p{font-size:12px;line-height:1.45;color:var(--text2);margin:4px 0}
+  .options-panel button{font-size:12px}
+  .cloud-panel ul{list-style:none;padding:0}
+  .cloud-panel li{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;margin:8px 0}
+  .edition-note{margin-top:10px!important}
   .mobile-writing-options>h3{grid-column:1/-1}
-  .sample-speech{display:inline-flex;align-items:center;justify-content:center;gap:var(--radius);color:var(--brown)}
-  .sample-speech :global(svg){flex-shrink:0}
-  #copy-options-trigger{color:var(--brown);border-color:var(--border);background:var(--gold-light)}
-  .paper-picker{border:0;padding:0;margin:var(--radius-card) 0}
-  .paper-picker legend{font-weight:600;margin-bottom:var(--radius-sm)}
-  .paper-picker>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--radius-sm)}
-  .paper-picker button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--radius-sm);min-height:44px;padding:var(--radius);position:relative}
+  .setting-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
+  .paper-picker{border:0;padding:0;margin:4px 0}
+  .paper-picker legend{font-size:var(--font-size-label);font-weight:700;color:var(--brown);margin-bottom:6px}
+  .paper-picker>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .paper-picker button{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:6px;min-height:44px;padding:6px 8px;border-radius:var(--radius);font-size:12px;position:relative}
   .paper-picker button.chosen{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
-  .paper-picker button :global(svg){position:absolute;right:var(--radius-sm);top:var(--radius-sm);color:var(--brown)}
-  .paper-swatch{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--copy-paper-ink)}
-  .paper-swatch[data-paper='white']{background:var(--copy-paper-white)}
-  .paper-swatch[data-paper='cream']{background:var(--copy-paper-cream)}
-  .paper-swatch[data-paper='gray']{background:var(--copy-paper-gray)}
+  .paper-picker button :global(svg){position:static;margin-inline-start:auto;flex-shrink:0;color:var(--brown)}
+  .paper-swatch{display:grid;place-items:center;width:18px;height:18px;flex-shrink:0;border:1px solid var(--border);border-radius:50%;color:var(--copy-paper-ink)}
+  .paper-swatch[data-paper='auto']{background:linear-gradient(120deg,var(--reading-paper-cream) 50%,var(--reading-paper-dark) 50%)}
+  .paper-swatch[data-paper='white']{background:var(--reading-paper-white)}
+  .paper-swatch[data-paper='cream']{background:var(--reading-paper-cream)}
+  .paper-swatch[data-paper='gray']{background:var(--reading-paper-gray)}
+  .paper-swatch[data-paper='purple']{background:var(--reading-paper-purple)}
+  .paper-swatch[data-paper='dark']{background:var(--reading-paper-dark)}
+  .normal-copy-action-buttons,.normal-copy-reference-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--radius-sm)}
+  .normal-copy-reference-buttons{margin-top:var(--radius-sm)}
+  .normal-copy-action-buttons>button,.normal-copy-reference-buttons>button{display:flex;align-items:center;justify-content:center;gap:var(--radius-sm);min-width:var(--touch-target-size);min-height:var(--touch-target-size);padding:var(--radius-sm);font-size:var(--font-size-label)}
+  .normal-copy-reference-buttons>button:last-child{grid-column:1/-1}
+
   .source-line--reading{background:rgba(200,150,62,.15)!important;box-shadow:-4px 0 0 var(--gold)!important;border-radius:4px}
   .source-word--reading{background:#ffe58f!important;color:#24180c!important;border-radius:4px;box-shadow:0 0 0 2px #ffe58f,0 2px 6px rgba(212,168,75,.35);display:inline-block}
-  .btn-next-block{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;min-height:36px;border-radius:var(--radius-control,8px);background:var(--gold);color:var(--on-gold,#24180c);border:1px solid var(--gold);font-weight:700;font-size:12px;cursor:pointer;transition:transform .15s ease,background .15s ease}
-  .btn-next-block:hover{background:var(--gold2);transform:translateX(2px)}
-  .review-success-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 14px;background:var(--gold-light,rgba(212,175,55,.1));border-radius:8px;margin-top:4px}
-  .review-success-banner .review-success{padding:0}
-  :root[data-theme="dark"] .source-line--reading{background:rgba(212,168,75,.18)!important;box-shadow:-4px 0 0 var(--gold2)!important}
-  :root[data-theme="dark"] .source-word--reading{background:#d4a84b!important;color:#1a0f05!important;box-shadow:0 0 0 2px #d4a84b,0 0 10px rgba(212,168,75,.5)}
-  .options-panel{background:var(--dialog-surface-background,var(--card));border-color:var(--dialog-surface-border,var(--border));box-shadow:var(--dialog-surface-shadow,var(--shadow-xl))}
-  .options-panel>.panel-heading{background:var(--dialog-surface-background,var(--card))}
+  :global([data-theme="dark"]) .source-line--reading{background:rgba(212,168,75,.18)!important;box-shadow:-4px 0 0 var(--gold2)!important}
+  :global([data-theme="dark"]) .source-word--reading{background:#d4a84b!important;color:#1a0f05!important;box-shadow:0 0 0 2px #d4a84b,0 0 10px rgba(212,168,75,.5)}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+  .copy-reference-toc-dialog{box-sizing:border-box;position:fixed;inset:auto 0 0 0;margin:0 auto;width:100%;max-width:560px;max-height:80vh;max-height:80dvh;padding:0;border:1px solid var(--border);border-bottom:none;border-radius:22px 22px 0 0;background:var(--card);color:var(--text);font-family:var(--font-app);box-shadow:0 -8px 32px rgba(0,0,0,.28);overflow:hidden;flex-direction:column;animation:sheetSlideUp .22s cubic-bezier(.16,1,.3,1)}
+  .copy-reference-toc-dialog[open]{display:flex}
+  .copy-reference-toc-dialog .sheet-handle{margin:10px auto 4px;flex-shrink:0}
+  .copy-reference-toc-dialog::backdrop,.copy-save-dialog::backdrop{background:var(--practice-dialog-backdrop,rgba(0,0,0,.5));backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+  .copy-reference-toc-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 18px 12px;border-bottom:1px solid var(--border2);flex-shrink:0}
+  .copy-reference-toc-heading h2{margin:0;font-size:var(--font-size-section-title);font-weight:700;color:var(--text)}
+  .copy-reference-toc-heading .icon-button{min-width:44px;min-height:44px;width:44px;height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;border:1px solid var(--border);background:var(--bg2);color:var(--text);flex-shrink:0}
+  .copy-reference-toc-dialog nav{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px;padding:12px 18px calc(18px + env(safe-area-inset-bottom,0px))}
+  .copy-reference-toc-dialog nav button{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;width:100%;height:auto;min-height:46px;padding:10px 14px;border:1px solid var(--border);border-radius:var(--radius-control);background:var(--bg2);color:var(--text);font:inherit;white-space:normal;cursor:pointer;text-align:left;overflow-wrap:anywhere}
+  .copy-reference-toc-dialog nav button>span{display:block;width:100%;font-weight:700;font-size:14px;line-height:1.45}
+  .copy-reference-toc-dialog nav button.current{background:var(--gold-light);border-color:var(--gold)}
+  .copy-reference-toc-dialog small{display:flex;align-items:center;gap:4px;color:var(--brown);font-weight:600;margin-top:0}
+
+  .copy-review{position:fixed;inset:0;margin:auto;height:fit-content;width:min(calc(100% - var(--space-page) * 2),32rem);max-height:70vh;max-height:min(70dvh,calc(var(--copy-viewport-height,100dvh) - var(--space-page) * 2),38rem);box-sizing:border-box;padding:0;overflow:hidden;background:color-mix(in srgb,var(--card) 96%,transparent);color:var(--text);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow-xl)}
+  .copy-review[open]{display:flex;flex-direction:column}
+  .copy-review::backdrop{background:var(--practice-dialog-backdrop);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+  .copy-review-header,.copy-review-footer{display:flex;align-items:center;gap:var(--radius-sm);padding:var(--space-page);flex-shrink:0}
+  .copy-review-header{flex-wrap:wrap;justify-content:space-between;border-bottom:1px solid var(--border)}
+  .copy-review-header h2{font-size:var(--font-size-card-title)}
+  .copy-review-header p{flex-basis:100%;color:var(--text2)}
+  .copy-review-body{min-height:0;padding:var(--space-page);overflow:auto;overscroll-behavior:contain}
+  .copy-review-body :global(.review-complete-mark){color:var(--gold);margin-bottom:var(--radius-sm)}
+  .copy-review-list{list-style:none;padding:0;margin:0;display:grid;gap:var(--radius-sm)}
+  .copy-review-list button{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:var(--radius-sm);text-align:start;overflow-wrap:anywhere}
+  .copy-review-list button>span:first-child{color:var(--danger-text);font-variant-numeric:tabular-nums}
+  .copy-review-footer{border-top:1px solid var(--border);justify-content:flex-end;flex-wrap:wrap}
+
+  .copy-save-dialog{width:min(var(--dialog-compact-width),calc(100% - var(--space-page) * 2));max-height:calc(100dvh - var(--space-page) * 2 - env(safe-area-inset-top) - env(safe-area-inset-bottom));margin:auto;padding:var(--space-page);overflow:auto;border:1px solid var(--dialog-surface-border,var(--border));border-radius:var(--radius-card);background:var(--dialog-surface-background,var(--card));color:var(--text);box-shadow:var(--dialog-surface-shadow,var(--shadow-xl));font-family:var(--font-app)}
+  .copy-save-dialog-header{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--dialog-action-gap)}
+  .copy-save-dialog h2{margin:0;padding-top:0;text-align:center;line-height:1.5;font-size:var(--font-size-dialog-title)}
+  .copy-save-dialog-header h2{flex:1}
+  .copy-save-dialog-close{margin:-6px -6px 0 0;min-width:var(--touch-target-size);min-height:var(--touch-target-size);border-color:transparent;background:transparent;color:var(--text2)}
+  .copy-save-dialog p{margin:var(--dialog-action-space) 0;font-size:var(--font-size-body);color:var(--text2)}
+  .copy-save-actions,.copy-save-dialog-actions,:global(body:has(.copy-page) .app-dialog-actions){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--radius);align-items:stretch;margin-top:var(--space-page)}
+  .copy-save-actions>button,.copy-save-dialog-actions>button,:global(body:has(.copy-page) .app-dialog-actions>button){display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-width:var(--touch-target-size);min-height:calc(var(--touch-target-size) + var(--radius));height:100%;padding:var(--radius) var(--radius-sm);border-radius:var(--radius-control);font-size:var(--font-size-label);font-weight:600;white-space:normal;overflow-wrap:anywhere;text-align:center}
+  .copy-save-actions>button:only-child,.copy-save-dialog-actions>button:only-child,:global(body:has(.copy-page) .app-dialog-actions>button:only-child){grid-column:1/-1}
+  .copy-save-feedback--error h2{color:var(--danger-text)}
+
+  .mode-selection{max-width:900px;margin-inline:auto}
+  .mode-selection fieldset{border:0;padding:0;margin:var(--space-page) 0}
+  .mode-selection legend{padding:0 0 var(--radius);color:var(--text2)}
+  .copy-mode-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-page)}
+  .copy-mode-choice{display:flex;align-items:flex-start;gap:var(--radius);padding:var(--space-page);background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);min-height:44px;background-image:linear-gradient(145deg,var(--glass-button-edge),transparent 60%);box-shadow:var(--glass-button-shadow)}
+  .copy-mode-choice:has(input:checked){border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold),var(--glass-button-shadow)}
+  .copy-mode-choice input{accent-color:var(--gold);width:20px;height:20px;flex-shrink:0;margin-top:3px}
+  .copy-mode-choice>span,.copy-mode-choice>span>span{display:block}
+  .copy-mode-choice strong{display:block;margin-bottom:var(--radius);color:var(--text);font-size:var(--font-size-card-title)}
+  .copy-mode-choice>span>span{color:var(--text2);line-height:1.6}
+  .ended-copying{text-align:center}
+  @media(max-width:700px){.copy-mode-options{grid-template-columns:1fr}}
+
+  button:not(.is-compact):not(.source-zoom-btn):not(.bottom-btn):not(.guest-close-btn),.book-run-actions a,:global(body:has(.copy-page) .app-dialog-actions button){background-image:linear-gradient(145deg,var(--glass-button-edge),transparent 55%);box-shadow:var(--glass-button-shadow);transition:box-shadow var(--motion-press) var(--ease-standard),border-color var(--motion-press) var(--ease-standard)}
+  button:active:not(:disabled),.book-run-actions a:active,:global(body:has(.copy-page) .app-dialog-actions button:active:not(:disabled)){box-shadow:var(--glass-button-pressed-shadow)}
+  :global(body:has(.copy-page) .tt-topbar button){min-width:44px;min-height:44px}
+  @media(prefers-reduced-motion:reduce){button,.book-run-actions a,:global(body:has(.copy-page) .app-dialog-actions button){transition:none}}
+  @media(prefers-reduced-transparency:reduce){
+    .copy-save-dialog,.copy-review,.copy-reference-toc-dialog,.bottom-sheet-dialog,.options-panel{background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none}
+    .copy-save-dialog::backdrop,.copy-reference-toc-dialog::backdrop,.bottom-sheet-dialog::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}
+  }
+  .sr-keyboard-proxy{position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0;margin:0;font-size:16px}
 </style>

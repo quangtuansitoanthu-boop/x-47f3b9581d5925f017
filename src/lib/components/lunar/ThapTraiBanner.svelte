@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CalendarDays, ChevronDown, TriangleAlert } from '@lucide/svelte';
+  import { Bell, CalendarDays, ChevronDown, TriangleAlert } from '@lucide/svelte';
   import PracticeEntryArtwork from '../guide/PracticeEntryArtwork.svelte';
   import { getPracticeEntryCopy } from '$lib/i18n/practice-entry-cards';
   import { createInterfaceTranslator } from '$lib/i18n/interface';
@@ -125,13 +125,13 @@
             {:else if eventInfo?.isThapTrai}
               {isEn ? 'Fasting & Practice Reminders' : localizeUi("Nhắc nhở ngày Thập Trai & Tu tập")}
             {:else if eventInfo?.kiengDam}
-              {isEn ? 'Tho Khang Bao Giam Calendar' : localizeUi("Lịch Thọ Khang Bảo Giám")}
+              {isEn ? 'Abstinence day according to the book Tho Khang Bao Giam' : 'Ngày kiêng theo sách Thọ Khang Bảo Giám'}
             {:else}
               {isEn ? 'Today’s Practice Reminders' : localizeUi("Lịch nhắc nhở tu tập hôm nay")}
             {/if}
           </strong>
           {#if eventInfo?.kiengDam && (!compact || !collapsed)}
-            <span class="banner-kiengdam-chip" title={isEn ? 'A day of sexual abstinence according to Tho Khang Bao Giam' : localizeUi("Hôm nay là ngày kiêng hành dâm theo Thọ Khang Bảo Giám")}>{isEn ? 'Abstinence' : localizeUi("Kiêng hành dâm")}</span>
+            <span class="banner-kiengdam-chip" title={isEn ? 'A day of sexual abstinence according to the book Tho Khang Bao Giam' : 'Hôm nay là ngày kiêng hành dâm theo sách Thọ Khang Bảo Giám'}>{isEn ? 'Abstinence' : localizeUi("Kiêng hành dâm")}</span>
           {/if}
           {#if !compact || !collapsed}<span class="banner-sub-text">
             {#if isEn}
@@ -144,7 +144,7 @@
       </div>
       <div class="banner-actions">
         {#if !collapsed && canRequestNotification}
-          <button class="notification-icon-btn" type="button" aria-label={isEn ? 'Enable practice reminders' : localizeUi("Bật thông báo nhắc nhở tu tập")} title={isEn ? 'Enable practice and abstinence reminders' : localizeUi("Bật thông báo nhắc nhở tu tập & Thọ Khang Bảo Giám")} onclick={requestNotifications}>🔔</button>
+          <button class="notification-icon-btn" type="button" aria-label={isEn ? 'Enable practice reminders' : localizeUi("Bật thông báo nhắc nhở tu tập")} title={isEn ? 'Enable practice and abstinence reminders' : localizeUi("Bật thông báo nhắc nhở tu tập & Thọ Khang Bảo Giám")} onclick={requestNotifications}><Bell size={17} strokeWidth={2.1} aria-hidden="true" /></button>
         {/if}
         <div class="banner-chevron-btn" aria-hidden="true">
           <span class="chevron"><ChevronDown size={20} /></span>
@@ -340,12 +340,12 @@
     align-items: center;
     padding: 2px 8px;
     border-radius: 9999px;
-    background: rgba(220, 38, 38, 0.12);
-    color: var(--red, #dc2626);
+    background: color-mix(in srgb, var(--danger-text) 12%, transparent);
+    color: var(--danger-text);
     font-size: var(--font-size-meta);
     font-weight: 700;
     letter-spacing: 0.2px;
-    border: 1px solid rgba(220, 38, 38, 0.28);
+    border: 1px solid color-mix(in srgb, var(--danger-text) 32%, transparent);
     max-width: 100%;
     width: fit-content;
     white-space: normal;
@@ -369,7 +369,7 @@
     .banner-main-group { align-items: flex-start; gap: var(--radius); }
     .banner-actions { flex-direction: column; gap: var(--radius-sm); }
     .banner-tag { max-width: 100%; }
-    .banner-badge-text { text-wrap: pretty; overflow-wrap: anywhere; }
+    .banner-badge-text { text-wrap: balance; overflow-wrap: anywhere; }
   }
   @media (prefers-reduced-motion: reduce) {
     .chevron,

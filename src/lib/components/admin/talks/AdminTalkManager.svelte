@@ -15,7 +15,7 @@
 
   interface Props {
     initialAlbums: TalkAlbum[];
-    role: 'ctv' | 'admin';
+    role: 'admin';
     userId: string;
   }
 
@@ -96,7 +96,7 @@
   }
 
   function canManageContent(session: PageSessionDTO): boolean {
-    return Boolean(session.authenticated && ['ctv', 'admin'].includes(session.user?.role ?? ''));
+    return Boolean(session.authenticated && session.user?.role === 'admin');
   }
 
   function leaveAdmin(): void {

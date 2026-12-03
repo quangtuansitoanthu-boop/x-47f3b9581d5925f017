@@ -77,6 +77,9 @@
 .admin-inventory-toolbar label { display: grid; min-width: 0; gap: 6px; }
 .admin-inventory-toolbar label > span { color: var(--text2); font-size: 10px; font-weight: 600; letter-spacing: .45px; text-transform: uppercase; }
 .admin-inventory-toolbar :is(input, select) { width: 100%; min-height: 42px; padding: 8px 11px; border: 1px solid var(--border); border-radius: 8px; outline: none; background: var(--card); color: var(--text); font: inherit; font-size: 12px; }
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  .admin-inventory-toolbar :is(input, select) { font-size: 16px; }
+}
 .admin-inventory-toolbar :is(input, select):focus { border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 16%, transparent); }
 .admin-inventory-toolbar button.reset { align-self: end; border: 1px solid var(--border); background: var(--card); color: var(--text2); }
 

@@ -1,5 +1,7 @@
 export const MINDFUL_POST_KINDS = ['repentance', 'good_deed'] as const;
 export type MindfulPostKind = typeof MINDFUL_POST_KINDS[number];
+export type MindfulReviewState = 'legacy' | 'pending' | 'approved' | 'rejected' | 'auto_approved' | 'removed';
+export type MindfulPolicyCode = 'fundraising_solicitation' | 'political_mobilization' | 'superstition_promotion';
 
 export const MINDFUL_REACTION_TEMPLATES = {
   repentance: [
@@ -23,6 +25,33 @@ export interface MindfulPost {
   viewerReacted: boolean;
   isOwn: boolean;
   status: 'published' | 'hidden' | 'removed';
+  /** Additive: installed clients retain their original fields and status values. */
+  publishedAt?: string | null;
+  reviewState?: MindfulReviewState;
+  reviewDueAt?: string | null;
+  reviewRevision?: number;
+  reviewReason?: string | null;
+  policyCode?: MindfulPolicyCode | null;
+}
+
+export interface MindfulPostReceipt extends MindfulPost {
+  accountLocked?: boolean;
+  accountLockReason?: string | null;
+}
+
+export interface MindfulModerationItem extends MindfulPost {
+  member: { id: string; name: string; role: 'admin' | 'user'; status: 'active' | 'suspended'; isSelf: boolean };
+}
+
+export type MindfulModerationState = 'pending' | 'published' | 'rejected';
+export interface MindfulModerationSummary { count: number; capped: boolean }
+export interface MindfulModerationCountSummary { pending: MindfulModerationSummary; published: MindfulModerationSummary }
+export interface MindfulModerationPage { items: MindfulModerationItem[]; nextCursor: string | null; summary: MindfulModerationCountSummary }
+export interface MindfulBulkApprovalPreparation {
+  operationId: string; cutoff: string; summary: MindfulModerationSummary; expiresAt: string;
+}
+export interface MindfulBulkApprovalResult {
+  updated: number; conflicted: number; nextCursor: string | null; cutoff: string; operationId: string;
 }
 
 export interface MindfulPostDraft {

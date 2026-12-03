@@ -12,6 +12,7 @@ export const NAME_COPYING_COPY = {
   line: 'Câu {0}',
   valid: 'Đạt chuẩn',
   invalid: 'Chưa đúng danh hiệu',
+  lineMismatchNotice: 'Câu {0} chưa đúng danh hiệu mẫu',
   saved: 'Đã lưu bản chép trên thiết bị.',
   unavailable: 'Không thể lưu bản chép trên thiết bị. Hãy giữ trang mở để tránh mất nội dung.',
   unreadable: 'Không đọc được bản chép đã lưu. Dữ liệu cũ vẫn được giữ; hãy thử tải lại trang.',

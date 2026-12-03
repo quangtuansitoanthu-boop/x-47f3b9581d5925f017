@@ -887,28 +887,23 @@ export function createFacebookRepository(env: CloudflareEnvLike) {
       const existingChapterIds = Array.from(new Set(input.values
         .map((value) => normalizeChapterId(value.id))
         .filter((id): id is number => id !== null)));
-      const detachClauses: string[] = [];
-      const detachBindings: unknown[] = [input.now];
-      if (targetArticleIds.length) {
-        detachClauses.push(`article_id IN (${targetArticleIds.map(() => '?').join(', ')})`);
-        detachBindings.push(...targetArticleIds);
-      }
-      if (existingChapterIds.length) {
-        detachClauses.push(`article_id IN (
-          SELECT bai_viet_id FROM tap_noi_dung
-          WHERE id IN (${existingChapterIds.map(() => '?').join(', ')})
-        )`);
-        detachBindings.push(...existingChapterIds);
-      }
-      const statements = detachClauses.length
-        ? [env.DB.prepare(`
-            UPDATE facebook_post_imports
-            SET source_managed = 0, status = 'detached',
-              last_error_code = 'article_modified', updated_at = ?
-            WHERE source_managed = 1 AND (${detachClauses.join(' OR ')})
-          `).bind(...detachBindings)]
-        : [];
-      statements.push(...input.values.map((value) => prepareChapterUpsert(env, value, input.conflict)));
+      // The request can include 100 books and 100 chapter IDs. Keep D1 bindings bounded.
+      const parents = `
+        SELECT value FROM json_each(?)
+        UNION
+        SELECT bai_viet_id FROM tap_noi_dung WHERE id IN (SELECT value FROM json_each(?))
+      `;
+      const bindings = [JSON.stringify(targetArticleIds), JSON.stringify(existingChapterIds)];
+      const statements = [
+        env.DB.prepare(`
+          UPDATE facebook_post_imports
+          SET source_managed = 0, status = 'detached',
+            last_error_code = 'article_modified', updated_at = ?
+          WHERE source_managed = 1 AND article_id IN (${parents})
+        `).bind(input.now, ...bindings),
+        prepareChapterParentVersionUpdate(env, input.now, parents, bindings),
+        ...input.values.map((value) => prepareChapterUpsert(env, value, input.conflict)),
+      ];
       await env.DB.batch(statements);
     },
 
@@ -926,22 +921,27 @@ export function createFacebookRepository(env: CloudflareEnvLike) {
       const nextArticleId = typeof input.payload.bai_viet_id === 'string' && input.payload.bai_viet_id
         ? input.payload.bai_viet_id
         : null;
+      const currentParents = `SELECT bai_viet_id FROM tap_noi_dung WHERE ${where}`;
+      const parents = nextArticleId
+        ? `${currentParents} UNION SELECT ? WHERE EXISTS (${currentParents})`
+        : currentParents;
+      const bindings = nextArticleId
+        ? [...mutationFilters.bindings, nextArticleId, ...mutationFilters.bindings]
+        : mutationFilters.bindings;
       const results = await env.DB.batch([
         env.DB.prepare(`
           UPDATE facebook_post_imports
           SET source_managed = 0, status = 'detached',
             last_error_code = 'article_modified', updated_at = ?
-          WHERE source_managed = 1 AND (
-            article_id IN (SELECT bai_viet_id FROM tap_noi_dung WHERE ${where})
-            ${nextArticleId ? 'OR article_id = ?' : ''}
-          )
-        `).bind(input.now, ...mutationFilters.bindings, ...(nextArticleId ? [nextArticleId] : [])),
+          WHERE source_managed = 1 AND article_id IN (${parents})
+        `).bind(input.now, ...bindings),
+        prepareChapterParentVersionUpdate(env, input.now, parents, bindings),
         env.DB.prepare(`
           UPDATE tap_noi_dung SET ${columns.map((column) => `${column} = ?`).join(', ')}
           WHERE ${where}
         `).bind(...columns.map((column) => input.payload[column]), ...mutationFilters.bindings),
       ]);
-      return Number(results[1]?.meta?.changes || 0);
+      return Number(results[2]?.meta?.changes || 0);
     },
 
     async deleteArticleChaptersAndDetachManagedImports(
@@ -953,19 +953,19 @@ export function createFacebookRepository(env: CloudflareEnvLike) {
         throw new ServerInputError(400, 'unsafe_mutation', 'Xóa cần bộ lọc.');
       }
       const where = mutationFilters.clauses.join(' AND ');
+      const parents = `SELECT bai_viet_id FROM tap_noi_dung WHERE ${where}`;
       const results = await env.DB.batch([
         env.DB.prepare(`
           UPDATE facebook_post_imports
           SET source_managed = 0, status = 'detached',
             last_error_code = 'article_modified', updated_at = ?
-          WHERE source_managed = 1 AND article_id IN (
-            SELECT bai_viet_id FROM tap_noi_dung WHERE ${where}
-          )
+          WHERE source_managed = 1 AND article_id IN (${parents})
         `).bind(now, ...mutationFilters.bindings),
+        prepareChapterParentVersionUpdate(env, now, parents, mutationFilters.bindings),
         env.DB.prepare(`DELETE FROM tap_noi_dung WHERE ${where}`)
           .bind(...mutationFilters.bindings),
       ]);
-      return Number(results[1]?.meta?.changes || 0);
+      return Number(results[2]?.meta?.changes || 0);
     },
 
     async upsertArticlesAndDetachManagedImports(input: {
@@ -1239,6 +1239,23 @@ function prepareArticleUpsert(
   }
   return env.DB.prepare(`INSERT INTO baiviet (${columns.join(', ')}) VALUES (${placeholders})${suffix}`)
     .bind(...columns.map((column) => value[column]));
+}
+
+function prepareChapterParentVersionUpdate(
+  env: CloudflareEnvLike,
+  now: string,
+  parents: string,
+  bindings: unknown[],
+): D1PreparedStatement {
+  // Keep the book version increasing even if two chapter writes share a millisecond.
+  return env.DB.prepare(`
+    UPDATE baiviet SET updated_at = CASE
+      WHEN julianday(updated_at) >= julianday(?)
+        THEN strftime('%Y-%m-%dT%H:%M:%fZ', updated_at, '+0.001 seconds')
+      ELSE ?
+    END
+    WHERE id IN (${parents})
+  `).bind(now, now, ...bindings);
 }
 
 function prepareChapterUpsert(

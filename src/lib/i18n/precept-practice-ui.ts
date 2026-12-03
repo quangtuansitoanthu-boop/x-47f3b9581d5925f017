@@ -1,5 +1,7 @@
 const vi = {
   featureTitle: 'Giữ giới thanh tịnh',
+  catalogTitle: 'Giữ giới thanh tịnh',
+  catalogEight: 'Thọ Bát quan trai giới',
   catalogDescription: 'Thực hành Ngũ giới và Thập thiện trong đời sống hằng ngày',
   eightDescription: 'Tự phát nguyện giữ tám giới, tu tập tại gia một ngày một đêm',
   abstinenceTitle: 'Tiết dục bảo thân',
@@ -136,6 +138,8 @@ export type PreceptPracticeCopy = { [Key in keyof typeof vi]: string };
 
 const en: PreceptPracticeCopy = {
   featureTitle: 'Mindful Precept Practice',
+  catalogTitle: 'Precept Practice',
+  catalogEight: 'Eight Precepts',
   catalogDescription: 'Practise the Five Precepts and Ten Wholesome Actions in daily life',
   eightDescription: 'Make a personal commitment to eight precepts for a day and night of home practice',
   abstinenceTitle: 'Sexual Restraint & Well-being',

@@ -126,6 +126,19 @@ describe('phap-bao server service', () => {
     await expect(createPhapBaoItem(env, { loai: 'sai_loai' })).rejects.toThrow('Loại phải là "kinh" hoặc "phap_bao".');
     await expect(createPhapBaoItem(env, { loai: 'kinh', tieu_de: '' })).rejects.toThrow('Tên kinh/pháp bảo không được để trống.');
     await expect(createPhapBaoItem(env, { loai: 'kinh', tieu_de: 'Kinh', link_shopee: '' })).rejects.toThrow('Link Shopee không hợp lệ.');
+    await expect(createPhapBaoItem(env, { loai: 'kinh', tieu_de: 'Kinh', link_shopee: 'javascript:alert(1)' })).rejects.toThrow('Link Shopee không hợp lệ.');
+  });
+
+  it('rejects non-http protocols on update and bounds listPublicPhapBaoItems with LIMIT', async () => {
+    const env = createMockEnv([
+      { id: 'pb_1', loai: 'kinh', tieu_de: 'Kinh', link_shopee: 'https://shopee.vn/item1', con_hang: 1 }
+    ]);
+    await expect(updatePhapBaoItem(env, 'pb_1', {
+      loai: 'kinh', tieu_de: 'Kinh', link_shopee: 'javascript:alert(1)'
+    })).rejects.toThrow('Link Shopee không hợp lệ.');
+    await listPublicPhapBaoItems(env);
+    const sqlCalls = (env.DB.prepare as ReturnType<typeof vi.fn>).mock.calls.map(([sql]: [string]) => sql);
+    expect(sqlCalls.some(sql => /FROM phap_bao_items[\s\S]*LIMIT\s+\d+/iu.test(sql))).toBe(true);
   });
 
   it('records claim history and retrieves user history', async () => {

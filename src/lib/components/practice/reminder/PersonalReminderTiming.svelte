@@ -100,7 +100,7 @@
   .timing-lead-time { min-width: 0; }
   .custom-days-label { margin-top: var(--dialog-action-gap); }
   .help { margin: var(--dialog-action-gap) 0 0; color: var(--text2); font-size: var(--font-size-label); line-height: 1.6; }
-  .day-help { align-self: center; margin: 0; }
+  .day-help { align-self: center; margin: 0; overflow-wrap: anywhere; }
   .timing-summary { margin: var(--dialog-action-space) 0; color: var(--text2); line-height: 1.6; }
   .timing-error { color: var(--danger-text); }
   .timing-actions { display: flex; flex-direction: column-reverse; gap: var(--dialog-action-gap); margin-top: var(--dialog-action-space); }

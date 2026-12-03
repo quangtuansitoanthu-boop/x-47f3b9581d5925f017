@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('$app/environment', () => ({ browser: true }));
+const account = vi.hoisted(() => ({ id: 'alice' }));
+vi.mock('$lib/stores/session.svelte', () => ({
+  getBrowserSessionSnapshot: () => ({ authenticated: Boolean(account.id), user: account.id ? { id: account.id } : null }),
+  SESSION_CHANGE_EVENT: 'quangtu:session-changed',
+}));
+function setAccount(id: string) {
+  account.id = id;
+  window.dispatchEvent(new Event('quangtu:session-changed'));
+}
 vi.mock('$lib/browser/native-platform', () => ({ isNativeApp: () => true, nativePlatform: () => 'ios' }));
 vi.mock('$lib/utils/haptics', () => ({ triggerHaptic: vi.fn() }));
 const personal = vi.hoisted(() => ({ enabled: false, events: [] as Array<import('../../src/lib/browser/personal-lunar-events').PersonalLunarEvent> }));
@@ -24,9 +33,11 @@ const settings = () => {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  account.id = 'alice';
   personal.enabled = false; personal.events = [];
   os.pending.mockResolvedValue({ notifications: [{ id: 42, extra: { type: 'lunar_eve' } }, { id: 777, extra: { type: 'another_tool' } }] });
   os.permission.mockResolvedValue({ display: 'granted' });
+  os.request.mockReset().mockResolvedValue({ display: 'granted' });
   os.schedule.mockResolvedValue(undefined);
   os.cancel.mockResolvedValue(undefined);
   os.delivered.mockReset().mockResolvedValue({ notifications: [] });
@@ -82,7 +93,7 @@ it.each(['read', 'remove'])('retries principal delivered-cleanup %s failure befo
     os.schedule.mockClear();
     os.delivered.mockResolvedValue({ notifications: [{ id: 51, extra: { type: 'personal_eve' } }] });
     (operation === 'read' ? os.delivered : os.removeDelivered).mockRejectedValueOnce(new Error('Notification Center unavailable'));
-    window.dispatchEvent(new Event('quangtu:session-changed'));
+    setAccount('bob');
     // Queue this explicit sync behind the event so a failure cannot be hidden by an unrelated timer.
     await new Promise<void>(resolve => setImmediate(resolve));
     expect(os.schedule).not.toHaveBeenCalled();
@@ -104,16 +115,34 @@ it('cleans a newer principal revision that arrives while delivered removal is pe
     os.schedule.mockClear(); os.delivered.mockClear(); os.removeDelivered.mockClear();
     os.delivered.mockResolvedValue({ notifications: [{ id: 51, extra: { type: 'personal_eve' } }] });
     os.removeDelivered.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; }));
-    window.dispatchEvent(new Event('quangtu:session-changed'));
+    setAccount('bob');
     await vi.waitFor(() => expect(os.removeDelivered).toHaveBeenCalledOnce());
     expect(os.schedule).not.toHaveBeenCalled();
-    window.dispatchEvent(new Event('quangtu:session-changed'));
+    setAccount('');
     release();
     await syncRemindersWithSystem(settings());
     expect(os.delivered).toHaveBeenCalledTimes(2);
     expect(os.removeDelivered).toHaveBeenCalledTimes(2);
     expect(os.removeDelivered.mock.invocationCallOrder[1]).toBeLessThan(os.schedule.mock.invocationCallOrder[0]);
   } finally { release?.(); stop(); }
+});
+
+it('retains the current account’s delivered reminders when the session refreshes', async () => {
+  vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
+  personal.enabled = true;
+  const stop = startReminderSystemSync(() => 'vi');
+  try {
+    await syncRemindersWithSystem(settings());
+    os.removeDelivered.mockClear();
+    os.delivered.mockResolvedValue({ notifications: [{ id: 51, extra: { type: 'personal_eve' } }] });
+    setAccount('alice');
+    await syncRemindersWithSystem(settings());
+    expect(os.removeDelivered).not.toHaveBeenCalled();
+    setAccount('bob');
+    await syncRemindersWithSystem(settings());
+    expect(os.removeDelivered).toHaveBeenCalledOnce();
+  } finally { stop(); }
 });
 
 it.each([0, 3])('fits dense real-calendar reminders into the iOS budget with %s foreign requests', async foreignCount => {
@@ -125,7 +154,7 @@ it.each([0, 3])('fits dense real-calendar reminders into the iOS budget with %s 
     lunarDay: index + 1, lunarMonth: 0, frequency: 'monthly', type: 'gia-dinh', createdAt: '2026-01-01',
   }));
   const foreign = Array.from({ length: foreignCount }, (_, index) => ({ id: 700 + index, extra: { type: 'another_tool' } }));
-  os.pending.mockResolvedValue({ notifications: [{ id: 42, extra: { type: 'lunar_eve' } }, ...foreign] });
+  os.pending.mockResolvedValue({ notifications: [{ id: 42, extra: { type: 'lunar_eve' } }, ...foreign], transactionalReplacement: true });
   const value = structuredClone(DEFAULT_PRACTICE_REMINDER_SETTINGS);
   const full = buildUpcomingNotificationBatch(value, 45);
   const recurringIds = full.filter(item => item.schedule?.repeats).map(item => item.id);
@@ -151,7 +180,8 @@ it.each([0, 3])('fits dense real-calendar reminders into the iOS budget with %s 
   const retainedOnce = retained.filter(item => item.schedule?.at).map(item => item.id);
   expect.soft(retainedOnce).toEqual(nearest.slice(0, 64 - foreignCount - recurringIds.length).map(item => item.id));
   expect(os.pending).toHaveBeenCalledOnce();
-  expect(os.cancel).toHaveBeenCalledExactlyOnceWith({ notifications: [{ id: 42 }] });
+  expect(os.schedule.mock.calls[0][0].replaceReminderIds).toEqual([42]);
+  expect(os.cancel).not.toHaveBeenCalled();
 });
 
 it('passes daily and weekly times, weekdays and sound from settings through the iOS SDK', async () => {
@@ -167,6 +197,32 @@ it('passes daily and weekly times, weekdays and sound from settings through the 
   expect(os.cancel).toHaveBeenCalledExactlyOnceWith({ notifications: [{ id: 42 }] });
   expect(os.schedule.mock.invocationCallOrder[0]).toBeLessThan(os.cancel.mock.invocationCallOrder[0]);
   expect(os.pending).toHaveBeenCalledOnce();
+});
+
+it('removes obsolete reminders before replacing a full iOS queue without evicting other tools', async () => {
+  const previous = Array.from({ length: 63 }, (_, i) => ({ id: 200000 + i, extra: { type: 'lunar_eve' } }));
+  const foreign = { id: 777, extra: { type: 'another_tool' } };
+  const retained = new Set([...previous.map(item => item.id), foreign.id]);
+  os.pending.mockResolvedValue({ notifications: [...previous, foreign], transactionalReplacement: true });
+  os.schedule.mockImplementationOnce(async ({ notifications, replaceReminderIds }: { notifications: { id: number }[]; replaceReminderIds: number[] }) => {
+    for (const id of replaceReminderIds) retained.delete(id);
+    for (const item of notifications) retained.add(item.id);
+    expect(retained.size).toBeLessThanOrEqual(64);
+  });
+  expect((await syncRemindersWithSystem(settings())).success).toBe(true);
+  expect(os.schedule.mock.calls[0][0].replaceReminderIds).toEqual(previous.map(item => item.id));
+  expect(os.cancel).not.toHaveBeenCalled();
+  expect(retained.has(foreign.id)).toBe(true);
+  expect(retained.has(1000)).toBe(true);
+  expect(retained.has(1001)).toBe(true);
+});
+
+it('keeps an old installed shell’s full queue intact when safe replacement is unavailable', async () => {
+  const previous = Array.from({ length: 63 }, (_, i) => ({ id: 200000 + i, extra: { type: 'lunar_eve' } }));
+  os.pending.mockResolvedValue({ notifications: [...previous, { id: 777, extra: { type: 'another_tool' } }] });
+  expect((await syncRemindersWithSystem(settings())).success).toBe(false);
+  expect(os.schedule).not.toHaveBeenCalled();
+  expect(os.cancel).not.toHaveBeenCalled();
 });
 
 it('keeps the user-selected silent mode while retaining both daily schedules', async () => {
@@ -213,7 +269,38 @@ it.each([true, false])('uses the selected sound mode for the iOS test notificati
     id: 999999,
     sound: soundEnabled ? 'default' : undefined,
   })] });
-  expect(os.request).not.toHaveBeenCalled();
+  // Gửi thử là thao tác xin quyền rõ ràng; iOS không hỏi lại quyết định đã lưu.
+  expect(os.request).toHaveBeenCalledOnce();
+  expect(os.permission).not.toHaveBeenCalled();
+});
+
+it('sends an explicit iOS test notification without waiting for an unresolved permission read', async () => {
+  const value = settings();
+  const raw = JSON.stringify(value);
+  const storage = { getItem: vi.fn((key: string) => key === 'tutam_practice_reminders_v1' ? raw : null), setItem: vi.fn() };
+  vi.stubGlobal('localStorage', storage);
+  os.permission.mockImplementation(() => new Promise(() => {}));
+
+  expect(await sendTestNotification()).toBe(true);
+  expect(os.permission).not.toHaveBeenCalled();
+  expect(os.request).toHaveBeenCalledOnce();
+  expect(os.schedule).toHaveBeenCalledExactlyOnceWith({ notifications: [expect.objectContaining({
+    id: 999999,
+    title: '🔔 Kiểm tra thông báo Tu Tập Phật Pháp',
+    body: 'Nhắc nhở tu tập hoạt động tốt! Các ngày Thọ Khang Bảo Giám, Thập Trai và thời khóa tu tập đã sẵn sàng.',
+  })] });
+  expect(os.request.mock.invocationCallOrder[0]).toBeLessThan(os.schedule.mock.invocationCallOrder[0]);
+  expect(storage.setItem).not.toHaveBeenCalled();
+});
+
+it.each(['denied', 'unsupported'])('does not send or repeat the explicit iOS permission request when %s', async result => {
+  if (result === 'unsupported') os.request.mockRejectedValue(new Error('Notification authorization unavailable'));
+  else os.request.mockResolvedValue({ display: result });
+
+  expect(await sendTestNotification()).toBe(false);
+  expect(os.request).toHaveBeenCalledOnce();
+  expect(os.permission).not.toHaveBeenCalled();
+  expect(os.schedule).not.toHaveBeenCalled();
 });
 
 it('does not report the iOS master switch disabled when cancellation fails', async () => {
@@ -243,7 +330,7 @@ it('does not schedule for the next principal when old private iOS notifications 
     os.cancel.mockClear();
     os.pending.mockResolvedValue({ notifications: [{ id: 51, extra: { type: 'personal_eve' } }] });
     os.cancel.mockRejectedValueOnce(new Error('OS rejected cancellation'));
-    window.dispatchEvent(new Event('quangtu:session-changed'));
+    setAccount('bob');
     await vi.waitFor(() => expect(os.cancel).toHaveBeenCalled());
     await new Promise<void>(resolve => setImmediate(resolve));
     expect(os.schedule).not.toHaveBeenCalled();
@@ -254,4 +341,19 @@ it('does not schedule for the next principal when old private iOS notifications 
     stop();
     warning.mockRestore();
   }
+});
+
+it('skips one-off reminders within the 5-second iOS bridge safety buffer', () => {
+  const value = settings();
+  value.dailySchedules = [];
+  value.lunar = { thoKhangBaoGiam: true, thapTrai: false, viaPhat: false, notifyEveBefore: true, notifyMorningOf: false };
+  const now = new Date(2026, 11, 2, 19, 29, 57, 0); // 3s before 19:30:00 eve reminder
+  const batch = buildUpcomingNotificationBatch(value, 1, 'vi', {
+    now,
+    lunarEvent: (date) => (date.getDate() === 3
+      ? { lunarDay: 25, lunarMonth: 10, viaName: '', isThapTrai: false, kiengDam: { reason: 'test' } }
+      : { lunarDay: 24, lunarMonth: 10, viaName: '', isThapTrai: false, kiengDam: null }) as unknown as ReturnType<typeof getLunarEvent>,
+    personalEnabled: false,
+  });
+  expect(batch).toHaveLength(0);
 });

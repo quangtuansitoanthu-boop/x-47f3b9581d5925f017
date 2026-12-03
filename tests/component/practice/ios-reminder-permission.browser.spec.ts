@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import PracticeReminderCard from '../../../src/lib/components/practice/reminder/PracticeReminderCard.svelte';
+import NotificationPromptModal from '../../../src/lib/components/notifications/NotificationPromptModal.svelte';
 
 const mocks = vi.hoisted(() => ({ platform: 'ios' as 'ios' | 'android' | 'web', masterEnabled: true, check: vi.fn(), request: vi.fn(), sync: vi.fn(), save: vi.fn() }));
 vi.mock('$lib/stores/locale.svelte', async () => {
@@ -10,6 +11,7 @@ vi.mock('$lib/stores/locale.svelte', async () => {
 });
 vi.mock('$lib/browser/native-platform', () => ({ nativePlatform: () => mocks.platform, isNativeApp: () => mocks.platform !== 'web' }));
 vi.mock('$lib/browser/native-notifications', () => ({
+  beginNativeNotificationQA: () => undefined,
   getUnifiedNotificationPermission: mocks.check, requestUnifiedNotificationPermission: mocks.request,
   getExactReminderPermission: vi.fn(async () => 'unsupported'), requestExactReminderPermission: vi.fn(async () => 'unsupported'),
 }));
@@ -17,6 +19,7 @@ vi.mock('$lib/browser/practice-reminder-service', () => ({
   loadReminderSettings: () => ({ masterEnabled: mocks.masterEnabled,
     lunar: { thoKhangBaoGiam: true, thapTrai: true, viaPhat: true, notifyEveBefore: true, notifyMorningOf: true },
     dailySchedules: [{ id: 'morning', label: 'Sáng', enabled: true, time: '06:00', days: [0, 1, 2, 3, 4, 5, 6] }], soundEnabled: true, vibrateEnabled: true }),
+  localizeDefaultScheduleText: (text: string | undefined) => text?.trim() ?? '',
   saveReminderSettings: mocks.save, syncRemindersWithSystem: mocks.sync,
   subscribeReminderSyncStatus: () => () => {}, sendTestNotification: vi.fn(),
   resolvePersonalReminderConfig: () => ({ beforeEnabled: true, dayEnabled: true, daysBefore: 1, beforeTime: '19:30', dayTime: '06:00' }),
@@ -36,6 +39,7 @@ function start(section = '') {
   flushSync(); return state;
 }
 beforeEach(() => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {}); // jsdom has no viewport scrolling.
   localStorage.clear(); mocks.platform = 'ios'; mocks.masterEnabled = true;
   mocks.check.mockReset().mockResolvedValue('prompt'); mocks.request.mockReset().mockResolvedValue('granted');
   mocks.sync.mockReset().mockResolvedValue({ success: true, scheduledCount: 2 }); mocks.save.mockReset().mockReturnValue(true);
@@ -48,6 +52,29 @@ afterEach(async () => {
 it('does not ask just because the closed settings card mounted', async () => {
   start(); await settle(); expect(mocks.check).toHaveBeenCalled();
   expect(mocks.request).not.toHaveBeenCalled(); expect(mocks.sync).not.toHaveBeenCalled();
+});
+it('keeps the startup permission prompt behind an active album and rechecks on foreground after it closes', async () => {
+  const album = document.createElement('div');
+  album.setAttribute('role', 'dialog');
+  album.setAttribute('aria-modal', 'true');
+  document.body.append(album);
+  // jsdom không tính bố cục, nên mô phỏng vùng hiển thị của album đang mở.
+  const rect = album.getBoundingClientRect();
+  vi.spyOn(album, 'getClientRects').mockReturnValue(Object.assign([rect], { item: () => rect }));
+  const active = vi.fn();
+  const prompt = mount(NotificationPromptModal, { target: document.body, props: { onActiveChange: active } });
+  try {
+    flushSync();
+    await vi.waitFor(() => expect(active).toHaveBeenCalled(), { timeout: 5000 });
+    expect(active).toHaveBeenLastCalledWith(false);
+    expect(document.querySelector('.notification-modal-card')).toBeNull();
+
+    album.hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(document.querySelector('.notification-modal-card')).not.toBeNull());
+    expect(active).toHaveBeenLastCalledWith(true);
+    expect(mocks.request).not.toHaveBeenCalled();
+  } finally { await unmount(prompt); }
 });
 it.each(['lunar', 'personal', 'daily'])('asks iOS just in time for %s and schedules only after grant', async section => {
   const state = start(); await settle(); expect(mocks.request).not.toHaveBeenCalled();

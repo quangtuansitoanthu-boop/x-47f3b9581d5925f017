@@ -53,15 +53,16 @@ function selectOwner(): string {
 }
 function read(owner: string): StoredEvents {
   const raw = localStorage.getItem(key(owner));
-  if (raw) {
+  if (raw !== null) {
     const parsed = JSON.parse(raw) as StoredEvents;
     if (parsed.version !== 2 || !Array.isArray(parsed.events) || !Array.isArray(parsed.base)) throw new Error('Invalid personal event storage');
+    if (parsed.status === 'syncing') parsed.status = parsed.remote ? 'conflict' : parsed.pending ? 'pending' : 'synced';
     return parsed;
   }
   // Keep legacy bytes intact. A login transfers the guest copy through the
   // durable import below, rather than exposing it to every account that loads.
   const legacy = !owner ? localStorage.getItem(LEGACY_KEY) : null;
-  const events = legacy ? JSON.parse(legacy) : [];
+  const events = legacy === null ? [] : JSON.parse(legacy);
   if (!Array.isArray(events)) throw new Error('Invalid legacy event storage');
   return { version: 2, events, base: [], revision: null, pending: false, status: 'local' };
 }
@@ -138,13 +139,29 @@ export function loadPersonalEventData(strict = false): PersonalLunarEvent[] {
   if (typeof localStorage === 'undefined') return [];
   try { return read(selectOwner()).events; } catch (error) { if (strict) throw error; return []; }
 }
+function validEventList(value: unknown): value is PersonalLunarEvent[] {
+  return Array.isArray(value) && value.every(event => event && typeof event === 'object'
+    && typeof event.id === 'string' && typeof event.title === 'string');
+}
+function validConflict(record: StoredEvents): boolean {
+  const remote = record.remote;
+  return Boolean(remote && Number.isSafeInteger(remote.revision) && remote.revision >= 0
+    && validEventList(record.events) && validEventList(remote.events));
+}
 export function getPersonalEventsSyncStatus(): PersonalEventsSyncStatus {
   if (typeof localStorage === 'undefined') return 'local';
-  try { const owner = selectOwner(); return owner ? read(owner).status || 'local' : 'local'; } catch { return 'error'; }
+  try {
+    const owner = selectOwner();
+    if (!owner) return 'local';
+    const record = read(owner);
+    if ((record.remote || record.status === 'conflict') && !validConflict(record)) return 'error';
+    if (inFlight.get(owner)?.generation === generation) return 'syncing';
+    return record.status || 'local';
+  } catch { return 'error'; }
 }
 export function getPersonalEventsConflict(): { local: PersonalLunarEvent[]; remote: PersonalLunarEvent[] } | null {
   if (typeof localStorage === 'undefined') return null;
-  try { const record = read(selectOwner()); return record.remote ? { local: record.events, remote: record.remote.events } : null; } catch { return null; }
+  try { const record = read(selectOwner()); return validConflict(record) ? { local: record.events, remote: record.remote!.events } : null; } catch { return null; }
 }
 export function savePersonalEventData(events: PersonalLunarEvent[], sync = true): void {
   if (typeof localStorage === 'undefined') return;
@@ -199,7 +216,7 @@ async function fetchRemote(owner: string, token: number): Promise<Snapshot | nul
   if (!response.ok) throw await requestError(owner, response);
   const payload = await response.json();
   if (!current(owner, token)) return null;
-  if (!Array.isArray(payload?.events) || payload.events.some((event: unknown) => !event || typeof event !== 'object' || typeof (event as PersonalLunarEvent).id !== 'string')) throw new Error('Invalid personal event response');
+  if (!validEventList(payload?.events)) throw new Error('Invalid personal event response');
   return { events: payload.events, revision: Number.isSafeInteger(payload.revision) && payload.revision >= 0 ? payload.revision : 0 };
 }
 export async function pullPersonalEventData(): Promise<PersonalLunarEvent[] | null> {
@@ -220,7 +237,7 @@ function markError(owner: string): void {
   try { const record = read(owner); write(owner, { ...record, status: record.remote ? 'conflict' : 'error' }); } catch { /* Keep existing bytes when storage is full or corrupt. */ }
   announce();
 }
-export async function syncPersonalEventData(events?: PersonalLunarEvent[]): Promise<void> {
+export async function syncPersonalEventData(events?: PersonalLunarEvent[], { retryPull = false }: { retryPull?: boolean } = {}): Promise<void> {
   if (events) savePersonalEventData(events);
   const owner = selectOwner(), token = generation;
   if (!owner || typeof localStorage === 'undefined') return;
@@ -229,16 +246,29 @@ export async function syncPersonalEventData(events?: PersonalLunarEvent[]): Prom
   clearTimeout(timer);
   const existing = inFlight.get(owner);
   if (existing?.generation === token) return existing.promise;
-  const promise = enqueue(owner, () => current(owner, token) ? flush(owner, token) : Promise.resolve());
+  const promise = enqueue(owner, () => current(owner, token) ? flush(owner, token, retryPull) : Promise.resolve());
   inFlight.set(owner, { generation: token, promise });
   try { await promise; }
   finally {
-    if (inFlight.get(owner)?.promise === promise) inFlight.delete(owner);
+    if (inFlight.get(owner)?.promise === promise) {
+      inFlight.delete(owner);
+      if (current(owner, token)) announce();
+    }
   }
 }
-async function flush(owner: string, token: number): Promise<void> {
+async function flush(owner: string, token: number, retryPull: boolean): Promise<void> {
   try {
     let record = read(owner);
+    const invalidConflict = (record.remote || record.status === 'conflict') && !validConflict(record);
+    // Chỉ thao tác Thử lại mới đọc lại lỗi pull; chuỗi pull → sync tự động không gửi GET lỗi lần hai.
+    if (retryPull && ((!record.pending && record.status === 'error') || invalidConflict)) {
+      if (!validEventList(record.events) || !validEventList(record.base)) throw new Error('Invalid personal event storage');
+      const snapshot = await fetchRemote(owner, token);
+      if (!snapshot || !current(owner, token)) return;
+      applyRemote(owner, snapshot);
+      announce();
+      record = read(owner);
+    }
     if (!record.pending || record.remote) return;
     if (record.revision === null) {
       const snapshot = await fetchRemote(owner, token);
@@ -255,7 +285,6 @@ async function flush(owner: string, token: number): Promise<void> {
       record = read(owner);
       if (!record.pending || record.remote) return;
       const init: RequestInit = { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ events: record.events, revision: record.revision, ownerId: owner }) };
-      write(owner, { ...record, status: 'syncing' });
       announce();
       const response = await fetchWithSessionRefresh('/api/personal-events', init);
       if (!current(owner, token)) return;
@@ -283,6 +312,8 @@ export async function resolvePersonalEventsConflict(copy: 'local' | 'server'): P
   if (!owner) return;
   const record = read(owner);
   if (!record.remote) return;
+  // Keep malformed snapshots and recovery receipts intact; neither copy is safe to resolve yet.
+  if (!validConflict(record)) { announce(); return; }
   const remote = record.remote;
   // Retain the pre-resolution local copy for recovery; never discard it.
   write(owner, { ...record, recovery: record.events, remoteRecovery: remote, events: copy === 'server' ? remote.events : record.events, base: remote.events, revision: remote.revision, remote: undefined, pending: copy === 'local', status: copy === 'local' ? 'pending' : 'synced' });

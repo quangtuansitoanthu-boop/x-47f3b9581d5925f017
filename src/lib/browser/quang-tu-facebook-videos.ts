@@ -1,3 +1,4 @@
+import { fetchPublicMedia, publicMediaUrls } from './public-media-fallback';
 import manifest from '$lib/data/quang-tu-facebook-videos.json';
 
 export const QUANG_TU_BOOK_ID = manifest.bookId;
@@ -121,7 +122,8 @@ export async function downloadSingleVideo(
     return;
   }
 
-  const response = await fetch(key, { signal, credentials: 'omit' });
+  // Giữ khóa offline cũ, nhưng đổi URL HTTP khi nội dung video thay đổi.
+  const response = await fetchPublicMedia(`${key}?v=${meta.sha256}`, { signal, credentials: 'omit' });
   if (!response.ok) throw new Error(`video-fetch-failed:${response.status}`);
   // A partial response or a fallback HTML document is not an offline video.
   const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
@@ -255,17 +257,20 @@ export function withQuangTuVideoSources(
   return html.replace(
     /<source\b([^>]*)\bsrc="([^"]+)"([^>]*)>/giu,
     (tag, before, src, after) => {
-      const filename = src.split('/').pop() || '';
-      if (!allowedVideos.has(filename)) return tag;
+      const filename = src.split(/[?#]/u)[0].split('/').pop() || '';
+      const video = allowedVideos.get(filename);
+      if (!video) return tag;
 
       const cachedBlob = cachedUrls.get(filename);
       if (cachedBlob) {
         return `<source${before}src="${cachedBlob}"${after}>`;
       }
 
-      // Rewrite relative or legacy url to CDN stream URL
-      const cdnUrl = `${remotePrefix}${filename}`;
-      return `<source${before}src="${cdnUrl}"${after}>`;
+      // Rewrite relative or legacy url to CDN stream URL + workers.dev public-media fallback
+      const cdnUrl = `${remotePrefix}${filename}?v=${video.sha256}`;
+      return publicMediaUrls(cdnUrl)
+        .map((url) => `<source${before}src="${url}"${after}>`)
+        .join('');
     }
   );
 }

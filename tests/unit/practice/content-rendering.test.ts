@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 
 import { renderPracticeContent } from '../../../src/lib/domain/practice/content';
 import { sanitizeStoredHtml } from '../../../src/lib/domain/content-sanitizer';
 import { renderReaderContent } from '../../../src/lib/components/reader/content-renderer';
 import { getSutraPriorityRank } from '../../../src/lib/domain/practice/state';
+import mobileImages from '../../../assets/book-content/mobile-image-variants.json';
 import {
   createChapterEditorHtml,
   createChapterImageHtml,
@@ -11,6 +13,70 @@ import {
 } from '../../../src/lib/components/admin/books/chapter-content-editor';
 
 describe('practice content rendering security', () => {
+  it('lays out the actual Dia Tang dedication without changing source wording or saved content', () => {
+    const chapters = JSON.parse(readFileSync('static/offline-data/chapters/tt_1780910773084.json', 'utf8'));
+    const raw = chapters.find((chapter: { id: number }) => String(chapter.id) === '13618').noi_dung;
+    const rendered = renderReaderContent(raw);
+    expect(rendered).not.toContain('CHÚ THÍCH 1');
+    expect(rendered).not.toContain('<sup>1</sup>');
+    expect(rendered).toContain('<em>(Hằng ngày, nếu công việc bận rộn');
+    expect(rendered).toContain('HỒI HƯỚNG” ạ)</em>');
+    expect(rendered.match(/class="tt-ritual-entry"/gu)).toHaveLength(9);
+    expect(rendered).toContain('<strong>Bố đẻ:</strong>');
+    expect(rendered).toContain('<strong>Mẹ đẻ:</strong>');
+    const words = (html: string) => html.replace(/<[^>]+>/gu, ' ').replace(/CHÚ THÍCH 1|[.()\s]/gu, '').replace('TÁNPHẬT1', 'TÁNPHẬT');
+    expect(words(rendered)).toBe(words(raw));
+    expect(renderReaderContent(rendered)).toBe(rendered);
+    expect(raw).toContain('CHÚ THÍCH 1');
+  });
+
+  it('formats both actual Lang Nghiem ritual instructions and preserves the repetition counts', () => {
+    const chapters = JSON.parse(readFileSync('static/offline-data/chapters/tt_1781275267452.json', 'utf8'));
+    for (const id of ['1957', '1958']) {
+      const raw = chapters.find((chapter: { id: number }) => String(chapter.id) === id).noi_dung;
+      const rendered = renderReaderContent(raw);
+      expect(rendered).not.toContain('Ghi chú:');
+      expect(rendered).toContain('<em>(Tâm Chú Lăng Nghiêm');
+      expect(rendered).toContain('3 lần hoặc 7 lần hoặc 21 lần hoặc 49 lần hoặc 108 lần');
+      expect(rendered).toContain('khả năng của từng người.)</em>');
+      expect(renderReaderContent(rendered)).toBe(rendered);
+    }
+  });
+
+  it('preserves unrelated book footnotes, fill-in paragraphs and prose ellipses', () => {
+    const unrelated = '<div class="tt-converted-book"><p class="book-paragraph" style="text-align:justify">Tên: ..................</p><div class="footnote"><p class="note-label">CHÚ THÍCH 1</p><p>Giải thích.</p></div></div>';
+    expect(renderReaderContent(unrelated)).toBe(sanitizeStoredHtml(unrelated));
+    const prose = '<div class="tt-converted-book"><p>KINH ĐỊA TẠNG</p><p class="book-paragraph">Địa chỉ: .......... cùng tất cả chúng sinh.</p></div>';
+    expect(renderReaderContent(prose)).toBe(prose);
+  });
+
+  it('keeps saved book text while resolving old bundled illustrations to mobile variants', () => {
+    const entry = mobileImages.superseded[0];
+    const source = `/assets/book-content/converted/${entry.source}`;
+    const raw = `<p>Nguyên văn giữ nguyên</p><img src="${source}?revision=old#position" alt="Ảnh minh họa">`;
+    const rendered = renderReaderContent(raw);
+    expect(rendered).toContain(`/assets/book-content/converted/${entry.target}?revision=old#position`);
+    expect(rendered).toContain('<p>Nguyên văn giữ nguyên</p>');
+    expect(raw).toContain(source);
+  });
+  it('does not rewrite remote, unknown or protected illustration URLs', () => {
+    const entry = mobileImages.superseded[0];
+    const protectedFile = mobileImages.protected[0].file;
+    for (const source of [`https://media.quangtu.vn/assets/book-content/converted/${entry.source}`, `/assets/book-content/converted/${protectedFile}`, '/assets/book-content/converted/unknown.png']) {
+      expect(renderReaderContent(`<img src="${source}">`)).toContain(`src="${source}"`);
+    }
+  });
+  it('removes only the first duplicated Dia Tang chapter-one heading while preserving ritual and scripture', () => {
+    // Preserve coverage of legacy saved packages independently of the current Word edition.
+    const heading = '<p><strong>Phẩm Thứ Nhất</strong></p><p><strong>Thần Thông Trên Cung Trời Đao Lợi</strong></p>';
+    const raw = `${heading}<p>Opening ritual text.</p>${heading}<p>Scripture text.</p>`;
+    const pair = /<p\b[^>]*>\s*<strong>\s*Phẩm Thứ Nhất\s*<\/strong>\s*<\/p>\s*<p\b[^>]*>\s*<strong>\s*Thần Thông Trên Cung Trời Đao Lợi\s*<\/strong>\s*<\/p>/giu;
+    const matches = [...raw.matchAll(pair)]; expect(matches).toHaveLength(2);
+    const rendered = renderReaderContent(raw);
+    expect([...rendered.matchAll(pair)]).toHaveLength(1);
+    expect(rendered).toBe(renderReaderContent(raw.replace(matches[0][0], '')));
+    expect(renderReaderContent(rendered)).toBe(rendered);
+  });
   it('keeps dedication blanks compact and left aligned without changing their text', () => {
     const line = 'Bố đẻ: ............................Mẹ đẻ: .......................................';
     for (const raw of [line, `{align:justify|${line}\nTrú tại địa chỉ: ................................................................}`]) {
@@ -182,7 +248,7 @@ describe('practice content rendering security', () => {
 
   it('ranks sutras consistently in both Vietnamese and English', () => {
     // Vietnamese articles
-    const viDiaTang = { id: 'tt_1780910773084', title: 'KINH ĐỊA TẠNG BỒ TẤT BỔN NGUYỆN', tags: ['kinh địa tạng'] };
+    const viDiaTang = { id: 'tt_1780910773084', title: 'KINH ĐỊA TẠNG BỒ TÁT BỔN NGUYỆN', tags: ['kinh địa tạng'] };
     const viKimCang = { id: 'tt_1781359043077', title: 'KINH KIM CANG BÁT NHÃ BA LA MẬT', tags: ['kinh kim cang'] };
     const viPhapHoa = { id: 'book_1787189827026_8b568f64', title: 'KINH DIỆU PHÁP LIÊN HOA', tags: ['kinh pháp hoa'] };
     const viLangNghiem = { id: 'book_1788482371938_34f43522', title: 'KINH THỦ LĂNG NGHIÊM', tags: ['lăng nghiêm'] };

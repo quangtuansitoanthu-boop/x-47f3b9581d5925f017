@@ -2,12 +2,33 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { downloadEnglishPack, fetchEnglishChapters } from '../../src/lib/browser/english-pack';
 import manifest from '../../src/lib/data/english-pack-manifest.json';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import bundledRituals from '../../src/lib/data/bundled-english-rituals.json';
 
 afterEach(() => vi.unstubAllGlobals());
 
 const path = '/offline-data/chapters-en/test.json';
 const rows = [{ noi_dung: 'English chapter', tieu_de: 'Chapter' }];
+
+it('reopens an already downloaded newer revision on a cold offline launch', async () => {
+  vi.resetModules();
+  const bookPath = '/offline-data/chapters-en/' + manifest.entries[0].file;
+  const body = JSON.stringify(rows);
+  const sha = createHash('sha256').update(body).digest('hex');
+  const revision = new Request('https://app.test' + bookPath + '?revision=' + sha);
+  const keys = vi.fn(async () => [revision]);
+  vi.stubGlobal('navigator', { onLine: false });
+  vi.stubGlobal('caches', { open: async () => ({
+    keys,
+    match: async (key: string | Request) => key === revision ? new Response(body) : undefined,
+  }) });
+  const fetcher = vi.fn();
+  vi.stubGlobal('fetch', fetcher);
+  const { fetchEnglishChapters: reopen } = await import('../../src/lib/browser/english-pack');
+  expect(await (await reopen(bookPath)).json()).toEqual(rows);
+  expect(keys).toHaveBeenCalledWith(bookPath, { ignoreSearch: true });
+  expect(fetcher).not.toHaveBeenCalled();
+});
 
 it('fetches from media and persists validated English chapters', async () => {
   const put = vi.fn();
@@ -25,6 +46,26 @@ it('reads saved chapters without network', async () => {
   vi.stubGlobal('fetch', fetcher);
   expect(await (await fetchEnglishChapters(path)).json()).toEqual(rows);
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('loads English chapters from Workers after the CDN manifest returns a parked page', async () => {
+  vi.resetModules();
+  vi.stubGlobal('navigator', { onLine: true });
+  vi.stubGlobal('caches', { open: async () => ({ match: async () => undefined, put: vi.fn() }) });
+  const fetcher = vi.fn(async (url: string) => {
+    if (url.startsWith('https://media.quangtu.vn/')) {
+      return new Response('<html>Parked</html>', { headers: { 'content-type': 'text/html' } });
+    }
+    return Response.json(url.endsWith('english-pack-manifest.json') ? manifest : rows);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const { fetchEnglishChapters: fetchChapters } = await import('../../src/lib/browser/english-pack');
+  expect(await (await fetchChapters(path)).json()).toEqual(rows);
+  expect(fetcher.mock.calls.map(([url]) => new URL(url).hostname)).toEqual([
+    'media.quangtu.vn',
+    'quangtu-web.quangtu-ansitoanthu.workers.dev',
+    'quangtu-web.quangtu-ansitoanthu.workers.dev',
+  ]);
 });
 
 it('reads saved English chapters with a legacy iOS signal and preserves explicit cancellation reasons', async () => {

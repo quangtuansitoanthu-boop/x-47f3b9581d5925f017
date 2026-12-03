@@ -30,8 +30,10 @@ export function createSessionContentGuard(initial: ContentAccessSession) {
 
 function contentAccessIdentity(session: ContentAccessSession): string {
   const principalId = session.authenticated && session.user?.id ? session.user.id : 'anonymous';
-  const role = session.user?.role === 'admin' || session.user?.role === 'ctv' || session.user?.role === 'user'
-    ? session.user.role
-    : 'guest';
+  const role = session.user?.role === 'admin'
+    ? 'admin'
+    : session.user?.role === 'user' || session.user?.role === 'ctv'
+      ? 'user'
+      : 'guest';
   return `${encodeURIComponent(principalId)}:${role}`;
 }

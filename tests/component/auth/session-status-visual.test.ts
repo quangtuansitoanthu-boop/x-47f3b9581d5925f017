@@ -23,9 +23,9 @@ describe('shared login modal visual contract', () => {
     expect(source).toContain('background:transparent');
   });
 
-  it('keeps Facebook Login without offering account linking', () => {
-    expect(source).toContain('/api/auth/facebook?returnTo=');
-    expect(source).toContain('Đăng nhập bằng Facebook');
+  it('omits Facebook Login and account linking', () => {
+    expect(source).not.toContain('/api/auth/facebook');
+    expect(source).not.toContain('Đăng nhập bằng Facebook');
     expect(source).not.toContain("/api/auth/facebook/link/start");
     expect(source).not.toContain('onclick={linkFacebook}');
     expect(readFileSync('src/routes/ca-nhan/+page.svelte', 'utf8')).not.toContain('/api/auth/facebook/link/start');

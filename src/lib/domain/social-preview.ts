@@ -2,10 +2,10 @@
  * Social Preview & OpenGraph metadata helpers for Zalo, Messenger, Facebook, Twitter
  */
 
-export const DEFAULT_SITE_NAME = 'Tu tập cùng Quang Từ';
-export const DEFAULT_SITE_TITLE = 'Tu tập cùng Quang Từ — Nhân Quả · Luân Hồi · Hành Thiện';
+export const DEFAULT_SITE_NAME = 'Tu Tập Phật Pháp';
+export const DEFAULT_SITE_TITLE = 'Tu Tập Phật Pháp — Nhân Quả · Luân Hồi · Hành Thiện';
 export const DEFAULT_SITE_DESCRIPTION = 'Kho bài viết Phật pháp và Pháp thoại về nhân quả, luân hồi, hành thiện, kinh Phật và nghi thức tu tập.';
-export const DEFAULT_TALK_TITLE = 'Kho Pháp Thoại — Tu tập cùng Quang Từ';
+export const DEFAULT_TALK_TITLE = 'Kho Pháp Thoại — Tu Tập Phật Pháp';
 export const DEFAULT_TALK_DESCRIPTION = 'Lắng nghe những bài giảng Phật pháp sâu sắc về nhân quả, vô thường, sám hối và thiền định.';
 export const DEFAULT_FALLBACK_IMAGE = '/assets/branding/tu-tap-logo.png';
 

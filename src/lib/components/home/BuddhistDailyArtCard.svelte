@@ -9,7 +9,7 @@
   } from '$lib/components/lunar/lunar-calendar';
   import { formatCanChiEn } from '$lib/components/lunar/lunar-week';
   import { getLunarEvent } from '$lib/components/lunar/lunar-events';
-  import { DAILY_CALENDAR_ARTWORKS, getCalendarArtwork } from '$lib/components/lunar/calendar-artwork';
+  import { getCalendarArtwork } from '$lib/components/lunar/calendar-artwork';
 
   interface Props {
     currentDate?: Date;
@@ -55,15 +55,15 @@
 
   function nextBackground(event: MouseEvent): void {
     event.stopPropagation();
-    if (artwork.feast) return;
+    if (artwork.nextIndex === null) return;
     manualArtDate = dateKey;
-    manualArtIndex = (DAILY_CALENDAR_ARTWORKS.indexOf(currentBgImage) + 1) % DAILY_CALENDAR_ARTWORKS.length;
+    manualArtIndex = artwork.nextIndex;
   }
 </script>
 
 <section class="buddhist-daily-art-card" aria-label={isEn ? 'Daily Buddhist Calendar Card' : 'Thẻ Lịch Phật Giáo Nghệ Thuật'}>
   <div class="art-main">
-    <div class="art-visual" class:art-visual--statue={artwork.feast} aria-hidden="true">
+    <div class="art-visual" class:art-visual--statue={artwork.feast} class:art-visual--thap-trai={lunarEvent.isThapTrai && !artwork.feast} aria-hidden="true">
       {#if failedImage !== currentBgImage}
         {#key currentBgImage}
           <img src={currentBgImage} alt="" class="art-bg-img" loading="lazy" decoding="async" onerror={() => failedImage = currentBgImage} />
@@ -98,32 +98,33 @@
     </button>
     {/if}
     {#if currentBgImage.endsWith('/thich-quang-duc.webp')}
-      <span class="art-credit">Ảnh: <a href="https://commons.wikimedia.org/wiki/File:Th%C3%ADch_Qu%E1%BA%A3ng_%C4%90%E1%BB%A9c_cropped.jpg" target="_blank" rel="noopener noreferrer">Ngô Trung</a> · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a> · {isEn ? 'resized' : 'đã thu nhỏ'}</span>
+      <span class="art-credit">{isEn ? 'Photo:' : 'Ảnh:'} <a href="https://commons.wikimedia.org/wiki/File:Th%C3%ADch_Qu%E1%BA%A3ng_%C4%90%E1%BB%A9c_cropped.jpg" target="_blank" rel="noopener noreferrer">Ngô Trung</a> · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a> · {isEn ? 'resized' : 'đã thu nhỏ'}</span>
     {/if}
     <span class="visually-hidden">{hoangDao.isHoangDao ? (isEn ? 'Auspicious day' : 'Ngày Hoàng Đạo') : (isEn ? 'Inauspicious day' : 'Ngày Hắc Đạo')}</span>
   </footer>
 </section>
 
 <style>
-  .buddhist-daily-art-card{width:100%;overflow:hidden;border:1px solid var(--border);border-radius:var(--radius-feature);background:var(--calendar-bg);color:var(--calendar-ink);box-shadow:var(--shadow-lg)}
-  .art-main{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:8px;min-height:310px;overflow:hidden;background:radial-gradient(ellipse at 10% 5%,#fff 0%,#faf4e9 44%,var(--calendar-bg) 100%)}
-  .art-main::after{position:absolute;content:'';inset:12px;border:1px solid rgba(226,191,126,.18);border-radius:16px;pointer-events:none;z-index:2}
-  .art-visual{position:relative;grid-column:2;grid-row:1;min-width:0;margin:12px 12px 12px 0;border-radius:14px;overflow:hidden;background:radial-gradient(ellipse at 65% 45%,#fff8e8,var(--calendar-bg) 80%)}
+  .buddhist-daily-art-card{width:100%;overflow:hidden;border:1px solid var(--border);border-radius:var(--radius-feature);background:var(--card);color:var(--text);box-shadow:var(--shadow-lg)}
+  .art-main{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:8px;min-height:310px;overflow:hidden;background:color-mix(in srgb,var(--text) 4%,var(--card))}
+  .art-main::after{position:absolute;content:'';inset:12px;border:1px solid var(--border2);border-radius:16px;pointer-events:none;z-index:2}
+  .art-visual{position:relative;grid-column:2;grid-row:1;min-width:0;margin:12px 12px 12px 0;border-radius:14px;overflow:hidden;background:var(--card)}
   .art-bg-img{display:block;width:100%;height:100%;object-fit:cover;object-position:center;animation:art-reveal var(--motion-enter) var(--ease-standard)}
   .art-visual--statue .art-bg-img{object-fit:contain;object-position:center;padding:0}
+  .art-visual--thap-trai .art-bg-img{aspect-ratio:3/4;object-position:center 75%}
   .art-bg-scrim{display:none}
-  .art-left-panel{box-sizing:border-box;position:relative;grid-column:1;grid-row:1;z-index:1;display:flex;flex-direction:column;align-items:flex-start;min-width:0;min-height:286px;margin:12px 0 12px 12px;padding:20px 16px;border:1px solid rgba(255,255,255,.9);border-radius:16px;background:linear-gradient(145deg,rgba(255,255,255,.92),rgba(250,244,231,.82));box-shadow:0 4px 20px rgba(130,105,62,.08),inset 0 1px 0 #fff;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
-  .art-eyebrow{display:flex;align-items:center;gap:8px;margin:0 0 24px;color:var(--calendar-accent);font-size: var(--font-size-meta);line-height:1.5;font-weight:600;letter-spacing:.13em;text-transform:uppercase}
+  .art-left-panel{box-sizing:border-box;position:relative;grid-column:1;grid-row:1;z-index:1;display:flex;flex-direction:column;align-items:flex-start;min-width:0;min-height:286px;margin:12px 0 12px 12px;padding:20px 16px;border:1px solid var(--border);border-radius:16px;background:var(--card);box-shadow:var(--shadow);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+  .art-eyebrow{display:flex;align-items:center;gap:8px;margin:0 0 24px;color:var(--text);font-size: var(--font-size-meta);line-height:1.5;font-weight:600;letter-spacing:.13em;text-transform:uppercase}
   .art-line{width:18px;height:1px;background:currentColor}
-  .art-lunar-label{color:var(--calendar-muted);font-size: var(--font-size-meta);line-height:1.6;letter-spacing:.02em}
-  .art-huge-day{margin:0 0 6px;color:var(--calendar-ink);font-size:92px;font-weight:400;line-height:1.08;letter-spacing:-5px;font-variant-numeric:tabular-nums}
-  .art-lunar-month{font-size:20px;font-weight:600;line-height:1.4;color:var(--calendar-ink)}
+  .art-lunar-label{color:var(--text2);font-size: var(--font-size-meta);line-height:1.6;letter-spacing:.02em}
+  .art-huge-day{margin:0 0 6px;color:var(--text);font-size:92px;font-weight:400;line-height:1.08;letter-spacing:-5px;font-variant-numeric:tabular-nums}
+  .art-lunar-month{font-size:20px;font-weight:600;line-height:1.4;color:var(--text)}
   .leap-badge{font-size: var(--font-size-meta)}
-  .art-lunar-year{margin-top:6px;color:var(--calendar-accent);font-size: var(--font-size-meta);line-height:1.5}
-  .art-lunar-meta{margin-top:3px;color:var(--calendar-muted);font-size: var(--font-size-meta);line-height:1.5}
-  .art-shuffle-btn{grid-column:2;grid-row:1 / span 2;display:grid;place-items:center;width:48px;height:48px;border:1px solid var(--border);border-radius:50%;background:rgba(255,252,245,.94);box-shadow:0 3px 14px #6d54251a;color:var(--calendar-ink);cursor:pointer;transition:transform var(--motion-press),background var(--motion-fast)}
-  .art-shuffle-btn:hover{background:var(--calendar-bg)}.art-shuffle-btn:active{transform:scale(.96)}
-  .art-footer{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 48px;align-items:center;gap:6px 12px;padding:16px 20px;background:var(--card);color:var(--text);border-top:1px solid var(--border2)}
+  .art-lunar-year{margin-top:6px;color:var(--text);font-size: var(--font-size-meta);line-height:1.5}
+  .art-lunar-meta{margin-top:3px;color:var(--text2);font-size: var(--font-size-meta);line-height:1.5}
+  .art-shuffle-btn{grid-column:2;grid-row:1 / span 2;display:grid;place-items:center;width:48px;height:48px;border:1px solid var(--border);border-radius:50%;background:var(--card);box-shadow:var(--shadow);color:var(--text);cursor:pointer;transition:transform var(--motion-press),background var(--motion-fast)}
+  .art-shuffle-btn:hover{background:color-mix(in srgb,var(--text) 8%,var(--card))}.art-shuffle-btn:active{transform:scale(.96)}
+  .art-footer{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 48px;align-items:center;gap:6px 12px;margin:0;padding:16px 20px;background:var(--card);color:var(--text);border-top:1px solid var(--border2)}
   .art-solar-text,.art-event-tag,.art-day-quality{grid-column:1;min-width:0;overflow-wrap:anywhere}
   .art-solar-text{display:flex;align-items:center;gap:8px;font-size: var(--font-size-label);font-weight:600;line-height:1.6}
   .art-solar-text svg{flex-shrink:0;color:var(--brown)}
@@ -132,11 +133,7 @@
   .art-day-quality{font-size: var(--font-size-meta);color:var(--text2);line-height:1.6}
   .art-credit{grid-column:1 / -1;font-size: var(--font-size-meta);line-height:1.6;color:var(--muted)}
   .art-credit a{color:inherit;text-underline-offset:2px}
-  .art-placeholder{height:90%;width:90%;padding:24px;color:var(--calendar-accent);opacity:.3}
-  :global([data-theme='dark']) .art-main{background:radial-gradient(ellipse at 10% 5%,var(--card),var(--bg2))}
-  :global([data-theme='dark']) .art-left-panel{background:linear-gradient(145deg,var(--card),var(--bg2));border-color:var(--border);box-shadow:none}
-  :global([data-theme='dark']) .art-shuffle-btn{background:var(--card)}
-  :global([data-theme='dark']) .art-visual{background:radial-gradient(ellipse at 65% 45%,var(--card),var(--bg2))}
+  .art-placeholder{height:90%;width:90%;padding:24px;color:var(--text);opacity:.3}
   @keyframes art-reveal{from{opacity:.2}to{opacity:1}}
   @media(max-width:540px){.art-main{min-height:300px}.art-left-panel{padding:20px 12px;min-height:276px}.art-eyebrow{margin-bottom:22px;font-size: var(--font-size-meta);letter-spacing:.02em;gap:5px}.art-line{width:12px}.art-huge-day{font-size:80px}.art-lunar-month{font-size:18px}.art-footer{padding:14px 16px;gap:6px 10px}}
   @media(prefers-reduced-motion:reduce){.art-bg-img{animation:none}.art-shuffle-btn{transition:none}}

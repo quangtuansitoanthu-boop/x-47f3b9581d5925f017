@@ -1,19 +1,20 @@
 import { writable } from 'svelte/store';
 
 export const UI_FONT_SCALE_STORAGE_KEY = 'tutam_ui_font_scale';
-export const UI_FONT_SCALE_MIN = 0.9;
+export const UI_FONT_SCALE_MIN = 0.8;
 export const UI_FONT_SCALE_MAX = 1.2;
 export const UI_FONT_SCALE_STEP = 0.1;
-const state = writable(1);
+export const UI_FONT_SCALE_DEFAULT = 1;
+const state = writable(UI_FONT_SCALE_DEFAULT);
 export const uiFontScale = { subscribe: state.subscribe };
 let activeHost: Window | null = null;
 let cleanupCurrent: (() => void) | null = null;
-let current = 1;
+let current = UI_FONT_SCALE_DEFAULT;
 
 export function normalizeUiFontScale(value: unknown): number {
   const numeric = typeof value === 'number' ? value
     : typeof value === 'string' && value.trim() ? Number(value) : NaN;
-  if (!Number.isFinite(numeric)) return 1;
+  if (!Number.isFinite(numeric)) return UI_FONT_SCALE_DEFAULT;
   return Math.round(Math.min(UI_FONT_SCALE_MAX, Math.max(UI_FONT_SCALE_MIN, numeric)) * 10) / 10;
 }
 

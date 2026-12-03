@@ -2,6 +2,7 @@ import { getBrowserSessionSnapshot } from '$lib/stores/session.svelte';
 import { currentTalkCatalogScope, readCachedTalkCatalog } from './talk-catalog-cache';
 import { resolveOfflineBundledResponse } from './offline-bundled-resolver';
 import { hasVerifiedTalkCatalog } from './talk-catalog-proof';
+import { isMediaErrorDocument } from './download-integrity';
 
 export const OFFLINE_AUDIO_DATABASE = 'tutam_offline_audio';
 export const OFFLINE_AUDIO_VERSION = 1;
@@ -53,7 +54,7 @@ function accessContext(input: OfflineAudioAccess = {}): AccessContext {
   };
   context.assertCurrent(); holder[ACCESS_CONTEXT] = context; return context;
 }
-const privileged = (context: AccessContext) => Boolean(context.principalId && ['admin', 'ctv'].includes(context.role));
+const privileged = (context: AccessContext) => Boolean(context.principalId && context.role === 'admin');
 const owned = (record: { visibility?: string; ownerId?: string }, context: AccessContext) =>
   record.visibility === 'public' || (record.visibility === 'private' && record.ownerId === context.principalId && privileged(context));
 function proofs(rows: unknown[], allowPrivate: boolean): CatalogProof[] {
@@ -91,8 +92,13 @@ async function catalogProof(context: AccessContext, strict = false): Promise<Cat
   })();
   const result = await context.proof; context.assertCurrent(); return result;
 }
+function hasUsableBlob(track: OfflineTrack): boolean {
+  const blob = track.blob;
+  return blob?.size > 0 && typeof blob.slice === 'function' && typeof blob.type === 'string' && !isMediaErrorDocument(blob.type);
+}
 async function readableTrack(record: OfflineTrack, context: AccessContext, albumId?: string): Promise<OfflineTrack | null> {
   context.assertCurrent();
+  if (!hasUsableBlob(record)) return null;
   if (owned(record, context)) return record;
   if (!context.ownedAlbums) context.ownedAlbums = (async () => {
     const db = await openOfflineAudioDatabase(), tx = db.transaction('albums', 'readonly');
@@ -103,7 +109,7 @@ async function readableTrack(record: OfflineTrack, context: AccessContext, album
   const local = (await context.ownedAlbums).find(album => owned(album, context) && album.trackUrls?.includes(record.url)
     && (album.visibility === 'public' ? !albumId || album.id === albumId : album.id === (albumId ?? record.albumId)));
   context.assertCurrent();
-  if (local) return { ...record, albumId: local.id, title: local.title, visibility: local.visibility,
+  if (local) return { ...record, albumId: local.id, visibility: local.visibility,
     ownerId: local.visibility === 'private' ? context.principalId! : undefined };
   const proof = (await catalogProof(context)).find(item => item.tracks.some(track => track.url === record.url)
     && (item.visibility === 'public' ? !albumId || item.id === albumId : item.id === (albumId ?? record.albumId)));
@@ -142,9 +148,21 @@ export interface OfflineLibrarySnapshot {
   albums: OfflineAlbum[];
   bytes: number;
   trackCounts: Record<string, number>;
+  trackUrlsByAlbum: Map<string, Set<string>>;
 }
 
 export type OfflineAlbumStatus = 'none' | 'partial' | 'downloaded';
+
+export function offlineCatalogProgress(snapshot: OfflineLibrarySnapshot | null, album: { id: string; tracks: readonly { url: string }[] }): {
+  count: number; status: OfflineAlbumStatus;
+} {
+  const urls = snapshot?.trackUrlsByAlbum.get(album.id);
+  if (!snapshot || !urls) return { count: 0, status: 'none' };
+  let count = 0;
+  for (const track of album.tracks) if (urls.has(track.url)) count++;
+  const complete = count > 0 && count === album.tracks.length && snapshot.albums.some(saved => saved.id === album.id);
+  return { count, status: complete ? 'downloaded' : count ? 'partial' : 'none' };
+}
 
 let databasePromise: Promise<IDBDatabase> | undefined;
 
@@ -167,7 +185,7 @@ export function openOfflineAudioDatabase(): Promise<IDBDatabase> {
   if (typeof indexedDB === 'undefined') return Promise.reject(new Error('IndexedDB is unavailable'));
   if (databasePromise) return databasePromise;
 
-  databasePromise = new Promise((resolve, reject) => {
+  const opening = new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(OFFLINE_AUDIO_DATABASE, OFFLINE_AUDIO_VERSION);
     request.onupgradeneeded = () => {
       const database = request.result;
@@ -180,23 +198,25 @@ export function openOfflineAudioDatabase(): Promise<IDBDatabase> {
     };
     request.onsuccess = () => {
       const database = request.result;
+      database.onclose = () => { if (databasePromise === opening) databasePromise = undefined; };
       database.onversionchange = () => {
         database.close();
-        databasePromise = undefined;
+        if (databasePromise === opening) databasePromise = undefined;
       };
       resolve(database);
     };
     request.onerror = () => {
-      databasePromise = undefined;
+      if (databasePromise === opening) databasePromise = undefined;
       reject(request.error ?? new Error('Cannot open offline audio database'));
     };
     request.onblocked = () => {
-      databasePromise = undefined;
+      if (databasePromise === opening) databasePromise = undefined;
       reject(new Error('Offline audio database upgrade is blocked'));
     };
   });
 
-  return databasePromise;
+  databasePromise = opening;
+  return opening;
 }
 
 export async function putOfflineTrack(track: OfflineTrack, access?: OfflineAudioAccess): Promise<void> {
@@ -212,7 +232,8 @@ export async function putOfflineTrack(track: OfflineTrack, access?: OfflineAudio
     try {
       assertPrivateWrite(track, context);
       // Một URL public dùng chung không bị đổi thành private bởi album tải sau.
-      if ((previous.result as OfflineTrack | undefined)?.visibility === 'public' && track.visibility === 'private') return;
+      const saved = previous.result as OfflineTrack | undefined;
+      if (saved?.visibility === 'public' && track.visibility === 'private' && hasUsableBlob(saved)) return;
       store.put({ ...track, albumId: String(track.albumId) });
     } catch (error) { writeError = error; transaction.abort(); }
   };
@@ -270,15 +291,45 @@ export async function listOfflineAlbums(access?: OfflineAudioAccess): Promise<Of
   return allowed.filter((album): album is OfflineAlbum => Boolean(album));
 }
 
+let albumRemoval: Promise<void> = Promise.resolve();
 export async function deleteOfflineAlbum(albumId: string): Promise<void> {
   const id = String(albumId);
   const context = accessContext();
+  // Chỉ xếp hàng xóa: album khác vẫn ghi tham chiếu mới trong lúc native xử lý.
+  const work = albumRemoval.then(() => removeOfflineAlbum(id, context));
+  albumRemoval = work.catch(() => {});
+  return work;
+}
+
+async function removeOfflineAlbum(id: string, context: AccessContext): Promise<void> {
+  context.assertCurrent();
   // Resolve legacy URL references from local catalog owners before opening IDB writes.
   const proof = await catalogProof(context, true);
   const database = await openOfflineAudioDatabase();
   context.assertCurrent();
-  const transaction = database.transaction(['tracks', 'albums'], 'readwrite');
+  const { evictNativeTalkCache, nativeTalkCacheKeys } = await import('./native-talk-audio');
+  context.assertCurrent();
+  const pending = await removeOfflineAlbumRows(database, id, context, proof, nativeTalkCacheKeys, 'readonly');
+  context.assertCurrent();
+  if (pending.urls.length) {
+    await evictNativeTalkCache(pending.urls, () => { context.assertCurrent(); return true; });
+    context.assertCurrent();
+  }
+  // Blob IDB là bản gốc; native chỉ là cache có thể dựng lại khi commit cuối lỗi.
+  await removeOfflineAlbumRows(database, id, context, proof, nativeTalkCacheKeys, 'readwrite', pending.albumVersion);
+  context.assertCurrent();
+}
+
+async function removeOfflineAlbumRows(
+  database: IDBDatabase, id: string, context: AccessContext, proof: CatalogProof[],
+  cacheKeys: (url: string) => readonly string[], mode: IDBTransactionMode, expectedAlbumVersion?: string,
+): Promise<{ urls: string[]; albumVersion: string }> {
+  context.assertCurrent();
+  const transaction = database.transaction(['tracks', 'albums'], mode);
+  const evictedUrls: string[] = [];
+  let albumVersion = '';
   let principalError: unknown;
+  const done = transactionDone(transaction);
   const albums = transaction.objectStore('albums');
   const albumRequest = albums.getAll();
   albumRequest.onsuccess = () => {
@@ -287,25 +338,44 @@ export async function deleteOfflineAlbum(albumId: string): Promise<void> {
     const urls = (album: OfflineAlbum) => album.trackUrls?.length ? album.trackUrls
       : proof.filter(item => item.id === String(album.id)).flatMap(item => item.tracks.map(track => track.url));
     const target = stored.find(album => String(album.id) === id);
+    albumVersion = JSON.stringify(target ?? null);
+    if (expectedAlbumVersion !== undefined && expectedAlbumVersion !== albumVersion) {
+      principalError = new DOMException('Offline album changed', 'AbortError');
+      transaction.abort();
+      return;
+    }
     const targetUrls = new Set(target ? urls(target) : []);
     const remaining = stored.filter(album => String(album.id) !== id);
     const retainedUrls = new Set(remaining.flatMap(urls));
+    const retainedCacheKeys = new Set([...retainedUrls].flatMap(url => [...cacheKeys(url)]));
+    const candidateCacheKeys = new Set<string>();
     // Another principal's legacy catalog is unavailable here: retain bytes until its references can be resolved.
     const unresolvedLegacy = remaining.some(album => !album.trackUrls?.length && urls(album).length === 0);
     const legacyAlbumIds = new Set(remaining.filter(album => !album.trackUrls?.length).map(album => String(album.id)));
-    albums.delete(id);
+    if (mode === 'readwrite') albums.delete(id);
     const cursorRequest = transaction.objectStore('tracks').openCursor();
     cursorRequest.onsuccess = () => {
       try { context.assertCurrent(); } catch (error) { principalError = error; transaction.abort(); return; }
       const cursor = cursorRequest.result;
-      if (!cursor) return;
+      if (!cursor) {
+        for (const key of candidateCacheKeys) if (!retainedCacheKeys.has(key)) evictedUrls.push(key);
+        return;
+      }
       const track = cursor.value as OfflineTrack;
       if ((String(track.albumId) === id || targetUrls.has(track.url))
-        && !unresolvedLegacy && !retainedUrls.has(track.url) && !legacyAlbumIds.has(String(track.albumId))) cursor.delete();
+        && !unresolvedLegacy && !retainedUrls.has(track.url) && !legacyAlbumIds.has(String(track.albumId))) {
+        if (mode === 'readwrite') cursor.delete();
+        for (const key of cacheKeys(track.url)) candidateCacheKeys.add(key);
+      } else {
+        // Hai URL IDB khác nhau vẫn có thể trỏ cùng file native của backend cũ.
+        for (const key of cacheKeys(track.url)) retainedCacheKeys.add(key);
+      }
       cursor.continue();
     };
   };
-  await transactionDone(transaction).catch(error => { throw principalError ?? error; });
+  await done.catch(error => { throw principalError ?? error; });
+  context.assertCurrent();
+  return { urls: evictedUrls, albumVersion };
 }
 
 export async function offlineAlbumStatus(
@@ -344,16 +414,21 @@ export async function readOfflineLibrarySnapshot(access?: OfflineAudioAccess): P
   const allowed = await Promise.all(raw.albums.map(album => readableAlbum(album, raw.tracks, context)));
   const albums = allowed.filter((album): album is OfflineAlbum => Boolean(album));
 
-  const trackCounts: Record<string, number> = {};
+  const trackUrlsByAlbum = new Map<string, Set<string>>();
   for (const album of albums) {
-    trackCounts[album.id] = (await albumTracks(album.id, album, raw.tracks, context)).length;
+    const tracks = await albumTracks(album.id, album, raw.tracks, context);
+    trackUrlsByAlbum.set(album.id, new Set(tracks.map(track => track.url)));
   }
-  const completeIds = new Set(Object.keys(trackCounts));
+  const completeIds = new Set(trackUrlsByAlbum.keys());
   for (const track of raw.tracks) {
     const readable = await readableTrack(track, context);
-    if (readable && !completeIds.has(readable.albumId)) trackCounts[readable.albumId] = (trackCounts[readable.albumId] ?? 0) + 1;
+    if (!readable || completeIds.has(readable.albumId)) continue;
+    const urls = trackUrlsByAlbum.get(readable.albumId) ?? new Set<string>();
+    urls.add(readable.url);
+    trackUrlsByAlbum.set(readable.albumId, urls);
   }
+  const trackCounts = Object.fromEntries([...trackUrlsByAlbum].map(([id, urls]) => [id, urls.size]));
   // Quota là bytes vật lý, kể cả bản cũ đang chờ bằng chứng quyền; không xóa media.
   const bytes = raw.tracks.reduce((total, track) => total + (track.blob?.size ?? 0), 0);
-  return { albums, bytes, trackCounts };
+  return { albums, bytes, trackCounts, trackUrlsByAlbum };
 }

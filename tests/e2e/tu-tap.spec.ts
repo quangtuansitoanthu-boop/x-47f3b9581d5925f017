@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { principalStorageKey } from '../../src/lib/browser/principal-storage';
-import { loginAsMember, loginAsAdmin, settleClient, logoutThroughAccount } from './runtime-helpers';
+import { deferStartupNotification, loginAsMember, loginAsAdmin, settleClient, logoutThroughAccount } from './runtime-helpers';
 
 const anonymousStorageKey = (key: string) => principalStorageKey(null, key);
 const memberStorageKey = (key: string) => principalStorageKey('e2e-member', key);
@@ -42,6 +42,7 @@ async function gotoPractice(page: Page): Promise<void> {
 const deliveredEvidence = new WeakMap<Page, Array<{ clientSessionId: string; kind: string }>>();
 
 test.beforeEach(async ({ page }) => {
+  await deferStartupNotification(page);
   const delivered: Array<{ clientSessionId: string; kind: string }> = [];
   deliveredEvidence.set(page, delivered);
   page.on('response', (response) => {
@@ -177,14 +178,35 @@ test.describe('Tu Tập lifecycle parity', () => {
     await expect(page).toHaveURL(/\/admin\/tu-tap$/u);
   });
 
-  test('authenticated member can open the private verified progress dashboard', async ({ page }) => {
+  test('authenticated member can open the private verified progress dashboard', async ({ page }, testInfo) => {
     await loginAsAdmin(page);
+    await page.route('**/api/practice/progress', route => route.fulfill({ json: {
+      profile: { leaderboardOptIn: false, presenceOptIn: true, selectedBadge: 'streak-7', timeZone: 'Asia/Ho_Chi_Minh' },
+      heatmap: [], streaks: { current: 30, longest: 30 }, badges: ['streak-7', 'streak-30'],
+      totals: { acceptedCount: 30, acceptedDurationSeconds: 0, sessions: 30 },
+      breakdown: [], today: '2026-11-17',
+    } }));
     const response = await page.goto('/tien-do-tu-tap');
 
     expect(response?.status()).toBe(200);
     await expect(page.getByRole('heading', { name: 'Tiến độ tu tập', level: 1 })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Nhật lịch 365 ngày' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Quyền riêng tư cộng đồng' })).toBeVisible();
+    const badge = page.getByRole('img', { name: 'Nguyệt Luân Tịnh Hạnh', exact: true })
+      .and(page.locator('.practice-avatar-badge'));
+    await expect(badge).toBeVisible();
+    for (const [width, theme] of [[375, 'dark'], [1440, 'light']] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+      await expect.poll(() => badge.evaluate(element => {
+        const avatar = element.previousElementSibling!.getBoundingClientRect();
+        const award = element.getBoundingClientRect();
+        const x = (Math.max(avatar.left, award.left) + Math.min(avatar.right, award.right)) / 2;
+        const y = (Math.max(avatar.top, award.top) + Math.min(avatar.bottom, award.bottom)) / 2;
+        return element.contains(document.elementFromPoint(x, y));
+      })).toBe(true);
+      await page.locator('.practice-community__identity').screenshot({ path: testInfo.outputPath(`badge-${width}-${theme}.png`) });
+    }
   });
 
   test('tracker retains accessible compact controls', async ({ page }) => {
@@ -337,7 +359,7 @@ test.describe('Tu Tập lifecycle parity', () => {
     await page.locator('button.tt-mode-card--kinh').click();
     await page.locator('.tt-card').first().click();
 
-    const topbar = page.locator('.qts-route-topbar');
+    const topbar = page.locator('nav.qts-nav');
     await expect(topbar.getByRole('button', { name: 'Quay lại' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'KINH ĐẠI THỪA CÔNG ĐỨC TẠO TƯỢNG PHẬT' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Bắt Đầu Công Phu/ })).toBeVisible();
@@ -368,8 +390,8 @@ test.describe('Tu Tập lifecycle parity', () => {
     await expect(page.getByRole('heading', { name: '📖 Tụng, Đọc Kinh', exact: true })).toBeVisible();
     await topbar.getByRole('button', { name: 'Quay lại' }).click();
     await expect(page).toHaveURL('/tu-tap');
-    await expect(page.getByRole('heading', { name: 'Chế Độ Tu Tập' })).toBeVisible();
-    await expect(topbar.locator('.tt-topbar-title')).toHaveText('🙏 Chế Độ Tu Tập');
+    await expect(page.getByRole('heading', { name: 'Không gian Tu Tập' })).toBeVisible();
+    await expect(topbar.getByRole('link', { name: /Tu Tập Phật Pháp/ })).toBeVisible();
   });
 
   test('active practice reader matches the legacy full-screen anatomy', async ({ page }) => {
@@ -438,9 +460,9 @@ test.describe('Tu Tập lifecycle parity', () => {
     await expect(practice.getByText('🙏 Đang tu tập')).toBeVisible();
     await expect(practice.getByRole('heading', { name: 'LỜI GIỚI THIỆU' })).toBeVisible();
     await expect(practice.getByText('15px')).toBeVisible();
-    await expect(practice.locator('.ttp-bg-swatch')).toHaveCount(4);
+    await expect(practice.locator('.ttp-bg-swatch')).toHaveCount(6);
     await expect(practice.getByRole('combobox', { name: 'Cuộn', exact: true })).toHaveValue('0.5');
-    await practice.locator('.tt-practice__toggle').click();
+    await expect(practice.locator('.tt-practice__toggle')).toHaveAttribute('aria-expanded', 'true');
     await expect(practice.getByRole('button', { name: '-1', exact: true })).toBeVisible();
     await expect(practice.getByRole('button', { name: '+1', exact: true })).toBeVisible();
     await expect(practice.getByRole('button', { name: '🪘 Mõ' })).toBeVisible();
@@ -459,7 +481,17 @@ test.describe('Tu Tập lifecycle parity', () => {
     await autoScroll.click();
     await expect(autoScroll).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(2);
-    await practice.locator('.ttp-content').hover();
+    // Nội dung đang tự cuộn nên không chờ điều kiện đứng yên của locator.hover().
+    const wheelPoint = await practice.locator('.ttp-content').evaluate(element => {
+      const box = element.getBoundingClientRect();
+      const left = Math.max(0, box.left), right = Math.min(innerWidth, box.right);
+      const top = Math.max(0, box.top), bottom = Math.min(innerHeight, box.bottom);
+      if (right <= left || bottom <= top) throw new Error('practice_content_not_in_viewport');
+      const point = { x: (left + right) / 2, y: (top + bottom) / 2 };
+      if (!element.contains(document.elementFromPoint(point.x, point.y))) throw new Error('practice_content_wheel_target_obscured');
+      return point;
+    });
+    await page.mouse.move(wheelPoint.x, wheelPoint.y);
     await page.mouse.wheel(0, 60);
     await expect(autoScroll).toHaveAttribute('aria-pressed', 'false');
 
@@ -473,7 +505,7 @@ test.describe('Tu Tập lifecycle parity', () => {
     await loginAsMember(page);
     await page.addInitScript(() => localStorage.setItem('quangtu_principal_v1:e2e-member:tt_practice_logs_v1', '[]'));
     await gotoPractice(page);
-    await expect(page.getByRole('heading', { name: 'Chế Độ Tu Tập' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Không gian Tu Tập' })).toBeVisible();
     await page.locator('button.tt-mode-card--kinh').click();
     await page.locator('.tt-grid').getByText('Kinh kiểm thử E2E', { exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Kinh kiểm thử E2E' })).toBeVisible();
@@ -486,7 +518,7 @@ test.describe('Tu Tập lifecycle parity', () => {
     await page.getByRole('button', { name: /Bắt Đầu Công Phu/i }).click();
     await page.getByRole('dialog', { name: /^(Bắt Đầu|Tiếp Tục) Công Phu\?$/u }).getByRole('button', { name: 'Bắt đầu 🙏' }).click();
     await expect(page.getByText('🙏 Đang tu tập')).toBeVisible();
-    await page.locator('.tt-practice__toggle').click();
+    await expect(page.locator('.tt-practice__toggle')).toHaveAttribute('aria-expanded', 'true');
     await page.getByRole('button', { name: '+1', exact: true }).click();
     await expect(page.getByText('Đã tụng 1 biến 🙏')).toBeVisible();
 
@@ -510,7 +542,8 @@ test.describe('Tu Tập lifecycle parity', () => {
     await gotoPractice(page);
     await page.locator('button.tt-mode-card--kinh').click();
     await page.locator('.tt-grid').getByText('Kinh kiểm thử E2E', { exact: true }).click();
-    await page.getByRole('button', { name: /Bắt Đầu Công Phu/i }).click();
+    const preview = page.getByRole('region', { name: 'Xem trước bài tu tập' });
+    await preview.getByRole('button', { name: /^(Bắt Đầu Công Phu|Vào chế độ tu tập)$/u }).click();
     await page.getByRole('dialog', { name: /^(Bắt Đầu|Tiếp Tục) Công Phu\?$/u }).getByRole('button', { name: 'Bắt đầu 🙏' }).click();
 
     const speed = page.getByRole('combobox', { name: 'Cuộn', exact: true });
@@ -533,7 +566,7 @@ test.describe('Tu Tập lifecycle parity', () => {
     await musicTab.click();
     await expect(musicTab).toHaveAttribute('aria-selected', 'true');
     const music = chooser.getByRole('tabpanel', { name: 'Nhạc thiền', exact: true });
-    await expect(music.getByRole('button')).toHaveCount(4);
+    await expect(music.locator('button[aria-pressed]')).toHaveCount(4);
     for (const label of [
       'Không phát nhạc',
       'Nhạc Thiền 1 — Tĩnh lặng',
@@ -545,6 +578,7 @@ test.describe('Tu Tập lifecycle parity', () => {
     const selectedMusic = music.getByRole('button', { name: 'Nhạc Thiền 3 — An lạc', exact: true });
     await selectedMusic.click();
     await expect(selectedMusic).toHaveAttribute('aria-pressed', 'true');
+    await expect(music.getByRole('slider', { name: 'Âm lượng nhạc thiền' })).toBeEnabled();
     await chooser.getByRole('tab', { name: 'Âm thanh', exact: true }).click();
     await chooser.getByRole('checkbox', { name: 'Bật nhịp mõ đều' }).check();
     await expect(chooser.getByRole('button', { name: 'Chậm 40–50 BPM' })).toBeVisible();
@@ -604,7 +638,8 @@ test.describe('Tu Tập lifecycle parity', () => {
     await gotoPractice(page);
     await page.locator('button.tt-mode-card--kinh').click();
     await page.locator('.tt-grid').getByText('Kinh kiểm thử E2E', { exact: true }).click();
-    await page.getByRole('button', { name: /Bắt Đầu Công Phu/i }).click();
+    const preview = page.getByRole('region', { name: 'Xem trước bài tu tập' });
+    await preview.getByRole('button', { name: /^(Bắt Đầu Công Phu|Vào chế độ tu tập)$/u }).click();
     await page.getByRole('dialog', { name: /^(Bắt Đầu|Tiếp Tục) Công Phu\?$/u }).getByRole('button', { name: 'Bắt đầu 🙏' }).click();
 
     await page.getByRole('button', { name: '🔊 Nghe tụng mẫu' }).click();
@@ -624,7 +659,8 @@ test.describe('Tu Tập lifecycle parity', () => {
     await gotoPractice(page);
     await page.locator('button.tt-mode-card--kinh').click();
     await page.locator('.tt-grid').getByText('Kinh kiểm thử E2E', { exact: true }).click();
-    await page.getByRole('button', { name: /Bắt Đầu Công Phu/i }).click();
+    const preview = page.getByRole('region', { name: 'Xem trước bài tu tập' });
+    await preview.getByRole('button', { name: /^(Bắt Đầu Công Phu|Vào chế độ tu tập)$/u }).click();
     await page.getByRole('dialog', { name: /^(Bắt Đầu|Tiếp Tục) Công Phu\?$/u }).getByRole('button', { name: 'Bắt đầu 🙏' }).click();
 
     await expect(page.getByText('1 / 2')).toBeVisible();
@@ -637,7 +673,8 @@ test.describe('Tu Tập lifecycle parity', () => {
     await gotoPractice(page);
     await page.locator('button.tt-mode-card--kinh').click();
     await page.locator('.tt-grid').getByText('Kinh kiểm thử E2E', { exact: true }).click();
-    await page.getByRole('button', { name: /Bắt Đầu Công Phu/i }).click();
+    const preview = page.getByRole('region', { name: 'Xem trước bài tu tập' });
+    await preview.getByRole('button', { name: /^(Bắt Đầu Công Phu|Vào chế độ tu tập)$/u }).click();
     await page.getByRole('dialog', { name: /^(Bắt Đầu|Tiếp Tục) Công Phu\?$/u }).getByRole('button', { name: 'Bắt đầu 🙏' }).click();
 
     const toggle = page.locator('.tt-practice__toggle');

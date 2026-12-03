@@ -37,12 +37,46 @@ async function seed(key: string, value: unknown, sequence = 1) {
 const load = () => import('../../../src/lib/browser/scripture-copying-storage');
 beforeEach(() => { vi.resetModules(); disk.files.clear(); disk.fail = () => undefined; disk.readFailure = () => false; });
 
+it('reopens both pre-update chapter files byte-for-byte after a fresh app module load', async () => {
+  const first = { ...draft('old-first', 'Nam mô\n\nA Di Đà (3 lần)\n'.normalize('NFD')), revision: 7 };
+  const second = { ...draft('old-second', 'Phẩm thứ hai\n\nBản đang chép dở'), chapter: 2, revision: 3 };
+  await seed(keyA, first, 5);
+  await seed(keyB, second, 8);
+  const originalFiles = [...disk.files.entries()];
+  const beforeUpdate = (await load()).createCopyStore();
+  expect(await beforeUpdate.read(keyA)).toEqual(first);
+  expect(await beforeUpdate.read(keyB)).toEqual(second);
+  vi.resetModules();
+  const afterUpdate = (await load()).createCopyStore();
+  expect(await afterUpdate.read(keyB)).toEqual(second);
+  expect(await afterUpdate.read(keyA)).toEqual(first);
+  expect([...disk.files.entries()]).toEqual(originalFiles);
+});
+
 it('reads existing native files and falls back from a torn newer slot without changing old paths', async () => {
   await seed(keyA, draft());
   disk.files.set(`scripture-copying/${await digest(keyA)}.0.json`, '{torn');
   const { createCopyStore } = await load();
   expect(await createCopyStore().read(keyA)).toEqual(draft());
   expect(disk.files.size).toBe(2);
+});
+
+it.each(['stat', 'read'] as const)('blocks stale draft reads and writes while a native slot has a transient %s failure', async operation => {
+  const old = draft('old', 'Bản chép cũ');
+  const latest = draft('old', 'Bản chép mới nhất');
+  await seed(keyA, old, 1);
+  await seed(keyA, latest, 2);
+  const before = new Map(disk.files);
+  const base = await digest(keyA);
+  disk.readFailure = (path, kind) => path.includes(base) && path.endsWith('.0.json') && kind === operation;
+  const storage = await load();
+  await expect(storage.createCopyStore().read(keyA)).rejects.toThrow('verification_unavailable');
+  await expect(storage.createCopyStore().write(keyA, draft('old', 'Không ghi đè'), old)).rejects.toThrow('verification_unavailable');
+  expect(disk.files).toEqual(before);
+  disk.readFailure = () => false;
+  expect(await storage.createCopyStore().read(keyA)).toEqual(latest);
+  vi.resetModules();
+  expect(await (await load()).createCopyStore().read(keyA)).toEqual(latest);
 });
 
 it('rejects a torn commit before publishing any chapter or manifest changes', async () => {

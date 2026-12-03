@@ -36,3 +36,12 @@ if (!plist.includes('UIBackgroundModes')) {
 } else {
   console.log('Info.plist already has UIBackgroundModes');
 }
+
+// Share Sheet có hành động Lưu hình ảnh ngay cả khi app chỉ truyền URL PNG.
+if (!plist.includes('<key>NSPhotoLibraryAddUsageDescription</key>')) {
+  const closing = /([ \t]*<\/dict>\s*<\/plist>\s*)$/;
+  if (!closing.test(plist)) throw new Error('Unsupported Info.plist closing dictionary');
+  plist = plist.replace(closing, '    <key>NSPhotoLibraryAddUsageDescription</key>\n    <string>Tu tập lưu ảnh thẻ tu tập, trích dẫn và kết quả quẻ vào thư viện ảnh khi bạn chọn Lưu hình ảnh.</string>\n$1');
+  fs.writeFileSync(plistPath, plist, 'utf8');
+  console.log('Info.plist photo library add-only purpose added');
+}

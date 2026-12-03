@@ -3,11 +3,17 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import Harness from './account-delete-session-harness.svelte';
 import { beginNativeAuthMutation, isNativeAuthMutationActive } from '$lib/browser/native-auth-transaction';
 
-const mocks = vi.hoisted(() => ({ csrf: vi.fn(), request: vi.fn(), logout: vi.fn(), clearLocal: vi.fn(), clearBrowser: vi.fn(), apple: vi.fn(), native: vi.fn(() => false) }));
+const mocks = vi.hoisted(() => ({ csrf: vi.fn(), request: vi.fn(), logout: vi.fn(), clearLocal: vi.fn(), clearBrowser: vi.fn(), apple: vi.fn(), purge: vi.fn(), native: vi.fn(() => false) }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/ca-nhan?tab=account') } }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('$lib/browser/session-csrf', () => ({ requireBrowserCsrf: mocks.csrf, fetchWithSessionRefresh: mocks.request }));
-vi.mock('$lib/browser/native-auth', () => ({ logoutNativeAuth: mocks.logout, loginWithGoogleNative: vi.fn(), loginWithFacebookNative: vi.fn(), loginWithAppleNative: vi.fn(), authorizeAppleAccountDeletion: mocks.apple }));
+vi.mock('$lib/browser/session-csrf', () => ({
+  requireBrowserCsrf: mocks.csrf,
+  fetchWithSessionRefresh: (url: RequestInfo | URL, init?: RequestInit) => url === '/api/practice/progress'
+    ? Promise.resolve(Response.json({ badges: [], streaks: { current: 0, longest: 0 } }))
+    : mocks.request(url, init),
+}));
+vi.mock('$lib/browser/native-auth', () => ({ logoutNativeAuth: mocks.logout, loginWithGoogleNative: vi.fn(), loginWithAppleNative: vi.fn(), authorizeAppleAccountDeletion: mocks.apple }));
+vi.mock('$lib/browser/spiritual-tools-storage', () => ({ purgeSpiritualToolsForAccount: mocks.purge }));
 vi.mock('$lib/browser/native-platform', () => ({ isNativeApp: mocks.native, nativePlatform: () => mocks.native() ? 'ios' : 'web' }));
 vi.mock('$lib/stores/session.svelte', async importOriginal => ({
   ...await importOriginal<typeof import('$lib/stores/session.svelte')>(),
@@ -30,6 +36,8 @@ beforeEach(() => {
   mocks.native.mockReturnValue(false);
   mocks.apple.mockResolvedValue({ appleIdentityToken: 'fresh-apple-token', appleAuthorizationCode: 'fresh-apple-code' });
   mocks.logout.mockResolvedValue(undefined);
+  mocks.clearBrowser.mockImplementation(() => component?.becomeGuest());
+  mocks.purge.mockResolvedValue(undefined);
   mocks.request.mockResolvedValue(Response.json({ deleted: true }));
 });
 afterEach(async () => {
@@ -61,7 +69,7 @@ it('does not send account deletion while a native login can still commit its coo
   } finally { release(); }
 });
 
-it('keeps the cookie transaction until the Apple retry finishes, including cancellation', async () => {
+it('releases the settled cookie transaction during Apple reauthorization, including cancellation', async () => {
   mocks.native.mockReturnValue(true);
   mocks.request.mockResolvedValueOnce(Response.json({ code: 'apple_reauthentication_required' }, { status: 409 }));
   let cancel!: () => void;
@@ -71,13 +79,36 @@ it('keeps the cookie transaction until the Apple retry finishes, including cance
   const held = isNativeAuthMutationActive();
   const competing = beginNativeAuthMutation(); competing?.();
   cancel(); await tick(); await tick();
-  expect(held).toBe(true);
-  expect(competing).toBeNull();
+  expect(held).toBe(false);
+  expect(competing).toBeTypeOf('function');
   expect(isNativeAuthMutationActive()).toBe(false);
   expect(mocks.clearBrowser).not.toHaveBeenCalled();
 });
 
-it('opts initial deletion and Apple credential retry into preserving newer cookies', async () => {
+it('allows live CSRF refresh during Apple reauthorization and reacquires the cookie lease before retry', async () => {
+  mocks.native.mockReturnValue(true);
+  mocks.csrf.mockImplementation(async () => {
+    expect(isNativeAuthMutationActive()).toBe(false);
+    return 'csrf-a';
+  });
+  mocks.apple.mockImplementationOnce(async () => {
+    expect(isNativeAuthMutationActive()).toBe(false);
+    return { appleIdentityToken: 'fresh-apple-token', appleAuthorizationCode: 'fresh-apple-code' };
+  });
+  mocks.request.mockImplementation(async () => {
+    expect(isNativeAuthMutationActive()).toBe(true);
+    return mocks.request.mock.calls.length === 1
+      ? Response.json({ code: 'apple_reauthentication_required' }, { status: 409 })
+      : Response.json({ error: 'unavailable' }, { status: 503 });
+  });
+  await confirmDeletion();
+  await vi.waitFor(() => expect(mocks.request).toHaveBeenCalledTimes(2));
+  expect(mocks.csrf).toHaveBeenCalledTimes(2);
+  expect(mocks.apple).toHaveBeenCalledOnce();
+  expect(mocks.clearBrowser).not.toHaveBeenCalled();
+});
+
+it('expires the native cookie under the lease for initial deletion and Apple credential retry', async () => {
   mocks.native.mockReturnValue(true);
   mocks.request.mockResolvedValueOnce(Response.json({ code: 'apple_reauthentication_required' }, { status: 409 }))
     .mockResolvedValueOnce(Response.json({ error: 'unavailable' }, { status: 503 }));
@@ -88,8 +119,8 @@ it('opts initial deletion and Apple credential retry into preserving newer cooki
     expect(path).toBe('/api/auth/delete-account');
     expect(request).toMatchObject({ method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': 'csrf-a' } });
   }
-  expect(JSON.parse(first[1].body)).toEqual({ preserveSessionCookie: true });
-  expect(JSON.parse(retry[1].body)).toEqual({ preserveSessionCookie: true, appleIdentityToken: 'fresh-apple-token', appleAuthorizationCode: 'fresh-apple-code' });
+  expect(JSON.parse(first[1].body)).toEqual({ preserveSessionCookie: false });
+  expect(JSON.parse(retry[1].body)).toEqual({ preserveSessionCookie: false, appleIdentityToken: 'fresh-apple-token', appleAuthorizationCode: 'fresh-apple-code' });
   expect(mocks.clearBrowser).not.toHaveBeenCalled();
 });
 
@@ -113,9 +144,60 @@ it('does not clear the replacement account when deletion of the previous princip
   expect(mocks.request).toHaveBeenCalledTimes(1);
   component!.switchAccount(); flushSync();
   finishDeletion(Response.json({ deleted: true })); await tick(); await tick();
+  expect(mocks.purge).toHaveBeenCalledWith('owner-a');
   expect(mocks.logout).not.toHaveBeenCalled();
   expect(mocks.clearLocal).not.toHaveBeenCalled();
   expect(mocks.clearBrowser).not.toHaveBeenCalled();
+});
+
+it('waits for local deletion of the captured UID without clearing an account that replaces it during cleanup', async () => {
+  let finishPurge!: () => void;
+  mocks.purge.mockImplementationOnce(() => new Promise<void>(resolve => { finishPurge = resolve; }));
+  await confirmDeletion();
+  await vi.waitFor(() => expect(mocks.purge).toHaveBeenCalledWith('owner-a'));
+  expect(mocks.logout).not.toHaveBeenCalled();
+  expect(mocks.clearBrowser).not.toHaveBeenCalled();
+  component!.switchAccount(); flushSync();
+  finishPurge(); await tick(); await tick();
+  expect(mocks.logout).not.toHaveBeenCalled();
+  expect(mocks.clearLocal).not.toHaveBeenCalled();
+  expect(mocks.clearBrowser).not.toHaveBeenCalled();
+});
+
+it('does not show A account deletion failure on B when A local cleanup rejects late', async () => {
+  let failPurge!: () => void;
+  mocks.purge.mockImplementationOnce(() => new Promise<void>((_resolve, reject) => {
+    failPurge = () => reject(new Error('native remove failed'));
+  }));
+  await confirmDeletion();
+  await vi.waitFor(() => expect(mocks.purge).toHaveBeenCalledWith('owner-a'));
+  component!.switchAccount(); flushSync();
+  failPurge(); await tick(); await tick();
+  expect(document.body.textContent).not.toContain('Tài khoản đã được xóa');
+  expect(document.querySelector('.cn-delete-dialog')).toBeNull();
+  expect(mocks.logout).not.toHaveBeenCalled();
+  expect(mocks.clearLocal).not.toHaveBeenCalled();
+  expect(mocks.clearBrowser).not.toHaveBeenCalled();
+});
+
+it('clears deleted account authentication on local purge failure and lets the guest retry only local cleanup', async () => {
+  mocks.purge.mockRejectedValueOnce(new Error('native remove failed'));
+  await confirmDeletion();
+  await vi.waitFor(() => expect(document.body.textContent).toContain('Tài khoản đã được xóa'));
+  expect(mocks.request).toHaveBeenCalledOnce();
+  expect(mocks.logout).toHaveBeenCalledOnce();
+  expect(mocks.clearLocal).toHaveBeenCalledOnce();
+  expect(mocks.clearBrowser).toHaveBeenCalledOnce();
+  expect(document.querySelector('.cn-btn-delete-account')).toBeNull();
+  expect(document.querySelector('#delete-confirm-input')).toBeNull();
+  let finishRetry!: () => void;
+  mocks.purge.mockImplementationOnce(() => new Promise<void>(resolve => { finishRetry = resolve; }));
+  (document.querySelector('.cn-delete-dialog .cn-btn-danger') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(mocks.purge).toHaveBeenCalledTimes(2));
+  expect(mocks.request).toHaveBeenCalledOnce();
+  component!.switchAccount(); flushSync();
+  finishRetry(); await tick(); await tick();
+  expect(mocks.clearBrowser).toHaveBeenCalledOnce();
 });
 
 it('invalidates the displayed confirmation when its account changes before submission', async () => {
@@ -142,13 +224,14 @@ it.each([
   await vi.waitFor(() => expect(mocks.request).toHaveBeenCalledTimes(2));
   expect(mocks.apple).toHaveBeenCalledOnce();
   expect(mocks.request.mock.invocationCallOrder[0]).toBeLessThan(mocks.apple.mock.invocationCallOrder[0]);
-  expect(JSON.parse(mocks.request.mock.calls[0][1].body)).toEqual({ preserveSessionCookie: true });
-  expect(JSON.parse(mocks.request.mock.calls[1][1].body)).toEqual({ appleIdentityToken: 'fresh-apple-token', appleAuthorizationCode: 'fresh-apple-code', preserveSessionCookie: true });
+  expect(JSON.parse(mocks.request.mock.calls[0][1].body)).toEqual({ preserveSessionCookie: false });
+  expect(JSON.parse(mocks.request.mock.calls[1][1].body)).toEqual({ appleIdentityToken: 'fresh-apple-token', appleAuthorizationCode: 'fresh-apple-code', preserveSessionCookie: false });
   await tick();
   expect(mocks.logout).not.toHaveBeenCalled();
   expect(mocks.clearLocal).not.toHaveBeenCalled();
   expect(mocks.clearBrowser).not.toHaveBeenCalled();
   expect(localStorage.getItem('appleAuthorizationCode')).toBeNull();
+  expect(mocks.purge).not.toHaveBeenCalled();
 });
 
 it('does not retry deletion for a replacement principal when the Apple sheet resolves late', async () => {

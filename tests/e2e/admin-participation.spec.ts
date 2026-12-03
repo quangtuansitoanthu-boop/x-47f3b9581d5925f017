@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { loginAsAdmin, loginAsMember, settleClient } from './runtime-helpers';
 import { participationCopy } from '../../src/lib/i18n/participation';
+import { fixtureEnglishPack } from './helpers/personal-journal-zen';
 
 const at='2026-11-09T03:00:00.000Z';
 const row=(index=0,module='five')=>({ownerId:`fixture-${index}`,name:`Tài khoản mẫu ${index}`,email:`fixture-${index}@example.test`,module,event:'started',at,syncedAt:at});
@@ -11,13 +12,14 @@ for(const viewport of [{width:375,height:812},{width:1440,height:1000}]) {
       await page.setViewportSize(viewport);
       await page.addInitScript(({mode,language})=>{localStorage.setItem('tutam_dark_mode',mode==='dark'?'1':'0');localStorage.setItem('tutam_locale',language);},{mode,language});
       const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
-      await loginAsAdmin(page);
       const requests:string[]=[];
       await page.route('**/api/admin/practice-participation?*',async route=>{
         const url=new URL(route.request().url());requests.push(url.search);
         if(url.searchParams.has('owner')) return route.fulfill({json:{rows:[row(0),row(0,'mantra')],next:null}});
         return route.fulfill({json:{rows:url.searchParams.get('account')==='missing@example.test'?[]:[row(0)],next:null}});
       });
+      if(language==='en') await fixtureEnglishPack(page);
+      await loginAsAdmin(page);
       await page.goto('/admin/practice-participation');await settleClient(page);
       const main=page.locator('.ap-participation');
       await expect(main.getByRole('heading',{name:copy.title,exact:true})).toBeVisible();
@@ -67,7 +69,7 @@ test('real local API connects account metadata to admin and rejects member reads
   expect((await page.request.get('/api/admin/practice-participation')).status()).toBe(403);
   await loginAsAdmin(page);
   const session=await (await page.request.get('/api/session')).json();
-  const response=await page.request.post('/api/practice/participation',{headers:{origin:'http://localhost:8787','x-csrf-token':session.csrfToken},data:{ownerId:session.user.id,items:[{module:'five',event:'started',at:new Date().toISOString()}]}});
+  const response=await page.request.post('/api/practice/participation',{headers:{origin:new URL(page.url()).origin,'x-csrf-token':session.csrfToken},data:{ownerId:session.user.id,items:[{module:'five',event:'started',at:new Date().toISOString()}]}});
   expect(response.status()).toBe(200);
   await page.goto('/admin/practice-participation');await settleClient(page);
   const main=page.locator('.ap-participation');

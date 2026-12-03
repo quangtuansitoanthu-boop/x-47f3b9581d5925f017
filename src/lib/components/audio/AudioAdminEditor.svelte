@@ -18,7 +18,7 @@
   } from './audio-admin-editor-helpers';
 
   interface Props {
-    role: 'ctv' | 'admin';
+    role: 'admin';
     albums: TalkAlbum[];
     selectedAlbumId?: string;
     onClose?: () => void;
@@ -355,7 +355,7 @@
   async function csrfToken(): Promise<string> {
     const session = await getBrowserSession();
     const sessionRole = session?.user?.role;
-    if (!session.csrfToken || (sessionRole !== 'ctv' && sessionRole !== 'admin')) {
+    if (!session.csrfToken || sessionRole !== 'admin') {
       throw new Error('Phiên quản trị không hợp lệ.');
     }
     return session.csrfToken;
@@ -719,13 +719,13 @@
 </div>
 
 <style>
-  .audio-editor-overlay { position:fixed; z-index:1300; inset:0; display:flex; align-items:flex-end; justify-content:center; padding:26px 0 0; background:rgba(28,25,21,.56); backdrop-filter:blur(5px); animation:audio-editor-fade .25s ease-out; }
+  .audio-editor-overlay { position:fixed; z-index:1300; inset:0; display:flex; align-items:flex-end; justify-content:center; padding:26px 0 0; background:rgba(28,25,21,.56); backdrop-filter:blur(5px); -webkit-backdrop-filter:blur(5px); animation:audio-editor-fade .25s ease-out; }
   .editor { display:flex; width:min(580px,calc(100% - 36px)); max-height:calc(100dvh - 26px); flex-direction:column; overflow:hidden; margin:0 auto; border:1px solid var(--dialog-surface-border,var(--border)); border-radius:20px 20px 0 0; background:var(--dialog-surface-background,var(--card)); box-shadow:var(--dialog-surface-shadow,var(--shadow-xl)); animation:audio-editor-up .32s cubic-bezier(.4,0,.2,1); }
   .editor>header { z-index:3; display:flex; min-height:62px; flex:none; align-items:center; gap:12px; padding:14px 20px; border-bottom:1px solid var(--border2); background:var(--card); }
   h2 { flex:1; margin:0; color:var(--text); font-family:var(--font-app); font-size:15px; font-weight:700; line-height:1.25; }
   .editor-close { display:grid; width:32px; height:32px; min-height:32px; flex:0 0 32px; place-items:center; padding:0; border:0; border-radius:50%; background:var(--bg2); color:var(--text2); font-size:22px; line-height:1; }
   .editor-close:hover:not(:disabled) { background:var(--bg3); color:var(--text); transform:rotate(4deg); }
-  .editor-scroll { min-height:0; flex:1; overflow-y:auto; overscroll-behavior:contain; padding:18px 20px; scrollbar-gutter:stable; }
+  .editor-scroll { min-height:0; flex:1; overflow-y:auto; overscroll-behavior:contain; padding:18px 20px; scrollbar-gutter:auto; }
   .grid { display:grid; grid-template-columns:1fr; gap:16px; margin:0; }
   .wide { grid-column:1/-1; }
   label { display:grid; gap:6px; }

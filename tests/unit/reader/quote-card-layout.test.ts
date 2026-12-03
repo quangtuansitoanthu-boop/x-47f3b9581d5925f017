@@ -43,6 +43,22 @@ describe('quote card text layout', () => {
   it('uses the selected source rather than a sample book and does not invent a missing source', () => {
     expect(createQuoteCardLayout('Lời trích', 'Sách người dùng đang đọc', measure).sourceLines[0].text)
       .toBe('Nguồn: Sách người dùng đang đọc');
+    expect(createQuoteCardLayout('Quote', 'Dhammapada', measure, { sourcePrefix: 'Source' }).sourceLines[0].text)
+      .toBe('Source: Dhammapada');
     expect(createQuoteCardLayout('Lời trích', '', measure).sourceLines).toEqual([]);
+  });
+
+  it('keeps verse lines unbroken by scaling fontSize down when verse=true', () => {
+    const verse4 = [
+      'Tâm là chủ các pháp',
+      'Tâm tạo tác tất cả các nghiệp lành dữ',
+      'Nếu với tâm thanh tịnh mà nói năng hành động',
+      'An lạc sẽ theo sau như bóng không rời hình',
+    ].join('\n');
+    const layout = createQuoteCardLayout(verse4, 'Kinh Pháp Cú', measure, { verse: true });
+    expect(layout.lines).toHaveLength(4);
+    expect(layout.lines.every((l) => l.paragraphEnd)).toBe(true);
+    expect(layout.top).toBeGreaterThan(220);
+    expect(layout.top + layout.height).toBeLessThanOrEqual(780);
   });
 });

@@ -68,6 +68,14 @@ for (const tool of [false, true]) {
     let release!: () => void, observed!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
     const restoring = new Promise<void>(resolve => { observed = resolve; });
+    let releaseSession!: () => void;
+    const sessionGate = new Promise<void>(resolve => { releaseSession = resolve; });
+    if (tool) {
+      await page.route(url => url.origin === 'https://quangtu.vn' && url.pathname === '/api/session', async route => {
+        await sessionGate;
+        await route.fallback();
+      });
+    }
     await page.route(url => url.pathname === '/api/data/tap_noi_dung'
       && url.searchParams.get('bai_viet_id') === 'eq.e2e-practice', async route => {
       observed(); await gate; await route.fulfill({ json: chapters });
@@ -78,6 +86,12 @@ for (const tool of [false, true]) {
       await restoring;
       expect(counts.detail).toBe(0);
       release();
+      if (tool) {
+        await expect(page.locator('.tt-rosary')).toBeVisible();
+        await expect(page.locator('.mindful-community')).toHaveCount(0);
+        expect(counts.detail).toBe(0);
+        releaseSession();
+      }
       const dialog = page.locator('.mindful-reactions');
       await expect(dialog.locator('.focused-reaction')).toContainText('ngoài trang đầu');
       expect(counts).toEqual({ detail: 1, reactions: 1, feed: 0 });
@@ -89,7 +103,7 @@ for (const tool of [false, true]) {
         await expect(page.locator('.tt-rosary')).toBeVisible();
       } else await expect(page.locator('.tt-preview')).toBeVisible();
       expect(counts).toEqual({ detail: 1, reactions: 1, feed: 0 });
-    } finally { release(); }
+    } finally { release(); releaseSession(); }
   });
 }
 

@@ -35,6 +35,7 @@ async function setup(props?: { principal?: string | null; route?: string }) {
 }
 async function open(select: HTMLSelectElement, mode = 'pointer') {
   const event = mode === 'pointer' ? new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
+    : mode === 'assistive' ? new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, detail: 0 })
     : new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'ArrowDown' });
   select.dispatchEvent(event);
   if (mode === 'pointer') {
@@ -61,6 +62,79 @@ it.each(['pointer', 'keyboard'])('preserves native form/validation and dispatche
   expect(new FormData(document.querySelector('form')!).get('sound')).toBe('rain');
   expect(select.checkValidity()).toBe(true); expect(input).toHaveBeenCalledOnce(); expect(change).toHaveBeenCalledOnce();
   expect(fetch).not.toHaveBeenCalled(); expect(document.querySelector('dialog')).toBeNull(); expect(document.activeElement).toBe(select);
+});
+
+it.each(['ios', 'android', 'web'])('releases only iOS pointer opener focus before the next form action: %s', async platform => {
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => platform !== 'web', getPlatform: () => platform });
+  const select = await setup();
+  const input = vi.fn(); const change = vi.fn(); const fetch = vi.fn(); const submit = vi.fn();
+  select.addEventListener('input', input); select.addEventListener('change', change);
+  const form = document.querySelector('form')!;
+  form.addEventListener('submit', event => { event.preventDefault(); submit(); });
+  vi.stubGlobal('fetch', fetch);
+  const save = document.createElement('button'); save.type = 'submit'; save.textContent = 'Lưu'; form.append(save);
+  await open(select);
+  document.querySelector<HTMLButtonElement>('[data-value="rain"]')!.click(); await settle();
+  expect(document.activeElement === select).toBe(platform !== 'ios');
+  expect(new FormData(form).get('sound')).toBe('rain'); expect(select.checkValidity()).toBe(true);
+  expect(input).toHaveBeenCalledOnce(); expect(change).toHaveBeenCalledOnce();
+  expect(submit).not.toHaveBeenCalled(); expect(fetch).not.toHaveBeenCalled();
+  // Focus must already be released before this gesture, not by its pointerdown.
+  if (platform === 'ios') expect(document.activeElement).toBe(document.body);
+  save.click(); await settle();
+  expect(submit).toHaveBeenCalledOnce(); expect(fetch).not.toHaveBeenCalled();
+  expect(input).toHaveBeenCalledOnce(); expect(change).toHaveBeenCalledOnce();
+});
+
+it.each(['keyboard', 'assistive'])('retains iOS opener focus after %s activation', async mode => {
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'ios' });
+  const select = await setup(); await open(select, mode);
+  document.querySelector<HTMLButtonElement>('[data-value="rain"]')!.click(); await settle();
+  expect(document.activeElement).toBe(select);
+  expect(select.value).toBe('rain');
+});
+
+it('releases iOS pointer focus on cancellation without changing native form data', async () => {
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'ios' });
+  const select = await setup(); const change = vi.fn(); select.addEventListener('change', change);
+  await open(select); await cancel();
+  expect(document.activeElement).toBe(document.body);
+  expect(new FormData(document.querySelector('form')!).get('sound')).toBe('');
+  expect(change).not.toHaveBeenCalled();
+});
+
+it.each(['principal', 'route'] as const)('does not blur a retained select across an iOS %s change', async key => {
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'ios' });
+  const state = new SvelteMap([['principal', 'owner-a'], ['route', '/admin']]);
+  const select = await setup({ get principal() { return state.get('principal'); }, get route() { return state.get('route'); } });
+  await open(select);
+  const blur = vi.spyOn(select, 'blur');
+  state.set(key, key === 'principal' ? 'owner-b' : '/ca-nhan'); await settle();
+  expect(document.querySelector('dialog')).toBeNull(); expect(blur).not.toHaveBeenCalled();
+});
+
+it('does not release iOS focus after disposal', async () => {
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'ios' });
+  const select = await setup(); await open(select);
+  const blur = vi.spyOn(select, 'blur');
+  await unmount(component!); component = undefined; await settle();
+  expect(blur).not.toHaveBeenCalled();
+});
+
+it('retains iOS focus when keyboard takes over a pointer-opened picker', async () => {
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'ios' });
+  const select = await setup(); await open(select);
+  const option = document.querySelector<HTMLButtonElement>('[data-value="rain"]')!;
+  option.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter' }));
+  option.click(); await settle(); expect(document.activeElement).toBe(select);
+});
+
+it('keeps another control focused while the iOS picker finishes closing', async () => {
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true, getPlatform: () => 'ios' });
+  const select = await setup(); await open(select);
+  const other = document.createElement('button'); document.querySelector('form')!.append(other);
+  flushSync(() => document.querySelector<HTMLButtonElement>('[data-value="rain"]')!.click());
+  other.focus(); await settle(); expect(document.activeElement).toBe(other);
 });
 
 it('cancels without changing, submitting, fetching or losing the opener focus', async () => {
@@ -155,5 +229,31 @@ it('does not open after a drag or an outside release', async () => {
   expect(document.querySelector('dialog')).toBeNull();
   select.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
   document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, cancelable: true, button: 0 })); await settle();
+  expect(document.querySelector('dialog')).toBeNull();
+});
+
+
+it.each(['pointer', 'keyboard'])('keeps restored select focus until the next outside pointer without consuming its action after %s selection', async mode => {
+  const select = await setup();
+  const input = vi.fn(); const change = vi.fn();
+  select.addEventListener('input', input); select.addEventListener('change', change);
+  await open(select, mode);
+  document.querySelector<HTMLButtonElement>('[data-value="rain"]')!.click(); await settle();
+  expect(document.activeElement).toBe(select);
+  expect(input).toHaveBeenCalledOnce(); expect(change).toHaveBeenCalledOnce();
+  const action = document.createElement('button'); action.type = 'button'; action.textContent = 'Lưu';
+  const run = vi.fn(); action.addEventListener('click', run); document.querySelector('form')!.append(action);
+  const down = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 });
+  action.dispatchEvent(down);
+  expect(down.defaultPrevented).toBe(false);
+  expect(document.activeElement).not.toBe(select);
+  const up = new MouseEvent('pointerup', { bubbles: true, cancelable: true, button: 0 });
+  const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, detail: 1 });
+  action.dispatchEvent(up); action.dispatchEvent(click); await settle();
+  expect(up.defaultPrevented).toBe(false); expect(click.defaultPrevented).toBe(false);
+  expect(run).toHaveBeenCalledOnce();
+  expect(select.value).toBe('rain');
+  expect(new FormData(document.querySelector('form')!).get('sound')).toBe('rain');
+  expect(input).toHaveBeenCalledOnce(); expect(change).toHaveBeenCalledOnce();
   expect(document.querySelector('dialog')).toBeNull();
 });

@@ -1,16 +1,14 @@
 import sharp from 'sharp';
 import fs from 'fs';
 import path from 'path';
-import { emblem } from './generate-branding.mjs';
+import { generateIosIcon } from './generate-app-icons.mjs';
 
 const MARK = path.resolve('assets/branding/lotus-mark.png');
-const IOS_ICON_DIR = path.resolve('ios/App/App/Assets.xcassets/AppIcon.appiconset');
 const IOS_SPLASH_DIR = path.resolve('ios/App/App/Assets.xcassets/Splash.imageset');
 
 async function syncIosAssets() {
   console.log('--- Generating iOS AppIcon (1024x1024) ---');
-  const iosIcon = await emblem(1024);
-  fs.writeFileSync(path.join(IOS_ICON_DIR, 'AppIcon-512@2x.png'), iosIcon);
+  await generateIosIcon();
   console.log('✓ iOS AppIcon-512@2x.png updated');
 
   console.log('--- Generating iOS Universal Splash (2732x2732) ---');
@@ -21,12 +19,9 @@ async function syncIosAssets() {
     .png()
     .toBuffer();
 
-  const titleFontSize = 96;
-  const subFontSize = 46;
-  const logoTop = Math.round((size - logoSize) / 2 - 80);
+  // UIKit shows this image before the app can read its selected language.
+  const logoTop = Math.round((size - logoSize) / 2);
   const logoLeft = Math.round((size - logoSize) / 2);
-  const titleY = logoTop + logoSize + 140;
-  const subY = titleY + 70;
 
   const bgSvg = Buffer.from(`
     <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg">
@@ -38,20 +33,6 @@ async function syncIosAssets() {
         </radialGradient>
       </defs>
       <rect width="${size}" height="${size}" fill="url(#grad)" />
-      <text x="${size / 2}" y="${titleY}"
-        font-family="system-ui, -apple-system, sans-serif"
-        font-size="${titleFontSize}"
-        font-weight="700"
-        fill="#7A562B"
-        text-anchor="middle"
-        letter-spacing="6">TU TẬP PHẬT PHÁP</text>
-      <text x="${size / 2}" y="${subY}"
-        font-family="system-ui, -apple-system, sans-serif"
-        font-size="${subFontSize}"
-        font-weight="500"
-        fill="#9C7648"
-        text-anchor="middle"
-        letter-spacing="3">Học lời Phật dạy · Thực hành mỗi ngày</text>
     </svg>
   `);
 

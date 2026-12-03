@@ -185,6 +185,6 @@ function sessionCookiePolicy(env: CloudflareEnvLike) {
   return resolveAuthCookiePolicy(env, SECURE_SESSION_COOKIE, LOOPBACK_SESSION_COOKIE);
 }
 
-function normalizeRole(role: unknown): 'user' | 'ctv' | 'admin' {
-  return role === 'ctv' || role === 'admin' ? role : 'user';
+function normalizeRole(role: unknown): 'user' | 'admin' {
+  return role === 'admin' ? 'admin' : 'user';
 }

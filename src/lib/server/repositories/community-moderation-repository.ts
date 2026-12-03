@@ -1,5 +1,5 @@
 import type { CloudflareEnvLike, D1ResultRow } from '../cloudflare-context';
-import type { CommunityBlockedProfile, CommunityReportInput, ModeratedComment, OwnCommunityProfile, ModerationDecision, ModerationMember, ModerationQueueItem, ModerationQueueKind, ModerationQueuePage } from '../../contracts/community-moderation';
+import type { CommunityBlockedProfile, CommunityReportInput, ModeratedComment, OwnCommunityProfile, ModerationDecision, ModerationMember, ModerationQueueItem, LegacyModerationQueueKind, ModerationQueuePage } from '../../contracts/community-moderation';
 import { ServerInputError } from '../errors';
 
 interface ProfileRow extends D1ResultRow {
@@ -207,7 +207,7 @@ export function createCommunityModerationRepository(env: CloudflareEnvLike) {
       return { items: visible.map(row => ({ authorId: row.public_id, displayName: row.display_name, avatarUrl: row.avatar_url, blockedAt: row.created_at })),
         nextCursor: (rows.results?.length ?? 0) > options.limit && last ? encodeCursor(last.created_at, last.blocked_owner_id) : null };
     },
-    async listModerationQueue(kind: ModerationQueueKind, adminId: string, options: { after: string | null; limit: number }): Promise<ModerationQueuePage> {
+    async listModerationQueue(kind: LegacyModerationQueueKind, adminId: string, options: { after: string | null; limit: number }): Promise<ModerationQueuePage> {
       const cursor = decodeCursor(options.after);
       const query = kind === 'comments' ? `
         SELECT CAST(c.id AS TEXT) AS id, c.moderation_revision AS revision, c.tao_luc AS submitted_at,
@@ -273,7 +273,7 @@ export function createCommunityModerationRepository(env: CloudflareEnvLike) {
       const last = rows.at(-1);
       return { items, nextCursor: (result.results?.length ?? 0) > options.limit && last ? encodeCursor(String(last.submitted_at), String(last.id)) : null };
     },
-    async moderate(kind: ModerationQueueKind, id: string, decision: ModerationDecision & { reason: string }, adminId: string, now: string): Promise<boolean> {
+    async moderate(kind: LegacyModerationQueueKind, id: string, decision: ModerationDecision & { reason: string }, adminId: string, now: string): Promise<boolean> {
       if (kind === 'reports') {
         const row = await env.DB.prepare(`UPDATE ugc_reports SET status = 'resolved', revision = revision + 1,
           moderated_by = ?, moderated_at = ?, moderation_reason = ?

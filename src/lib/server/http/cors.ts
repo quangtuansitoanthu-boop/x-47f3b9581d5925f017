@@ -26,7 +26,8 @@ function resolveCorsOrigin(request: Request): string | null {
 /** Trả preflight OPTIONS cho app native; null khi không phải preflight native. */
 export function corsPreflight(request: Request): Response | null {
   if (request.method !== 'OPTIONS') return null;
-  const origin = resolveCorsOrigin(request) || '*';
+  const origin = resolveCorsOrigin(request);
+  if (!origin) return null;
   return new Response(null, {
     status: 204,
     headers: {

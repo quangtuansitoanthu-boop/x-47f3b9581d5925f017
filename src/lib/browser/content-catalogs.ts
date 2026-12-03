@@ -8,11 +8,15 @@ import type { TalkAlbum } from '$lib/components/audio/AudioCatalog.svelte';
 import { isHomepageArticleVisible } from '$lib/domain/library/homepage-visibility';
 import { sortPracticeCatalog, type PracticeArticleSummary, type PracticeCategory } from '$lib/domain/practice/state';
 import { compareContentRecency } from '$lib/domain/content-recency';
+import { completeDiaTangVideoTrackTitle } from '$lib/domain/dia-tang-video-metadata';
+import { bundledTalkCover } from '$lib/domain/talk-cover-overrides';
 import { normalizeCoverSrc } from '$lib/domain/cover-url';
 import { resolvePdfUrl } from '$lib/utils/pdf-url';
 import { isNativeApp } from './native-platform';
 import { isHtmlResponse, resolveApiUrl } from './native-api';
-import { resolveOfflineBundledResponse } from './offline-bundled-resolver';
+import { NATIVE_BACKEND_ORIGINS } from './native-backend-origin';
+import type { AudioAlbum, AudioPlayerSession } from './audio-player-controller';
+import { getOfflineTalks, resolveOfflineBundledResponse } from './offline-bundled-resolver';
 import { getBrowserSessionSnapshot } from '$lib/stores/session.svelte';
 import type { PageSessionDTO } from '$lib/server/auth/types';
 import { markVerifiedTalkCatalog } from './talk-catalog-proof';
@@ -24,6 +28,7 @@ import {
   getTalkCatalogMeta,
   recordTalkCatalogSyncTime,
   captureTalkCatalogScope,
+  currentTalkCatalogScope,
   assertTalkCatalogScope,
   type TalkCatalogScope,
   type CachedTalkAlbumRow,
@@ -55,6 +60,7 @@ interface TalkTrackRow {
   url?: unknown;
   duration_sec?: unknown;
   media_type?: unknown;
+  aspect_ratio?: unknown;
 }
 
 interface TalkAlbumRow {
@@ -87,10 +93,10 @@ const PRACTICE_CATEGORIES = new Set<string>(['KINH PHẬT', 'TRÌ CHÚ', 'NGHI T
 const ADMIN_CATALOG_PAGE_SIZE = 500;
 export const LEGACY_TALK_SPEAKER = 'Chưa xác định';
 export type TalkDurationFilter = 'all' | 'short' | 'medium' | 'long' | 'unknown';
+export type TalkFormatFilter = 'all' | 'video' | 'audio';
 
 const VIEWS_CACHE_KEY = 'quangtu_views_cache';
 const VIEWS_SYNC_TIME_KEY = 'quangtu_views_last_sync_time';
-const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
 
 export function talkSpeaker(album: TalkAlbum): string {
   return String(album.dien_gia ?? '').trim() || LEGACY_TALK_SPEAKER;
@@ -105,8 +111,10 @@ export function matchesTalkMetadataFilters(
   album: TalkAlbum,
   speaker: string,
   duration: TalkDurationFilter,
+  format: TalkFormatFilter = 'all',
 ): boolean {
   if (speaker !== 'all' && talkSpeaker(album) !== speaker) return false;
+  if (format !== 'all' && !album.tracks.some(track => (track.media_type ?? 'audio') === format)) return false;
   if (duration === 'all') return true;
   const seconds = talkDurationSeconds(album);
   if (duration === 'unknown') return seconds == null;
@@ -192,26 +200,6 @@ export async function fetchHomepageArticles(
         }
       } catch {}
 
-      // Nếu có mạng trên native app và đã qua 3 ngày kể từ lần cập nhật trước, tải lượt xem ngầm
-      try {
-        if (typeof navigator !== 'undefined' && navigator.onLine) {
-          const lastSync = Number(typeof localStorage !== 'undefined' ? localStorage.getItem(VIEWS_SYNC_TIME_KEY) || 0 : 0);
-          if (Date.now() - lastSync > THREE_DAYS_MS) {
-            void fetcher(api('/api/data/luot_xem?select=bai_viet_id,so_luot'), {
-              headers: { accept: 'application/json' }
-            }).then(async (res) => {
-              if (res.ok && !isHtmlResponse(res)) {
-                const data = await res.json();
-                if (Array.isArray(data) && typeof localStorage !== 'undefined') {
-                  localStorage.setItem(VIEWS_CACHE_KEY, JSON.stringify(data));
-                  localStorage.setItem(VIEWS_SYNC_TIME_KEY, String(Date.now()));
-                }
-              }
-            }).catch(() => null);
-          }
-        }
-      } catch {}
-
       return offlineRows
         .filter((row) => isHomepageArticleVisible(row, role))
         .map((row) => {
@@ -227,7 +215,7 @@ export async function fetchHomepageArticles(
             category,
             tags: String(row.tags ?? '').split(',').map((tag) => tag.trim()).filter(Boolean),
             author: String(row.tac_gia ?? 'Tu Tập'),
-            imageUrl: normalizeCoverSrc(row.anh_url),
+            imageUrl: normalizeCoverSrc(row.anh_url, row.id),
             featured: Number(row.noi_bat ?? 0) > 0,
             publishedAt: String(row.ngay_dang ?? ''),
             hasTableOfContents: Boolean(row.has_muc_luc),
@@ -261,6 +249,13 @@ export async function fetchHomepageArticles(
       : [])
       .catch(() => [])
   ]);
+  // Dùng response lượt xem của chính lần tải online; không tạo request nền trùng lặp.
+  try {
+    if (viewRows.length && typeof localStorage !== 'undefined') {
+      localStorage.setItem(VIEWS_CACHE_KEY, JSON.stringify(viewRows));
+      localStorage.setItem(VIEWS_SYNC_TIME_KEY, String(Date.now()));
+    }
+  } catch { /* Catalog vẫn đọc được nếu storage đầy hoặc bị chặn. */ }
   const views = new Map(viewRows.map((row) => [String(row.bai_viet_id ?? ''), Number(row.so_luot ?? 0)]));
 
   return (await mergeUpdatedArticleRows(articleRows))
@@ -278,7 +273,7 @@ export async function fetchHomepageArticles(
         category,
         tags: String(row.tags ?? '').split(',').map((tag) => tag.trim()).filter(Boolean),
         author: String(row.tac_gia ?? 'Tu Tập'),
-        imageUrl: normalizeCoverSrc(row.anh_url),
+        imageUrl: normalizeCoverSrc(row.anh_url, row.id),
         featured: Number(row.noi_bat ?? 0) > 0,
         publishedAt: String(row.ngay_dang ?? ''),
         hasTableOfContents: Boolean(row.has_muc_luc),
@@ -298,7 +293,7 @@ export async function fetchHomepageArticles(
     .sort(compareContentRecency);
 }
 
-function normalizeTracks(value: unknown): TalkAlbum['tracks'] {
+function normalizeTracks(albumId: string, value: unknown): TalkAlbum['tracks'] {
   let parsed = value;
   if (typeof value === 'string') {
     try {
@@ -316,28 +311,48 @@ function normalizeTracks(value: unknown): TalkAlbum['tracks'] {
     if (!title || !url) return [];
     const duration = row.duration_sec == null ? undefined : Number(row.duration_sec);
     return [{
-      title,
+      title: completeDiaTangVideoTrackTitle(albumId, title),
       url,
       ...(row.media_type === 'video' ? { media_type: 'video' as const } : {}),
+      ...(row.media_type === 'video' && row.aspect_ratio === '16:9' ? { aspect_ratio: '16:9' as const } : {}),
       ...(Number.isFinite(duration) && duration! >= 0 ? { duration_sec: Math.round(duration!) } : {})
     }];
   });
 }
 
 function mapTalkAlbum(row: TalkAlbumRow): TalkAlbum {
+  const id = String(row.id ?? '');
+  const cover = row.anh_dai_dien == null ? null : String(row.anh_dai_dien);
   return {
-    id: String(row.id ?? ''),
+    id,
     tieu_de: String(row.tieu_de ?? ''),
     mo_ta: String(row.mo_ta ?? ''),
     chu_de: String(row.chu_de ?? 'Pháp ngữ'),
     dien_gia: row.dien_gia == null ? null : String(row.dien_gia).trim() || null,
     archive_id: row.archive_id == null ? null : String(row.archive_id),
-    anh_dai_dien: row.anh_dai_dien == null ? null : String(row.anh_dai_dien),
+    anh_dai_dien: cover && isNativeApp() ? bundledTalkCover(id, cover) : cover,
     visibility: String(row.visibility ?? 'public'),
     ngay_dang: row.ngay_dang == null ? null : String(row.ngay_dang),
     created_at: row.created_at == null ? null : String(row.created_at),
-    tracks: normalizeTracks(row.tracks)
+    tracks: normalizeTracks(id, row.tracks)
   };
+}
+
+/** Native keeps transport URLs. Restore catalog metadata only for the same complete playlist. */
+export async function restoreLocalTalkAlbum(queue: AudioAlbum, session: AudioPlayerSession): Promise<AudioAlbum | undefined> {
+  const scope = currentTalkCatalogScope(session.user?.id ?? null, session.user?.role ?? 'guest');
+  const cached = await readCachedTalkCatalog(scope);
+  const row = cached?.rows.find(item => item.id === queue.id)
+    ?? (await getOfflineTalks()).find(item => item.id === queue.id && item.visibility === 'public');
+  if (!row || !isContentAvailable(row) || (row.visibility !== 'public' && !(row.visibility === 'private' && scope?.role === 'admin'))) return;
+  const tracks = normalizeTracks(queue.id, row.tracks);
+  if (!tracks.length || tracks.length !== queue.tracks.length) return;
+  const matches = tracks.every((track, index) => {
+    const url = queue.tracks[index].url;
+    return url === track.url || (track.url.startsWith('/api/') && NATIVE_BACKEND_ORIGINS.some(origin => url === origin + track.url));
+  });
+  if (!matches) return;
+  return markVerifiedTalkCatalog<AudioAlbum>({ ...queue, visibility: row.visibility, tracks }, session);
 }
 
 async function fetchTalkAlbumRows(fetcher: typeof fetch, signal?: AbortSignal): Promise<TalkAlbumRow[]> {
@@ -365,7 +380,7 @@ export async function refreshTalkAlbums(fetcher: typeof fetch): Promise<{ newCou
   const scope = captureTalkCatalogScope(session.authenticated ? session.user?.id ?? null : null, session.user?.role ?? 'guest');
   const result = await refreshScopedTalkAlbums(fetcher, scope);
   assertTalkCatalogScope(scope);
-  return { ...result, albums: result.albums.filter(album => album.visibility !== 'private' || Boolean(scope.principalId && ['admin', 'ctv'].includes(scope.role))) };
+  return { ...result, albums: result.albums.filter(album => album.visibility !== 'private' || Boolean(scope.principalId && scope.role === 'admin')) };
 }
 
 async function refreshScopedTalkAlbums(fetcher: typeof fetch, scope: TalkCatalogScope): Promise<{ newCount: number; albums: TalkAlbum[] }> {
@@ -408,26 +423,25 @@ export async function fetchTalkAlbums(fetcher: typeof fetch, signal?: AbortSigna
   const scope = captureTalkCatalogScope(session.authenticated ? session.user?.id ?? null : null, session.user?.role ?? 'guest');
   const result = await fetchScopedTalkAlbums(fetcher, scope, signal);
   assertTalkCatalogScope(scope);
-  return result.filter(album => album.visibility !== 'private' || Boolean(scope.principalId && ['admin', 'ctv'].includes(scope.role)))
+  return result.filter(album => album.visibility !== 'private' || Boolean(scope.principalId && scope.role === 'admin'))
     .map(album => markVerifiedTalkCatalog(album, session));
 }
 
 async function fetchScopedTalkAlbums(fetcher: typeof fetch, scope: TalkCatalogScope, signal?: AbortSignal): Promise<TalkAlbum[]> {
   // 1. Kiểm tra bộ nhớ đệm (Local-First: load ngay lập tức từ IndexedDB / localStorage)
-  const cachedCatalog = await readCachedTalkCatalog(scope);
-  let cachedRows = cachedCatalog?.rows ?? null;
-  const manualTalks = (await savedContentItems()).filter(item => item.kind === 'talk').map(item => item.row);
+  const [cachedCatalog, savedItems] = await Promise.all([readCachedTalkCatalog(scope), savedContentItems()]);
+  let cachedRows = cachedCatalog?.rows.filter(row => row && typeof row === 'object') ?? null;
+  const manualTalks = savedItems.filter(item => item.kind === 'talk').map(item => item.row);
   assertTalkCatalogScope(scope);
   if (manualTalks.length) {
     if (!cachedRows?.length) {
-      const bundle = await resolveOfflineBundledResponse('/api/talks');
-      cachedRows = bundle?.ok ? await bundle.json() as CachedTalkAlbumRow[] : [];
+      cachedRows = await getOfflineTalks();
     }
     const merged = new Map((cachedRows ?? []).map(value => [String(value.id), value]));
     for (const value of manualTalks) merged.set(value.id, value);
     cachedRows = [...merged.values()];
   }
-  if (cachedRows?.length && scope.principalId && ['admin', 'ctv'].includes(scope.role)) {
+  if (cachedRows?.length && scope.principalId && scope.role === 'admin') {
     const meta = cachedCatalog?.meta;
     if (meta?.privateOwnerId !== scope.principalId || meta?.privateOwnerRole !== scope.role) {
       // Cache công khai không chứng minh quyền xem private của tài khoản mới.
@@ -447,39 +461,43 @@ async function fetchScopedTalkAlbums(fetcher: typeof fetch, scope: TalkCatalogSc
     }
   }
   if (cachedRows && cachedRows.length > 0) {
+    let albums = cachedRows.map(mapTalkAlbum);
     if (isNativeApp()) {
-      const additions = new Set(['pt_drive_f72e42f4cbb7db4312f96f4a1f28e2b4', 'pt_drive_c435791b562e6f6e9d345b414df4a273']);
-      for (const row of cachedRows) additions.delete(String(row.id));
-      if (additions.size) {
-        const bundledResponse = await resolveOfflineBundledResponse('/api/talks');
-        if (bundledResponse?.ok) {
-          const bundledRows = await bundledResponse.json() as CachedTalkAlbumRow[];
-          const missing = Array.isArray(bundledRows) ? bundledRows.filter(row => additions.has(String(row.id))) : [];
-          if (missing.length) {
-            // Bản app mới bổ sung metadata tại máy, không ghi đè catalog đã đồng bộ của người dùng.
-            cachedRows = [...cachedRows, ...missing];
-            await saveCachedTalkAlbums(cachedRows, scope);
-          }
+      const bundledRows = await getOfflineTalks();
+      // Bản cache thiếu mục lục không được che bản đóng gói. Giữ chặn theo ID nếu đã biết album là riêng tư.
+      const cachedIds = new Set(albums
+        .filter(album => album.visibility === 'private' || (album.tieu_de && album.tracks.length > 0))
+        .map(album => album.id));
+      const missing = bundledRows.filter(row => typeof row.id === 'string' && row.id
+        && row.visibility === 'public' && !cachedIds.has(row.id));
+      if (missing.length) albums.push(...missing.map(mapTalkAlbum));
+
+      const baoUngAlbumId = 'pt_bao_ung_hien_doi';
+      const needsBaoUngCover = (album: TalkAlbum) => {
+        if (album.id !== baoUngAlbumId) return false;
+        const cover = normalizeCoverSrc(album.anh_dai_dien).split('#')[0];
+        return !cover || cover === '/covers/bao-ung-hien-doi-tap-1-20261022.webp';
+      };
+      if (albums.some(needsBaoUngCover)) {
+        const packagedCover = bundledRows.find(row => row.id === baoUngAlbumId)?.anh_dai_dien;
+        if (typeof packagedCover === 'string' && packagedCover) {
+          albums = albums.map(album => needsBaoUngCover(album) ? { ...album, anh_dai_dien: packagedCover } : album);
         }
       }
     }
-    return (cachedRows as TalkAlbumRow[])
-      .map(mapTalkAlbum)
+    return albums
       .filter((album) => album.id && album.tieu_de && album.tracks.length > 0 && isContentAvailable(album))
       .sort(compareContentRecency);
   }
 
   // 2. Nếu lần đầu mở app (chưa có cache):
   if (isNativeApp()) {
-    const offlineResp = await resolveOfflineBundledResponse('/api/talks');
-    if (offlineResp?.ok) {
-      const offlineRows = await offlineResp.json() as TalkAlbumRow[];
-      if (offlineRows.length) {
-        await saveCachedTalkAlbums(offlineRows as CachedTalkAlbumRow[], scope);
-        return offlineRows.map(mapTalkAlbum)
-          .filter((album) => album.id && album.tieu_de && album.tracks.length > 0 && isContentAvailable(album))
-          .sort(compareContentRecency);
-      }
+    const offlineRows = await getOfflineTalks();
+    if (offlineRows.length) {
+      void saveCachedTalkAlbums(offlineRows, scope).catch(() => undefined);
+      return offlineRows.map(mapTalkAlbum)
+        .filter((album) => album.id && album.tieu_de && album.tracks.length > 0 && isContentAvailable(album))
+        .sort(compareContentRecency);
     }
   }
 
@@ -632,7 +650,7 @@ export async function fetchPracticeCatalog(
           category: cat,
           hasTableOfContents: Boolean(row.has_muc_luc),
           id,
-          imageUrl: normalizeCoverSrc(row.anh_url),
+          imageUrl: normalizeCoverSrc(row.anh_url, row.id),
           publishedAt: String(row.ngay_dang ?? ''),
           tags: String(row.tags ?? '').split(',').map((tag) => tag.trim()).filter(Boolean),
           title,
@@ -674,7 +692,7 @@ export async function fetchPracticeCatalog(
       category: cat,
       hasTableOfContents: Boolean(row.has_muc_luc),
       id,
-      imageUrl: normalizeCoverSrc(row.anh_url),
+      imageUrl: normalizeCoverSrc(row.anh_url, row.id),
       publishedAt: String(row.ngay_dang ?? ''),
       tags: String(row.tags ?? '').split(',').map((tag) => tag.trim()).filter(Boolean),
       title,
@@ -713,7 +731,7 @@ export async function fetchAdminPracticeArticles(
       category: cat,
       tags: String(row.tags ?? '').split(',').map((tag) => tag.trim()).filter(Boolean),
       author: String(row.tac_gia ?? 'Quang Từ'),
-      imageUrl: normalizeCoverSrc(row.anh_url),
+      imageUrl: normalizeCoverSrc(row.anh_url, row.id),
       featured: Number(row.noi_bat ?? 0) > 0,
       publishedAt: String(row.ngay_dang ?? ''),
       hasTableOfContents: Boolean(row.has_muc_luc),
@@ -738,7 +756,7 @@ export async function applyManualCatalogState(queryClient: QueryClient): Promise
     id: String(row.id), title: String(row.tieu_de ?? ''), summary: String(row.tom_tat ?? ''), content: String(row.noi_dung ?? ''),
     category: ARTICLE_CATEGORIES.has(String(row.danh_muc) as ArticleCategory) ? String(row.danh_muc) as ArticleCategory : 'KHÁC',
     tags: String(row.tags ?? '').split(',').map(value => value.trim()).filter(Boolean), author: String(row.tac_gia ?? 'Tu Tập'),
-    imageUrl: normalizeCoverSrc(row.anh_url), featured: Number(row.noi_bat) > 0, publishedAt: String(row.ngay_dang ?? ''),
+    imageUrl: normalizeCoverSrc(row.anh_url, row.id), featured: Number(row.noi_bat) > 0, publishedAt: String(row.ngay_dang ?? ''),
     hasTableOfContents: Boolean(row.has_muc_luc), volumeCount: Number(row.so_tap ?? 0), status: String(row.trang_thai ?? ''),
     pdfUrl: resolvePdfUrl(row.pdf_url), externalUrl: String(row.link_ngoai ?? ''), updatedAt: String(row.updated_at ?? ''), createdAt: String(row.created_at ?? ''),
   });

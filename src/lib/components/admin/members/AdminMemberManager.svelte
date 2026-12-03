@@ -74,7 +74,7 @@
   function openEditor(member: AdminMember): void { formError = ''; notice = ''; editing = member; }
   function openSuspendDialog(member: AdminMember, targetStatus: AdminMemberStatus): void { formError = ''; notice = ''; suspending = { member, targetStatus }; }
   function closeDialogs(): void { if (busy) return; editing = null; deleting = null; suspending = null; formError = ''; }
-  function roleLabel(value: AdminMemberRole): string { return { user: 'Thành viên', ctv: 'Cộng tác viên', admin: 'Quản trị viên' }[value]; }
+  function roleLabel(value: AdminMemberRole): string { return value === 'admin' ? 'Quản trị viên' : 'Thành viên'; }
   function accountTypeLabel(value: AdminAccountType): string { return value === 'admin' ? 'Quản trị viên' : 'Thành viên'; }
   function formatDate(value: string | null): string { if (!value) return '—'; const date = new Date(value); return Number.isNaN(date.getTime()) ? '—' : dateFormat.format(date); }
   function initials(member: AdminMember): string { return member.name.trim().split(/\s+/u).slice(-2).map((part) => part[0] || '').join('').toLocaleUpperCase('vi') || 'TV'; }
@@ -176,7 +176,7 @@
     <div class="admin-inventory-toolbar member-toolbar">
       <label class="wide"><span>Tìm kiếm</span><input value={query} oninput={updateQuery} type="search" placeholder="Tên hoặc email…" /></label>
       <label><span>Loại tài khoản</span><div class="member-filter-select"><select value={accountType} onchange={updateAccountType}><option value="all">Tất cả loại</option><option value="member">Thành viên</option><option value="admin">Quản trị viên</option></select><ChevronDown aria-hidden="true" size={16} strokeWidth={2} /></div></label>
-      <label><span>Vai trò</span><div class="member-filter-select"><select value={role} onchange={updateRole}><option value="all">Tất cả vai trò</option><option value="user">Thành viên</option><option value="ctv">Cộng tác viên</option><option value="admin">Quản trị viên</option></select><ChevronDown aria-hidden="true" size={16} strokeWidth={2} /></div></label>
+      <label><span>Vai trò</span><div class="member-filter-select"><select value={role} onchange={updateRole}><option value="all">Tất cả vai trò</option><option value="user">Thành viên</option><option value="admin">Quản trị viên</option></select><ChevronDown aria-hidden="true" size={16} strokeWidth={2} /></div></label>
       <label><span>Trạng thái</span><div class="member-filter-select"><select value={statusFilter} onchange={updateStatusFilter}><option value="all">Tất cả trạng thái</option><option value="active">Đang hoạt động</option><option value="suspended">Đã khoá / Đình chỉ</option></select><ChevronDown aria-hidden="true" size={16} strokeWidth={2} /></div></label>
       <button class="reset" type="button" onclick={resetFilters}>Xóa bộ lọc</button>
     </div>
@@ -186,7 +186,7 @@
       {#each pagedMembers as member (member.id)}<tr>
         <td data-label="Thành viên"><div class="inventory-title member-identity"><span class="inventory-cover">{#if member.avatarUrl}<img src={member.avatarUrl} alt="" width="42" height="42" loading="lazy" referrerpolicy="no-referrer" />{:else}{initials(member)}{/if}</span><div><strong>{member.name}{#if member.isSelf}<span class="self-label">Bạn</span>{/if}</strong><small>{member.email || member.id}</small></div></div></td>
         <td data-label="Loại">{accountTypeLabel(member.accountType)}</td>
-        <td data-label="Vai trò"><span class:warning={member.role === 'ctv'} class:private={member.role === 'user'} class="admin-status-badge">{roleLabel(member.role)}</span></td>
+        <td data-label="Vai trò"><span class:private={member.role === 'user'} class="admin-status-badge">{roleLabel(member.role)}</span></td>
         <td data-label="Trạng thái">
           {#if member.status === 'suspended'}
             <span class="admin-status-badge suspended">Đã khoá</span>

@@ -5,7 +5,7 @@ vi.mock('$lib/utils/haptics', () => ({ triggerHaptic: mocks.haptic }));
 vi.mock('$lib/browser/personal-lunar-events', () => ({ loadPersonalLunarEvents: () => [], isPersonalEventsNotificationEnabled: () => true, getPersonalEventsForDate: () => [] }));
 const mocks = vi.hoisted(() => ({ replace: vi.fn(), cancel: vi.fn(), permission: vi.fn(), pending: vi.fn(), requestPermission: vi.fn(), testNotification: vi.fn(), show: vi.fn(), haptic: vi.fn() }));
 vi.mock('$lib/browser/durable-reminders', () => ({ replaceDurableReminderPlan: mocks.replace, clearDurablePersonalReminders: vi.fn(), sendDurableTestNotification: mocks.testNotification }));
-vi.mock('$lib/browser/native-notifications', () => ({ getPendingReminderNotifications: mocks.pending, cancelUnifiedNotifications: mocks.cancel, clearDeliveredPersonalReminderNotifications: vi.fn().mockResolvedValue(undefined), getUnifiedNotificationPermission: mocks.permission, requestUnifiedNotificationPermission: mocks.requestPermission, showUnifiedNotification: mocks.show }));
+vi.mock('$lib/browser/native-notifications', () => ({ beginNativeNotificationQA: () => undefined, getPendingReminderNotifications: mocks.pending, cancelUnifiedNotifications: mocks.cancel, clearDeliveredPersonalReminderNotifications: vi.fn().mockResolvedValue(undefined), getUnifiedNotificationPermission: mocks.permission, requestUnifiedNotificationPermission: mocks.requestPermission, showUnifiedNotification: mocks.show }));
 import { syncRemindersWithSystem, sendTestNotification, DEFAULT_PRACTICE_REMINDER_SETTINGS, STORAGE_KEY_PRACTICE_REMINDERS } from '$lib/browser/practice-reminder-service';
 beforeEach(() => { vi.clearAllMocks(); mocks.pending.mockResolvedValue([{ id: 123 }]); mocks.permission.mockResolvedValue('granted'); mocks.replace.mockResolvedValue({ ruleCount: 99 }); mocks.requestPermission.mockResolvedValue('granted'); mocks.testNotification.mockResolvedValue({ shown: true }); mocks.show.mockResolvedValue(undefined); });
 it('snapshots reactive settings from the Svelte editor without a DataCloneError', async () => {
@@ -56,7 +56,7 @@ it.each([[false, false], [false, true], [true, false], [true, true]])(
     try {
       expect(await sendTestNotification('en')).toBe(true);
       expect(mocks.testNotification).toHaveBeenCalledExactlyOnceWith({
-        title: '🔔 Tu Tap Test Notification',
+        title: '🔔 Tu Tập Phật Pháp Test Notification',
         body: 'Practice reminder is active! Notifications for Shou Kang Bao Jian, Fasting Days, and daily sessions are set.',
         sound,
         vibrate,

@@ -139,6 +139,23 @@ it('loads a persisted cover in a new offline app session without network', async
   expect(fetcher).not.toHaveBeenCalled();
 });
 
+it('loads legacy content artwork through the Worker when the custom API origin fails', async () => {
+  vi.resetModules();
+  vi.stubGlobal('navigator', { onLine: true });
+  vi.stubGlobal('caches', { open: async () => ({ match: async () => undefined, put: async () => {} }) });
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:worker-artwork');
+  const source = 'https://quangtu.vn/api/media/content/legacy-artwork.webp';
+  const fallback = 'https://quangtu-web.quangtu-ansitoanthu.workers.dev/api/media/content/legacy-artwork.webp';
+  const fetcher = vi.fn(async (url: string) => {
+    if (url !== fallback) throw new TypeError('Host unavailable');
+    return new Response('cover', { headers: { 'content-type': 'image/webp' } });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const { getSessionCover } = await import('../../src/lib/browser/session-cover');
+  expect(await getSessionCover(source)).toBe('blob:worker-artwork');
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([source, fallback]);
+});
+
 it('shares the album cover with Top 10 for remote and relative artwork URLs', async () => {
   vi.resetModules();
   vi.stubGlobal('navigator', { onLine: true });

@@ -17,8 +17,8 @@ export function createAdminCommunityRepository(env: CloudflareEnvLike) {
         SELECT
           COUNT(*) AS total,
           SUM(CASE WHEN principal_id IS NULL THEN 1 ELSE 0 END) AS guests,
-          SUM(CASE WHEN role = 'user' THEN 1 ELSE 0 END) AS members,
-          SUM(CASE WHEN role IN ('ctv', 'admin') THEN 1 ELSE 0 END) AS internal
+          SUM(CASE WHEN principal_id IS NOT NULL AND role <> 'admin' THEN 1 ELSE 0 END) AS members,
+          SUM(CASE WHEN role = 'admin' THEN 1 ELSE 0 END) AS internal
         FROM active_visitors WHERE last_seen_at >= ?
       `).bind(activeCutoff).first<Record<string, unknown>>();
     },

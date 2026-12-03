@@ -106,7 +106,7 @@
   .close{display:grid;place-items:center;width:44px;min-width:44px;padding:0;flex-shrink:0}
   .dialog-layout{display:grid;grid-template-columns:200px minmax(0,1fr);flex:1;min-height:0}
   .toc{padding:var(--radius-card) var(--radius-control);border-right:1px solid var(--border2);overflow:auto}.toc button{display:block;width:100%;padding:var(--radius-sm) var(--radius);border:0;background:transparent;text-align:left;font-size:13px;line-height:1.5;margin-bottom:var(--radius-sm)}.toc button:hover{background:var(--gold-light)}
-  .reader{min-height:0;padding:var(--radius-sm) calc(var(--space-page) + var(--radius)) calc(var(--space-page) * 2);background:var(--bg);overflow:auto;overscroll-behavior:contain;scroll-behavior:smooth;user-select:text;-webkit-user-select:text;font-family:var(--font-reader)}
+  .reader{min-height:0;padding:var(--radius-sm) calc(var(--space-page) + var(--radius)) calc(var(--space-page) * 2);background:var(--bg);overflow:auto;overscroll-behavior:contain;scroll-behavior:smooth;user-select:none;-webkit-user-select:none;font-family:var(--font-reader)}
   .reader h2{margin:calc(var(--radius-control) * 2) 0 var(--radius-card);font-size:19px;font-weight:700;text-align:center;color:var(--brown-dark);scroll-margin-top:var(--radius-card)}
   .reader p{margin:var(--radius-card) 0;font-size:16px;font-weight:400;line-height:1.85;text-align:justify;overflow-wrap:anywhere}
   .reader .language-notice{font-size:13px;color:var(--text2);line-height:1.7}.refs p{font-size:14px;color:var(--text2)}

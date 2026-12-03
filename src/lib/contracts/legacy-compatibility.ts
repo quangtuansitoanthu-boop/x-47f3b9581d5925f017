@@ -38,7 +38,6 @@ export const LEGACY_API_SURFACE = Object.freeze({
 
 export const LEGACY_ROLE_MATRIX = Object.freeze({
   admin: ['content:delete', 'comments:contact-read', 'downloads:use', 'drive-scan:run', 'media:write', 'sync:self', 'talks:private-read'],
-  ctv: ['content:write', 'downloads:use', 'media:write', 'sync:self', 'talks:private-read'],
   guest: ['comments:write', 'content:public-read', 'views:write'],
   user: ['comments:write', 'content:public-read', 'downloads:use', 'sync:self', 'views:write'],
 } as const);
@@ -74,7 +73,7 @@ export const LEGACY_SERVICE_WORKER_CONTRACT = Object.freeze({
 
 export const LEGACY_MASTER_LAYOUT_CONTRACT = Object.freeze({
   contractVersion: 'phase-01',
-  documentTitle: 'Tu tập cùng Quang Từ',
+  documentTitle: 'Tu Tập Phật Pháp',
   layoutId: 'quangtu-master-layout',
   nestedLayoutsMayOwn: ['page-specific data loading', 'page-specific toolbar actions', 'page-specific presentational wrappers'],
   sharedShellState: ['auth-session', 'dark-mode', 'navigation-shell', 'presence-heartbeat', 'service-worker-update-banner'],

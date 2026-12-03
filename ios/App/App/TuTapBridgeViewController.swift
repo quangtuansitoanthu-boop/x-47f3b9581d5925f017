@@ -1203,7 +1203,9 @@ public class PracticeHapticsPlugin: CAPPlugin, CAPBridgedPlugin {
                 } else {
                     self.selection.selectionChanged()
                 }
-                self.selection.prepare()
+                if !ProcessInfo.processInfo.isLowPowerModeEnabled {
+                    self.selection.prepare()
+                }
             }
             call.resolve()
         }

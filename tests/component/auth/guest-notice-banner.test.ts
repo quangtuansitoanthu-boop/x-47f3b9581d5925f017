@@ -20,7 +20,7 @@ beforeEach(() => { locale = 'vi'; });
 describe('GuestNoticeBanner contract', () => {
   it.each(['vi', 'en'] as const)('renders current account messaging and accessible labels in %s', (language) => {
     locale = language;
-    const html = markup();
+    const html = markup().replace(/\u00a0|&nbsp;|&#160;/gu, ' ');
     const text = translations[language].notifications;
     for (const key of ['guestTitle', 'guestDesc', 'guestLogin', 'guestLater', 'guestDismiss', 'guestAria'] as const) expect(html).toContain(text[key]);
     expect(html).toContain('aria-live="polite"');

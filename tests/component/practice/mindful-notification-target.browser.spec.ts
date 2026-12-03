@@ -34,8 +34,8 @@ afterEach(async () => {
   if (scrollIntoView) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scrollIntoView);
   else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
 });
-async function setup(target: string | null = null, reaction: string | null = null) {
-  component = mount(Harness, { target: document.body, props: { client, target, reaction } }); await settle();
+async function setup(target: string | null = null, reaction: string | null = null, canModerate = false) {
+  component = mount(Harness, { target: document.body, props: { client, target, reaction, canModerate } }); await settle();
 }
 function click(selector: string) { document.querySelector<HTMLButtonElement>(selector)!.click(); }
 
@@ -43,16 +43,15 @@ it('defaults to all posts and reuses cached pages when the period dropdown is ch
   await setup();
   await vi.waitFor(() => expect(mocks.read).toHaveBeenCalledTimes(1));
   expect(mocks.read.mock.calls[0][0]).toMatchObject({ period: 'all' });
-  expect(document.querySelector('[role="combobox"][aria-label="Thời gian bài chia sẻ"]')?.textContent).toContain('Tất cả');
-  click('[role="combobox"][aria-label="Thời gian bài chia sẻ"]'); await settle();
-  click('[data-value="today"]'); await settle();
+  const pills = () => [...document.querySelectorAll<HTMLButtonElement>('.period-pill')];
+  expect(pills().find(b => b.getAttribute('aria-pressed') === 'true')?.textContent).toContain('Tất cả');
+  pills().find(b => b.textContent?.includes('Hôm nay'))!.click(); await settle();
   await vi.waitFor(() => expect(mocks.read.mock.calls.map(call => call[0])).toEqual([
     { kind: 'repentance', mine: false, period: 'all', after: null },
     { kind: 'repentance', mine: false, period: 'today', after: null },
   ]));
   expect(mocks.read.mock.calls[1][0]).toMatchObject({ period: 'today' });
-  click('[role="combobox"][aria-label="Thời gian bài chia sẻ"]'); await settle();
-  click('[data-value="all"]'); await settle();
+  pills().find(b => b.textContent?.includes('Tất cả'))!.click(); await settle();
   expect(mocks.read).toHaveBeenCalledTimes(2);
 });
 
@@ -170,7 +169,7 @@ it('removes deleted post context and inbox entries after cancelling a delayed in
   const inbox = { pages: [{ principal: 'A', enabled: true, items: [event], nextCursor: null }], pageParams: [null] };
   client.setQueryData(serverStateKeys.mindfulCommunity.posts('A', 'mine'), { pages: [{ enabled: true, items: [post()], nextCursor: null }], pageParams: [null] });
   client.setQueryData(inboxKey, inbox);
-  await setup('p', event.id);
+  await setup('p', event.id, true);
   await vi.waitFor(() => expect(document.querySelector('.target-post')).not.toBeNull());
   let finish!: (value: typeof inbox) => void;
   let signal!: AbortSignal;

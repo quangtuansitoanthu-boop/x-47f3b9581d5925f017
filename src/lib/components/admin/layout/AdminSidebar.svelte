@@ -10,7 +10,7 @@
     currentPath: string;
     mobileOpen?: boolean;
     onClose?: () => void;
-    role: 'ctv' | 'admin';
+    role: 'admin';
   }
 
   let { currentPath, mobileOpen = false, onClose = () => {}, role }: Props = $props();
@@ -62,9 +62,9 @@
 
 <aside id="admin-sidebar" class:admin-sidebar--open={mobileOpen} class="admin-sidebar" aria-label="Điều hướng quản trị" aria-modal={mobileOpen ? 'true' : undefined} role={mobileOpen ? 'dialog' : undefined}>
   <div class="admin-sidebar__brand">
-    <a href={role === 'admin' ? '/admin' : '/admin/books'} aria-label="Quản trị Quang Từ" onclick={closeMobile}>
-      <img src="/assets/branding/tu-tap-logo.png" alt="" width="40" height="40" />
-      <span><strong>Quang Từ</strong><small>Khu vực quản trị</small></span>
+    <a href={role === 'admin' ? '/admin' : '/admin/books'} aria-label="Quản trị Tu Tập Phật Pháp" onclick={closeMobile}>
+      <img src="/assets/branding/temple-icon-192.png" alt="" width="40" height="40" />
+      <span><strong>Tu Tập Phật Pháp</strong><small>Khu vực quản trị</small></span>
     </a>
     <button bind:this={closeButton} class="admin-sidebar__close" type="button" aria-label="Đóng menu quản trị" onclick={onClose}>
       <X aria-hidden="true" size={20} strokeWidth={2.2} />

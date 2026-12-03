@@ -17,7 +17,7 @@
     estimateOfflineQuota,
     readAlbumDownloadSize,
   } from '$lib/browser/audio-downloads';
-  import { deleteOfflineAlbum, readOfflineLibrarySnapshot } from '$lib/browser/offline-audio-database';
+  import { deleteOfflineAlbum, offlineCatalogProgress, readOfflineLibrarySnapshot, type OfflineLibrarySnapshot } from '$lib/browser/offline-audio-database';
   import { readStoredAlbumPosition } from '$lib/browser/audio-sync';
   import { getBrowserSession, hasUsableBrowserCsrf, requireBrowserCsrf } from '$lib/browser/session-csrf';
   import { resolvePublicUrl } from '$lib/browser/native-api';
@@ -27,6 +27,8 @@
   import { audioPlayer, getAudioPlayer } from '$lib/stores/audio-player.svelte';
   import { formatVietnamDate } from '$lib/utils/vietnam-date-format';
   import AudioResumePrompt from './AudioResumePrompt.svelte';
+  import ContentExperienceNotice from '$lib/components/shared/ContentExperienceNotice.svelte';
+  import { hasContentExperienceNotice } from '$lib/i18n/content-experience-notice';
   import TalkVideoViewer from './TalkVideoViewer.svelte';
   import { localizeTalkTopic, talkVideoText } from '$lib/i18n/talk-video';
   import {
@@ -46,6 +48,7 @@
     url: string;
     duration_sec?: number;
     media_type?: 'video';
+    aspect_ratio?: '16:9';
   }
 
   export interface TalkAlbum {
@@ -65,7 +68,7 @@
 
   interface Props {
     albums: TalkAlbum[];
-    role: 'guest' | 'user' | 'ctv' | 'admin';
+    role: 'guest' | 'user' | 'admin';
     recentAlbumIds?: string[];
     favoriteAlbumIds?: string[];
     listenLaterAlbumIds?: string[];
@@ -100,8 +103,9 @@
     onCollectionToggle = () => {},
   }: Props = $props();
 
-  let selected = $state<TalkAlbum | null>(null);
+  let selected = $state.raw<TalkAlbum | null>(null);
   let offlineNoticeVisible = $state(false);
+  const hasStoryNotice = $derived(!!selected && hasContentExperienceNotice(selected.id));
 
   $effect(() => {
     const albumId = selected?.id;
@@ -112,14 +116,15 @@
   });
   let videoExpanded = $state(true);
   const selectedHasVideo = $derived(Boolean(selected?.tracks.some(track => track.media_type === 'video')));
+  const selectedLandscapeVideo = $derived(Boolean(selected?.tracks.some(track => track.media_type === 'video' && track.aspect_ratio === '16:9')));
   const selectedVideoTrack = $derived(selected?.id === $audioPlayer.album?.id
     && selected?.tracks[$audioPlayer.trackIndex]?.media_type === 'video'
     ? selected.tracks[$audioPlayer.trackIndex] : null);
   const videoIsFull = $derived(Boolean(selectedVideoTrack && videoExpanded));
   let downloadStatus = $state<Record<string, string>>({});
-  let albumStatuses = $state<Record<string, 'none' | 'partial' | 'downloaded'>>({});
+  let offlineSnapshot = $state.raw<OfflineLibrarySnapshot | null>(null);
   let offlineStateReady = $state(false);
-  let offlineTrackCounts = $state<Record<string, number>>({});
+  const albumProgress = $derived(new Map(albums.map(album => [album.id, offlineCatalogProgress(offlineSnapshot, album)])));
   let busyModes = $state<Record<string, 'offline' | 'zip' | null>>({});
   let transferProgress = $state<Record<string, AlbumTransferProgress | null>>({});
   let storageStatus = $state('');
@@ -195,6 +200,11 @@
   const collectionBusyLookup = $derived(new Set(collectionBusyKeys));
   const offlineLookup = $derived(new Set(offlineAlbumIds));
   const selectedArtwork = $derived(parseAudioArtwork(normalizeCoverSrc(selected?.anh_dai_dien)));
+  let loadedPoster = $state<{ artwork: string; src: string }>();
+  const videoPoster = $derived.by(() => {
+    if (loadedPoster?.artwork === selectedArtwork.src) return loadedPoster.src;
+    if (selectedArtwork.src.startsWith('/covers/')) return selectedArtwork.src;
+  });
   const isSelectedOnlineOnly = $derived(Boolean(selected && isOnlineOnlyAudioAlbum(selected.tieu_de, selected.dien_gia)));
 
   const TOPIC_ICONS: Record<string, string> = {
@@ -277,9 +287,10 @@
   }
 
   $effect(() => {
-    if (selectedAlbumId && selectedAlbumId !== selected?.id) {
+    if (selectedAlbumId) {
       const match = albums.find((a) => a.id === selectedAlbumId);
-      if (match) void openAlbum(match, null);
+      if (match && selectedAlbumId !== selected?.id) void openAlbum(match, null);
+      else if (match && selected !== match) selected = match;
     } else if (!selectedAlbumId && selected) {
       closeAlbum();
     }
@@ -291,7 +302,7 @@
     albumReturnFocus = trigger instanceof HTMLElement ? trigger : null;
     if (disposed || generation !== albumOpenGeneration) return;
     selected = album;
-    videoExpanded = true;
+    videoExpanded = !album.tracks.some(track => track.aspect_ratio === '16:9');
     if (selectedAlbumId !== album.id) {
       onSelectAlbum(album);
     }
@@ -366,15 +377,23 @@
     }
   }
 
+  function revealCurrentPlayer(album: TalkAlbum): void {
+    if ($audioPlayer.album?.id === album.id) {
+      window.dispatchEvent(new Event('quangtu:show-audio-player'));
+    }
+  }
+
   async function play(album: TalkAlbum, trackIndex = 0, resumeSeconds = 0, dismissPrompt = true): Promise<void> {
     if (dismissPrompt) clearResumePrompt();
-    if (album.tracks[trackIndex]?.media_type === 'video') videoExpanded = true;
+    revealCurrentPlayer(album);
+    if (album.tracks[trackIndex]?.media_type === 'video') videoExpanded = album.tracks[trackIndex]?.aspect_ratio !== '16:9';
     const player = await getAudioPlayer();
     await player.playTrack(mapped(album), trackIndex, resumeSeconds);
   }
 
   async function playAll(album: TalkAlbum): Promise<void> {
     clearResumePrompt();
+    revealCurrentPlayer(album);
     await (await getAudioPlayer()).playAll(mapped(album));
   }
 
@@ -411,7 +430,7 @@
   }
 
   function trapAlbumFocus(event: KeyboardEvent): boolean {
-    if (event.key !== 'Tab' || !selected || !albumDialog || pendingResume) return false;
+    if (event.key !== 'Tab' || !videoIsFull || !selected || !albumDialog || pendingResume) return false;
     const items = focusableItems(albumDialog);
     if (!items.length) return false;
     const first = items[0];
@@ -433,34 +452,23 @@
     // Root đăng ký session sau lượt mount con; chờ để đọc đúng principal ngay lần đầu.
     await tick();
     if (disposed) return;
-    const generation = offlineStateGeneration;
+    const generation = ++offlineStateGeneration;
     const session = getBrowserSessionSnapshot();
     const principalId = session.authenticated ? session.user?.id ?? null : null;
-    const snapshot = await readOfflineLibrarySnapshot().catch(() => ({
-      albums: [],
-      bytes: 0,
-      trackCounts: {} as Record<string, number>,
-    }));
+    const snapshot = await readOfflineLibrarySnapshot().catch(() => null);
     const current = getBrowserSessionSnapshot();
     if (disposed || generation !== offlineStateGeneration) return;
     if (principalId !== (current.authenticated ? current.user?.id ?? null : null) || session.user?.role !== current.user?.role) {
       void syncOfflineState();
       return;
     }
-    const downloadedIds = new Set(snapshot.albums.map((album) => album.id));
-    const nextStatuses: Record<string, 'none' | 'partial' | 'downloaded'> = {};
-    const knownIds = new Set([...albums.map(album => album.id), ...downloadedIds, ...Object.keys(snapshot.trackCounts)]);
-    for (const albumId of knownIds) {
-      const count = snapshot.trackCounts[albumId] ?? 0;
-      if (downloadedIds.has(albumId)) nextStatuses[albumId] = 'downloaded';
-      else if (count > 0) nextStatuses[albumId] = 'partial';
-      else nextStatuses[albumId] = 'none';
-    }
-    albumStatuses = nextStatuses;
+    offlineSnapshot = snapshot;
     offlineStateReady = true;
-    offlineTrackCounts = snapshot.trackCounts;
-    storageStatus = snapshot.bytes > 0 ? `Đang lưu offline ${formatBytes(snapshot.bytes)}.` : '';
-    window.dispatchEvent(new CustomEvent('quangtu:offline-updated', { detail: nextStatuses }));
+    storageStatus = snapshot && snapshot.bytes > 0 ? `Đang lưu offline ${formatBytes(snapshot.bytes)}.` : '';
+    const statuses = Object.fromEntries(Object.keys(snapshot?.trackCounts ?? {}).map(id => [id, 'partial']));
+    for (const saved of snapshot?.albums ?? []) statuses[saved.id] = 'downloaded';
+    for (const [id, progress] of albumProgress) statuses[id] = progress.status;
+    window.dispatchEvent(new CustomEvent('quangtu:offline-updated', { detail: statuses }));
     onOfflineChanged();
   }
 
@@ -512,7 +520,7 @@
 
   async function toggleOffline(album: TalkAlbum, returnFocusTo: HTMLElement): Promise<void> {
     if (disposed) return;
-    if (albumStatuses[album.id] === 'downloaded') {
+    if (offlineCatalogProgress(offlineSnapshot, album).status === 'downloaded') {
       await removeOffline(album);
       return;
     }
@@ -520,6 +528,8 @@
     if (offlineControllers.has(album.id) || zipControllers.has(album.id)) return;
     if (offlineConfirmation) return;
     rememberTransferSession();
+    // WebKit có thể không lấy focus khi chạm nút. Đặt focus để hộp thoại trả về đúng nút.
+    returnFocusTo.focus({ preventScroll: true });
     offlineConfirmation = { album, trigger: returnFocusTo };
     offlineSize = null;
     const controller = new AbortController();
@@ -572,7 +582,7 @@
     const controller = new AbortController();
     offlineControllers.set(album.id, controller);
     busyModes = { ...busyModes, [album.id]: 'offline' };
-    const initialCompleted = Math.min(offlineTrackCounts[album.id] ?? 0, album.tracks.length);
+    const initialCompleted = offlineCatalogProgress(offlineSnapshot, album).count;
     const initialPercent = Math.min(100, Math.round((initialCompleted / album.tracks.length) * 100));
 
     audioDownloadProgress = {
@@ -772,8 +782,15 @@
   onMount(() => {
     disposed = false;
     void syncOfflineState();
+    let offlinePrincipal = transferIdentity().key;
     const closeStaleTransfers = () => {
       const next = transferIdentity(), previous = transferSession;
+      if (offlinePrincipal !== next.key) {
+        offlinePrincipal = next.key;
+        offlineSnapshot = null;
+        offlineStateReady = false;
+        void syncOfflineState();
+      }
       if (!previous || previous.key === next.key) return;
       transferSession = next;
       cancelTrackDownload();
@@ -784,7 +801,7 @@
       audioDownloadProgress = null;
       audioDownloadError = '';
       clearResumePrompt();
-      if (previous.id !== next.id || (['admin', 'ctv'].includes(previous.role) && !['admin', 'ctv'].includes(next.role))) closeAlbum();
+      if (previous.id !== next.id || (previous.role === 'admin' && next.role !== 'admin')) closeAlbum();
     };
     window.addEventListener(SESSION_CHANGE_EVENT, closeStaleTransfers);
 
@@ -794,8 +811,8 @@
     };
 
     const handleDialogKeyboard = (event: KeyboardEvent) => {
-      if (offlineConfirmation) return;
-      if (loginModalOpen) return;
+      if (offlineConfirmation || loginModalOpen || event.defaultPrevented) return;
+      if (event.target instanceof Element && event.target.closest('dialog[open]')) return;
       if (event.key === 'Escape' && selected) {
         event.preventDefault();
         if (videoIsFull) videoExpanded = false;
@@ -815,7 +832,7 @@
     const openVideoAlbum = (event: Event) => {
       const albumId = (event as CustomEvent<{ albumId?: string }>).detail?.albumId;
       if (!albumId) return;
-      videoExpanded = true;
+      videoExpanded = !albums.find(item => item.id === albumId)?.tracks.some(track => track.aspect_ratio === '16:9');
       clearResumePrompt();
       if (selected?.id !== albumId) {
         const album = albums.find(item => item.id === albumId);
@@ -863,10 +880,6 @@
           <span class="pt-card-thumb-playing" aria-hidden="true">
             <span class="pt-as-playing-bars"><i></i><i></i><i></i></span>
           </span>
-        {:else}
-          <span class="pt-card-thumb-play" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
-          </span>
         {/if}
       </button>
 
@@ -893,13 +906,13 @@
           <div class="pt-card-meta-row">
             <span class="pt-card-meta-item pt-card-meta-plays">▶ {album.playCount == null ? (localeStore.current === 'en' ? '0 plays' : '0 lượt phát') : `${new Intl.NumberFormat(localeStore.current === 'en' ? 'en-US' : 'vi-VN').format(album.playCount)} ${t.talks.playCountUnit}`}</span>
             {#if recentLookup.has(album.id)}<span class="pt-card-meta-sep">·</span><span class="pt-card-meta-item pt-card-meta-recent">🕘 {t.talks.recentlyPlayed}</span>{/if}
-            {#if albumStatuses[album.id] === 'downloaded' || offlineLookup.has(album.id)}<span class="pt-card-meta-sep">·</span><span class="pt-card-meta-item pt-card-meta-offline">⬇ Offline</span>{/if}
+            {#if albumProgress.get(album.id)?.status === 'downloaded' || (!offlineStateReady && offlineLookup.has(album.id))}<span class="pt-card-meta-sep">·</span><span class="pt-card-meta-item pt-card-meta-offline">⬇ Offline</span>{/if}
           </div>
         </div>
       </div>
 
       <div class="pt-card-actions">
-        {#if !isNativeApp() && (role === 'admin' || role === 'ctv')}
+        {#if !isNativeApp() && role === 'admin'}
           <button class="pt-card-action-btn pt-card-edit" type="button" aria-label={`${localeStore.current === 'en' ? 'Edit album' : 'Sửa album'} ${album.tieu_de}`} onclick={(event) => { event.stopPropagation(); onEdit(album); }}>✏️</button>
         {/if}
 
@@ -921,13 +934,14 @@
 
 {#if selected}
   {@const selectedTransfer = transferProgress[selected.id]}
+  {@const saved = offlineCatalogProgress(offlineSnapshot, selected)}
   {@const offlineControl = offlineDownloadControl(
-    albumStatuses[selected.id] ?? 'none',
-    offlineTrackCounts[selected.id] ?? 0,
+    saved.status,
+    saved.count,
     selectedTransfer,
   )}
-  <div class="album-overlay" class:video-full={videoIsFull} role="presentation" inert={loginModalOpen} aria-hidden={loginModalOpen ? 'true' : undefined}>
-    <div class="album-dialog" class:has-video={Boolean(selectedVideoTrack)} role="dialog" aria-modal={loginModalOpen ? 'false' : 'true'} aria-labelledby="album-title" tabindex="-1" bind:this={albumDialog}>
+  <div class="album-overlay" class:video-full={videoIsFull} class:compact-video-active={selectedLandscapeVideo && Boolean(selectedVideoTrack)} role="presentation" inert={loginModalOpen} aria-hidden={loginModalOpen ? 'true' : undefined}>
+    <div class="album-dialog" class:has-video={Boolean(selectedVideoTrack)} class:landscape-album={selectedLandscapeVideo} role="dialog" aria-modal={videoIsFull && !loginModalOpen ? 'true' : 'false'} aria-labelledby="album-title" tabindex="-1" bind:this={albumDialog}>
       <header class="pt-as-header" inert={videoIsFull}>
         <div class="pt-as-header-row1">
           <button class="pt-as-back" type="button" onclick={closeAlbum} aria-label={localeStore.current === 'en' ? 'Back' : 'Quay lại'}>
@@ -994,11 +1008,19 @@
         </div>
       </header>
 
-      {#if offlineNoticeVisible && offlineStateReady && !isSelectedOnlineOnly && albumStatuses[selected.id] !== 'downloaded' && !offlineLookup.has(selected.id) && !busyModes[selected.id]}
+      <div class="album-body" class:album-body-scroll={hasStoryNotice && !videoIsFull}>
+      {#if offlineNoticeVisible && offlineStateReady && !isSelectedOnlineOnly && saved.status !== 'downloaded' && !busyModes[selected.id]}
         <aside class="album-offline-notice" aria-label={t.talks.offlineRecommendationTitle}>
           <span class="album-offline-hand" aria-hidden="true">👆</span>
           <p>{t.talks.offlineRecommendation}</p>
         </aside>
+      {/if}
+
+      {#if offlineNoticeVisible && hasStoryNotice}
+        <ContentExperienceNotice contentId={selected.id} class="album-story-notice" />
+      {/if}
+      {#if pendingResume && hasStoryNotice}
+        {@render resumePrompt(pendingResume, true)}
       {/if}
 
       <div class="pt-as-album-banner" inert={videoIsFull}>
@@ -1027,12 +1049,21 @@
         </div>
       </div>
 
+      <div class="pt-as-video-layout">
       {#if selectedVideoTrack}
         {#key selectedVideoTrack.url}
-          <TalkVideoViewer url={selectedVideoTrack.url} title={selectedVideoTrack.title} bind:expanded={videoExpanded} onBack={closeAlbum} />
+          <TalkVideoViewer url={selectedVideoTrack.url} title={selectedVideoTrack.title} poster={videoPoster}
+            landscape={selectedLandscapeVideo} bind:expanded={videoExpanded} onBack={closeAlbum} />
         {/key}
+      {:else if selectedLandscapeVideo}
+        <button class="pt-as-video-poster" type="button" onclick={() => play(selected!, 0)} aria-label={`${mediaText.play} ${selected.tracks[0]?.title ?? selected.tieu_de}`}>
+          {#if selectedArtwork.src}<img use:sessionCover={selectedArtwork.src} decoding="async" alt=""
+            onload={(event) => { loadedPoster = { artwork: selectedArtwork.src, src: (event.currentTarget as HTMLImageElement).currentSrc }; }} />{/if}
+          <span>{mediaText.play}</span>
+        </button>
       {/if}
       <div class="pt-as-track-list-wrap" inert={videoIsFull}>
+        {#if selectedLandscapeVideo}<h3 class="pt-as-video-list-title">{localeStore.current === 'en' ? 'Videos' : 'Danh sách video'} · {selected.tracks.length}</h3>{/if}
         <ol class="pt-as-track-list">
         {#each selected.tracks as track, index}
           <li class:active={$audioPlayer.album?.id === selected.id && $audioPlayer.trackIndex === index} class:is-playing={$audioPlayer.album?.id === selected.id && $audioPlayer.trackIndex === index && $audioPlayer.playing} class="pt-as-track-item">
@@ -1062,19 +1093,26 @@
           <p class="album-status" role="status">{downloadStatus[selected.id]}</p>
         {/if}
       </div>
+      </div>
+      </div>
     </div>
   </div>
 {/if}
 
-{#if pendingResume}
+{#snippet resumePrompt(resume: PendingResume, inline: boolean)}
   <AudioResumePrompt
-    trackTitle={pendingResume.trackTitle}
-    positionSeconds={pendingResume.positionSeconds}
+    trackTitle={resume.trackTitle}
+    positionSeconds={resume.positionSeconds}
     visible={resumePromptVisible}
+    {inline}
     onStartOver={() => void resolveResume(false)}
     onResume={() => void resolveResume(true)}
     onClose={() => void resolveResume(null)}
   />
+{/snippet}
+
+{#if pendingResume && !hasStoryNotice}
+  {@render resumePrompt(pendingResume, false)}
 {/if}
 
 {#if shareToast}
@@ -1106,15 +1144,15 @@
 {/if}
 
 {#if audioDownloadModalOpen && audioDownloadProgress}
-  <div class="audio-offline-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="audio-dl-progress-title" tabindex="-1">
+  <dialog class="audio-offline-modal-backdrop" use:modalDialog aria-labelledby="audio-dl-progress-title" oncancel={(event) => { event.preventDefault(); cancelAudioOfflineDownload(); }}>
     <div class="audio-offline-modal-card" data-dialog-glass>
       <div class="audio-offline-modal-icon pulse">⏳</div>
-      <h3 id="audio-dl-progress-title">Đang tải album Pháp thoại...</h3>
+      <h3 id="audio-dl-progress-title">{localizeUi('Đang tải album Pháp thoại...')}</h3>
       <p class="audio-offline-modal-sub">{audioDownloadProgress.albumTitle}</p>
 
       {#if audioDownloadProgress.currentTitle}
         <div class="audio-dl-track-tag">
-          Bài {audioDownloadProgress.completed + 1}/{audioDownloadProgress.total}: <strong>{audioDownloadProgress.currentTitle}</strong>
+          {localizeUi('Bài')} {audioDownloadProgress.completed + 1}/{audioDownloadProgress.total}: <strong>{audioDownloadProgress.currentTitle}</strong>
         </div>
       {/if}
 
@@ -1126,10 +1164,10 @@
           class="audio-dl-progress-bar"
           value={audioDownloadProgress.completed}
           max={audioDownloadProgress.total}
-          aria-label="Tiến độ tải album"
+          aria-label={localizeUi('Tiến độ tải album')}
         ></progress>
         <div class="audio-dl-bytes-info">
-          <span>Đã tải {audioDownloadProgress.completed}/{audioDownloadProgress.total} bài</span>
+          <span>{localizeUi('Đã tải {0}/{1} bài', audioDownloadProgress.completed, audioDownloadProgress.total)}</span>
           {#if audioDownloadProgress.bytesDownloaded > 0}
             <span>({formatBytes(audioDownloadProgress.bytesDownloaded)})</span>
           {/if}
@@ -1141,19 +1179,36 @@
       {/if}
 
       <div class="audio-offline-modal-actions">
-        <button type="button" class="btn-cancel" onclick={cancelAudioOfflineDownload}>
-          Hủy tải
+        <button type="button" class="btn-cancel" data-modal-focus onclick={cancelAudioOfflineDownload}>
+          {localizeUi('Hủy tải')}
         </button>
       </div>
     </div>
-  </div>
+  </dialog>
 {/if}
 
 <style>
-  .album-offline-notice{position:relative;margin:calc(var(--space-page) / 2) var(--space-page);padding:calc(var(--space-page) / 2);background:var(--gold-light);border:1px solid var(--border);border-radius:var(--radius-control);box-shadow:var(--shadow);color:var(--text2);flex-shrink:0}
+  .album-offline-notice{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;margin:calc(var(--space-page) / 2) var(--space-page);padding:calc(var(--space-page) / 2);background:var(--gold-light);border:1px solid var(--border);border-radius:var(--radius-control);box-shadow:var(--shadow);color:var(--text2);flex-shrink:0}
   .album-offline-notice p{margin:0;font-size:small;line-height:1.5;text-align:center}
-  .album-offline-hand{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font-size:large;pointer-events:none}
-  .audio-offline-confirm{margin:auto;width:min(100% - var(--space-page) * 2, var(--practice-dialog-width));max-height:calc(100dvh - var(--space-page) * 2 - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;padding:var(--space-page);border:1px solid var(--dialog-surface-border,var(--border));border-radius:var(--radius-card);background:var(--dialog-surface-background,var(--card));color:var(--text);box-shadow:var(--dialog-surface-shadow,var(--shadow-xl));font:inherit}
+  .album-offline-hand{display:block;font-size:large;line-height:1;pointer-events:none}
+  .audio-offline-confirm{
+    position:fixed;
+    inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
+    box-sizing:border-box;
+    margin:auto;
+    width:min(calc(100% - var(--space-page) * 2 - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)), var(--practice-dialog-width));
+    max-height:calc(100vh - var(--space-page) * 2 - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+    max-height:calc(100dvh - var(--space-page) * 2 - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+    overflow:auto;
+    overscroll-behavior:contain;
+    padding:var(--space-page);
+    border:1px solid var(--dialog-surface-border,var(--border));
+    border-radius:var(--radius-card);
+    background:var(--dialog-surface-background,var(--card));
+    color:var(--text);
+    box-shadow:var(--dialog-surface-shadow,var(--shadow-xl));
+    font:inherit;
+  }
   .pt-as-header-row2 .pt-as-action-btn{min-height:44px}
   .audio-offline-confirm::backdrop{background:var(--practice-dialog-backdrop)}
   .audio-offline-confirm h3{margin:0;font-size:inherit}
@@ -1165,6 +1220,13 @@
   .audio-offline-confirm-actions button:disabled{opacity:.5;cursor:wait}
   .album-grid{display:flex;flex-direction:column;gap:8px;border:0;background:transparent}
   .pt-card{position:relative;display:flex;align-items:center;min-height:calc(var(--space-page) * 6);border:1px solid var(--border2);border-radius:var(--radius-card);background:var(--card);transition:background var(--motion-fast),border-color var(--motion-fast),box-shadow var(--motion-fast);animation:audio-card-reveal .2s ease-out backwards}
+  @supports (content-visibility: auto) and (contain-intrinsic-block-size: auto 1px) {
+    :global(:root[data-native-app='true']) .pt-grid > .pt-card:not(:focus-within) {
+      content-visibility: auto;
+      /* Match the thumbnail's minimum height and vertical margins before first layout. */
+      contain-intrinsic-block-size: auto calc(var(--space-page) * 6 + var(--radius-sm) * 2);
+    }
+  }
   .pt-card:hover{border-color:var(--gold);box-shadow:0 4px 16px rgba(0,0,0,.04)}
   :global([data-theme="dark"]) .pt-card:hover{box-shadow:0 4px 16px rgba(0,0,0,.25)}
   .pt-card.now-playing{background:var(--gold-muted);border-color:var(--gold)}
@@ -1174,9 +1236,6 @@
   .pt-card-thumb-icon{position:relative;z-index:1;font-size:28px;opacity:.6;transition:transform .25s}
   .pt-card-thumb-icon.with-art{opacity:.1}
   .pt-card:hover .pt-card-thumb-icon{transform:scale(1.08)}
-  .pt-card-thumb-play{position:absolute;z-index:3;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(200,150,62,.22);opacity:0;transition:opacity .2s}
-  .pt-card:hover .pt-card-thumb-play{opacity:1}
-  .pt-card-thumb-play svg{width:28px;height:28px;padding:6px;border-radius:10px;background:var(--gold);color:#fff;box-shadow:0 2px 10px rgba(200,150,62,.5)}
   .pt-card-body{position:relative;display:flex;min-width:0;flex:1;flex-direction:column;justify-content:center;gap:3px;padding:14px 16px}
   .pt-card-body-open{position:absolute;inset:0;padding:0;border:0;background:transparent;cursor:pointer}
   .pt-card-body-open:focus-visible{outline:3px solid var(--gold);outline-offset:-3px;border-radius:10px}
@@ -1196,11 +1255,43 @@
   .pt-card-actions{display:flex;align-items:center;gap:8px;padding:0 14px 0 6px;flex-shrink:0;margin-left:auto}
   .storage-note{width:min(900px,calc(100% - 32px));margin:14px auto 0;color:var(--muted);font-size:var(--font-size-meta)}
   .album-overlay{position:fixed;z-index:450;inset:0;background:var(--bg)}
-  .album-overlay.video-full{z-index:1500}
-  .video-full .album-dialog{animation:none}
+  .album-overlay.video-full,
+  :global([data-native-app='true']) .album-overlay.video-full,
+  :global([data-native-app='true'] .qts-shell--audio-active) .album-overlay.video-full,
+  :global([data-narrow-screen='true']) .album-overlay.video-full,
+  :global([data-narrow-screen='true'] .qts-shell--audio-active) .album-overlay.video-full,
+  :global(.qts-shell--audio-active) .album-overlay.video-full{
+    inset:0 !important;
+    bottom:0 !important;
+    top:0 !important;
+    left:0 !important;
+    right:0 !important;
+    width:100% !important;
+    height:100dvh !important;
+    max-height:100dvh !important;
+    overflow:hidden !important;
+    z-index:2000 !important;
+  }
+  .video-full .album-dialog{
+    animation:none !important;
+    transform:none !important;
+    height:100% !important;
+    max-height:100% !important;
+  }
   .pt-video-badge{display:inline-flex;padding:1px 6px;border-radius:var(--radius-control);background:var(--gold-muted);color:var(--brown);font-size:var(--font-size-meta);font-weight:700;white-space:nowrap}
   @media(max-width:600px){.has-video .pt-as-album-banner{display:none}}
   .album-dialog{display:flex;width:100%;height:100dvh;overflow:hidden;flex-direction:column;outline:0;background:var(--bg);animation:album-enter .32s cubic-bezier(.4,0,.2,1)}
+  .album-body{display:contents}
+  .album-body-scroll{display:flex;flex:1;min-height:0;flex-direction:column;overflow-y:auto;overscroll-behavior:contain}
+  .album-body-scroll :is(.pt-as-video-layout,.pt-as-track-list-wrap){flex:none;overflow:visible}
+  .pt-as-video-layout{display:contents}
+  .landscape-album .pt-as-video-layout{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);min-height:0;flex:1;gap:var(--space-page);padding:var(--space-page);overflow-y:auto;align-items:start}
+  .landscape-album .pt-as-album-banner{display:none}
+  .landscape-album .pt-as-track-list-wrap{overflow:visible;min-width:0;padding-bottom:var(--space-page)}
+  .pt-as-video-poster{position:relative;display:grid;place-items:center;aspect-ratio:16/9;width:100%;min-height:44px;border:0;border-radius:var(--radius-card);background:var(--video-surface);color:var(--video-ink);font:inherit;cursor:pointer;overflow:hidden}
+  .pt-as-video-poster img{position:absolute;height:100%;max-width:100%;object-fit:contain;opacity:.5}
+  .pt-as-video-poster span{z-index:1;padding:var(--space-page);border-radius:var(--radius-control);background:var(--gold);color:var(--on-gold)}
+  @media(max-width:799px){.landscape-album .pt-as-video-layout{display:block}.landscape-album .pt-as-track-list-wrap{margin-top:var(--space-page)}}
   .pt-card-action-btn{display:grid;width:34px;height:34px;flex-shrink:0;place-items:center;padding:0;border:1.5px solid var(--border2);border-radius:10px;background:var(--bg);color:var(--text2);cursor:pointer;font-size:15px;position:relative;z-index:2;transition:all .15s ease}
   .pt-card-action-btn:hover:not(:disabled){background:var(--bg2);border-color:var(--gold);color:var(--gold);transform:translateY(-1px)}
   .pt-card-action-btn:disabled{cursor:progress;opacity:.5}
@@ -1345,7 +1436,7 @@
   @keyframes audio-card-reveal{from{opacity:.15}to{opacity:1}}
   .pt-card-thumb-playing{position:absolute;z-index:3;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(200,150,62,.48);color:#fff;border-radius:inherit}
   .pt-card-thumb-playing .pt-as-playing-bars i{background:#fff}
-  .pt-share-toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);z-index:1500;display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:24px;background:var(--brown-dark);color:#fff;box-shadow:var(--shadow-xl);font-size:var(--font-size-meta);font-weight:600;pointer-events:none;animation:pt-toast-in .22s cubic-bezier(.16,1,.3,1)}
+  .pt-share-toast{position:fixed;bottom:calc(max(var(--bottom-nav-clearance,0px),var(--audio-player-top,0px)) + var(--radius-control));left:50%;transform:translateX(-50%);z-index:1500;display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:24px;background:var(--text);color:var(--bg);box-shadow:var(--shadow-xl);font-size:var(--font-size-meta);font-weight:600;pointer-events:none;animation:pt-toast-in .22s cubic-bezier(.16,1,.3,1)}
   .pt-share-toast svg{color:#22c55e}
   @keyframes pt-toast-in{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
   @media(max-width:600px){
@@ -1375,11 +1466,8 @@
   }
   @media(max-width:768px){
     .album-overlay{
-      bottom:calc(56px + max(env(safe-area-inset-bottom, 0px), 6px));
+      bottom:max(var(--audio-player-top, 0px), calc(56px + max(env(safe-area-inset-bottom, 0px), 6px)));
       overflow:hidden;
-    }
-    :global(.qts-shell--audio-active) .album-overlay{
-      bottom:calc(114px + max(env(safe-area-inset-bottom, 0px), 6px));
     }
     .album-dialog{
       height:100%;
@@ -1389,12 +1477,9 @@
       padding-bottom:24px;
     }
   }
-  :global([data-native-app='true']) .album-overlay{
-    bottom:calc(56px + max(env(safe-area-inset-bottom, 0px), 6px));
+  :global(:is([data-native-app='true'], [data-narrow-screen='true'])) .album-overlay{
+    bottom:max(var(--audio-player-top, 0px), calc(56px + max(env(safe-area-inset-bottom, 0px), 6px)));
     overflow:hidden;
-  }
-  :global([data-native-app='true'] .qts-shell--audio-active) .album-overlay{
-    bottom:calc(114px + max(env(safe-area-inset-bottom, 0px), 6px));
   }
   :global([data-native-app='true']) .album-dialog{
     height:100%;
@@ -1404,22 +1489,39 @@
   :global([data-narrow-screen='true']) .pt-as-track-list-wrap{
     padding-bottom:var(--space-page);
   }
-  :global([data-narrow-screen='true']) .album-overlay{
-    bottom:calc(56px + max(env(safe-area-inset-bottom, 0px), 6px));
-    overflow:hidden;
-  }
-  :global([data-narrow-screen='true'] .qts-shell--audio-active) .album-overlay{
-    bottom:calc(114px + max(env(safe-area-inset-bottom, 0px), 6px));
-  }
   :global([data-narrow-screen='true']) .album-dialog{
     height:100%;
     max-height:100%;
   }
+  .pt-as-video-list-title{margin:0 0 .5em;font-size:var(--font-size-body)}
+  :global(body:has(.compact-video-active) :is(.pt-mini-player,.pt-mp-restore-float)){display:none}
+  @media(max-width:768px){
+    :global(.qts-shell--audio-active) .album-overlay.compact-video-active{bottom:calc(56px + max(env(safe-area-inset-bottom, 0px), 6px))}
+  }
+  :global(:is([data-native-app='true'],[data-narrow-screen='true']) .qts-shell--audio-active) .album-overlay.compact-video-active{
+    bottom:calc(56px + max(env(safe-area-inset-bottom, 0px), 6px))
+  }
   @media(prefers-reduced-motion:reduce){.album-dialog,.pt-card{animation:none}.pt-as-playing-bars i{animation:none;height:10px}}
 
   /* Audio offline modal */
-  .audio-offline-modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:grid;place-items:center;z-index:9999;padding:16px}
-  .audio-offline-modal-card{position:relative;width:min(380px,100%);background:var(--dialog-surface-background,var(--card));color:var(--text,#1c1a15);border:1.5px solid var(--dialog-surface-border,var(--border));border-radius:20px;padding:24px 20px 20px;box-shadow:var(--dialog-surface-shadow,var(--shadow-xl));display:flex;flex-direction:column;align-items:center;text-align:center;box-sizing:border-box;animation:audioModalUp .24s cubic-bezier(.34,1.3,.64,1)}
+  .audio-offline-modal-backdrop{
+    position:fixed;
+    inset:0;
+    box-sizing:border-box;
+    width:auto;
+    height:auto;
+    max-width:none;
+    max-height:none;
+    margin:0;
+    border:0;
+    background:transparent;
+    overflow:hidden;
+    overscroll-behavior:contain;
+    padding:max(var(--space-page),env(safe-area-inset-top,0px)) max(var(--space-page),env(safe-area-inset-right,0px)) max(var(--space-page),env(safe-area-inset-bottom,0px)) max(var(--space-page),env(safe-area-inset-left,0px));
+  }
+  .audio-offline-modal-backdrop[open]{display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);place-items:center}
+  .audio-offline-modal-backdrop::backdrop{background:var(--practice-dialog-backdrop);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+  .audio-offline-modal-card{position:relative;width:min(380px,100%);max-height:100%;overflow:auto;overscroll-behavior:contain;background:var(--dialog-surface-background,var(--card));color:var(--text,#1c1a15);border:1.5px solid var(--dialog-surface-border,var(--border));border-radius:20px;padding:24px 20px 20px;box-shadow:var(--dialog-surface-shadow,var(--shadow-xl));display:flex;flex-direction:column;align-items:center;text-align:center;box-sizing:border-box}
   .audio-offline-modal-icon{font-size:38px;line-height:1;margin-bottom:12px}
   .audio-offline-modal-icon.pulse{animation:audioPulse 1.4s ease-in-out infinite}
   .audio-offline-modal-card h3{margin:0 0 8px;font-size:var(--font-size-card-title);font-weight:700;color:var(--text)}
@@ -1431,11 +1533,11 @@
   .audio-dl-bytes-info{display:flex;gap:6px;font-size:var(--font-size-meta);color:var(--muted);font-weight:600}
   .audio-dl-error-msg{margin:0 0 14px;color:#d93829;font-size:var(--font-size-body)}
   .audio-offline-modal-actions{display:flex;gap:10px;width:100%;justify-content:center}
-  .audio-offline-modal-actions button{flex:1;min-height:42px;border-radius:12px;font:700 var(--font-size-label) var(--font-app);cursor:pointer;transition:all .15s ease}
+  .audio-offline-modal-actions button{flex:1;min-height:var(--touch-target-size);border-radius:12px;font:700 var(--font-size-label) var(--font-app);cursor:pointer;transition:all .15s ease}
   .audio-offline-modal-actions .btn-cancel{border:1px solid var(--border);background:var(--bg2,#f5f5f5);color:var(--text2,#444)}
   .audio-offline-modal-actions .btn-cancel:hover{background:var(--bg3,#e5e5e5)}
-  @keyframes audioModalUp{from{opacity:0;transform:scale(.92) translateY(12px)}to{opacity:1;transform:scale(1) translateY(0)}}
   @keyframes audioPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+  @media(prefers-reduced-motion:reduce){.audio-offline-modal-icon.pulse{animation:none}}
   @media(max-width:600px){
     .pt-card{min-height:calc(var(--space-page) * 6);border-radius:var(--radius-card);box-shadow:var(--shadow)}
     .pt-card-title{font-size:var(--font-size-card-title);line-height:1.4}

@@ -18,7 +18,7 @@
 
   interface Props {
     initialArticles: LibraryArticle[];
-    role: 'ctv' | 'admin';
+    role: 'admin';
     userId: string;
   }
 
@@ -145,7 +145,7 @@
         throw new Error(payload?.error?.message || 'Không thể cập nhật bài viết.');
       }
       rejectingArticle = null;
-      notice = `Đã trả lại bài viết “${target.title}” cho Cộng tác viên.`;
+      notice = `Đã chuyển bài viết “${target.title}” sang trạng thái cần chỉnh sửa.`;
       await invalidateArticleState(queryClient);
       await refreshArticles();
     } catch (cause) {
@@ -184,7 +184,7 @@
   }
 
   function canManageContent(session: PageSessionDTO): boolean {
-    return Boolean(session.authenticated && ['ctv', 'admin'].includes(session.user?.role ?? ''));
+    return Boolean(session.authenticated && session.user?.role === 'admin');
   }
 
   function leaveAdmin(): void {
@@ -287,7 +287,7 @@
                 {#if !readOnly}<button
                   class="row-action-btn reject"
                   type="button"
-                  title="Trả lại bài viết kèm lý do cho CTV"
+                  title="Trả lại bài viết kèm lý do chỉnh sửa"
                   disabled={mutatingId === article.id}
                   onclick={() => rejectingArticle = article}
                 >

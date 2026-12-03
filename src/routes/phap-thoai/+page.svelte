@@ -13,7 +13,7 @@
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import AudioCatalog, { type TalkAlbum } from '$lib/components/audio/AudioCatalog.svelte';
   import AudioCatalogSkeleton from '$lib/components/audio/AudioCatalogSkeleton.svelte';
-  import { readOfflineLibrarySnapshot } from '$lib/browser/offline-audio-database';
+  import { offlineCatalogProgress, readOfflineLibrarySnapshot, type OfflineLibrarySnapshot } from '$lib/browser/offline-audio-database';
   import {
     applyRemotePlayerSync,
     captureAudioLibraryStorageSnapshot,
@@ -33,10 +33,15 @@
     matchesTalkMetadataFilters,
     talkSpeaker,
     type TalkDurationFilter,
+    type TalkFormatFilter,
   } from '$lib/browser/content-catalogs';
   import { invalidateTalkState, serverStateKeys } from '$lib/browser/server-state';
   import { getSessionContext, SESSION_CHANGE_EVENT } from '$lib/stores/session.svelte';
-  import { matchesVietnameseSearch } from '$lib/utils/vietnamese-search';
+  import {
+    matchesPreparedVietnameseSearch,
+    matchesVietnameseSearch,
+    prepareVietnameseSearchDocument,
+  } from '$lib/utils/vietnamese-search';
   import type { PageData } from './$types';
   import {
     DEFAULT_SITE_NAME,
@@ -54,15 +59,18 @@
 
   let catalogEnabled = $state(false);
   let query = $state('');
+  let searchInput: HTMLInputElement;
   let topic = $state<'all' | 'favorite' | 'listen_later' | 'recent' | 'offline' | string>('all');
   let speaker = $state('all');
   let duration = $state<TalkDurationFilter>('all');
+  let format = $state<TalkFormatFilter>('all');
   let sort = $state<'popular' | 'newest' | 'title' | 'tracks'>('popular');
   let filterOpen = $state(false);
-  const activeFilterCount = $derived((speaker !== 'all' ? 1 : 0) + (duration !== 'all' ? 1 : 0) + (sort !== 'popular' ? 1 : 0));
+  const activeFilterCount = $derived([speaker !== 'all', duration !== 'all', format !== 'all', sort !== 'popular'].filter(Boolean).length);
   function resetFilters() {
     speaker = 'all';
     duration = 'all';
+    format = 'all';
     sort = 'popular';
   }
   let recentAlbumIds = $state<string[]>([]);
@@ -70,8 +78,9 @@
   let listenLaterAlbumIds = $state<string[]>([]);
   let collectionBusyKeys = $state<string[]>([]);
   let collectionStatus = $state('');
-  let offlineAlbumIds = $state<string[]>([]);
-  let offlineBytes = $state(0);
+  let offlineSnapshot = $state.raw<OfflineLibrarySnapshot | null>(null);
+  let offlineReadGeneration = 0;
+  const offlineBytes = $derived(offlineSnapshot?.bytes ?? 0);
   const sessionStore = getSessionContext();
   const role = $derived(sessionStore.value.user?.role ?? 'guest');
   const catalogPrincipalId = $derived(sessionStore.value.authenticated ? sessionStore.value.user?.id ?? null : null);
@@ -97,6 +106,7 @@
   const albums = $derived((albumsQuery.data ?? []).map((album) => ({ ...album,
     playCount: playCounts.get(album.id),
   })));
+  const offlineAlbumIds = $derived(albums.filter(album => offlineCatalogProgress(offlineSnapshot, album).status === 'downloaded').map(album => album.id));
   const topAlbums = $derived(albums.filter((album) => album.visibility !== 'private' && (album.playCount ?? 0) > 0)
     .sort((a, b) => (b.playCount ?? 0) - (a.playCount ?? 0) || a.id.localeCompare(b.id)).slice(0, 10));
   let refreshNotice = $state<string | null>(null);
@@ -142,7 +152,7 @@
   const favoriteCount = $derived(favoriteAlbumIds.filter((albumId) => albums.some((album) => album.id === albumId)).length);
   const listenLaterCount = $derived(listenLaterAlbumIds.filter((albumId) => albums.some((album) => album.id === albumId)).length);
   const recentCount = $derived(recentAlbumIds.filter((albumId) => albums.some((album) => album.id === albumId)).length);
-  const offlineCount = $derived(offlineAlbumIds.filter((albumId) => albums.some((album) => album.id === albumId)).length);
+  const offlineCount = $derived(offlineAlbumIds.length);
 
   function topicIcon(name: string): string {
     return TOPIC_ICONS[name] ?? '🎧';
@@ -153,17 +163,18 @@
   }
 
   async function refreshClientCollections(generation = collectionGeneration): Promise<void> {
+    if (generation !== collectionGeneration) return;
+    const readGeneration = ++offlineReadGeneration;
     recentAlbumIds = readStoredRecentAlbums();
     favoriteAlbumIds = readStoredLibrary('favorite').map((item) => item.albumId);
     listenLaterAlbumIds = readStoredLibrary('listen_later').map((item) => item.albumId);
     const session = sessionStore.value;
-    const offline = await readOfflineLibrarySnapshot().catch(() => ({ albums: [], bytes: 0, trackCounts: {} }));
-    if (generation !== collectionGeneration
+    const offline = await readOfflineLibrarySnapshot().catch(() => null);
+    if (readGeneration !== offlineReadGeneration || generation !== collectionGeneration
       || session.authenticated !== sessionStore.value.authenticated
       || session.user?.id !== sessionStore.value.user?.id
       || session.user?.role !== sessionStore.value.user?.role) return;
-    offlineAlbumIds = offline.albums.map((album) => album.id);
-    offlineBytes = offline.bytes;
+    offlineSnapshot = offline;
     if (topic === 'offline' && offlineAlbumIds.length === 0) topic = 'all';
   }
 
@@ -250,19 +261,22 @@
     }
   }
 
+  const searchDocuments = $derived(albums.map((album) => prepareVietnameseSearchDocument(
+    [album.tieu_de, album.mo_ta, album.chu_de, talkSpeaker(album), ...album.tracks.map((track) => track.title)],
+    { matchShortWords: true },
+  )));
   const filtered = $derived.by(() => {
     const recentOrder = new Map(recentAlbumIds.map((albumId, index) => [albumId, index]));
-    const matches = albums.filter((album) => {
+    const searchQuery = query.trim();
+    const documents = searchQuery ? searchDocuments : null;
+    const matches = albums.filter((album, index) => {
       if (topic === 'recent' && !recentOrder.has(album.id)) return false;
       if (topic === 'favorite' && !favoriteAlbumIds.includes(album.id)) return false;
       if (topic === 'listen_later' && !listenLaterAlbumIds.includes(album.id)) return false;
       if (topic === 'offline' && !offlineAlbumIds.includes(album.id)) return false;
       if (!['all', 'favorite', 'listen_later', 'recent', 'offline'].includes(topic) && (album.chu_de || 'Pháp ngữ') !== topic) return false;
-      if (!matchesTalkMetadataFilters(album, speaker, duration)) return false;
-      return matchesVietnameseSearch(
-        [album.tieu_de, album.mo_ta, album.chu_de, talkSpeaker(album), ...album.tracks.map((track) => track.title)],
-        query
-      );
+      if (!matchesTalkMetadataFilters(album, speaker, duration, format)) return false;
+      return !documents || matchesPreparedVietnameseSearch(documents[index], searchQuery);
     });
 
     return matches.sort((left, right) => {
@@ -320,8 +334,13 @@
         url.searchParams.delete('audio');
         url.searchParams.delete('track');
         const nextUrl = url.pathname + (url.search ? url.search : '');
-        pushedAlbumHistory = false;
-        window.history.replaceState({ ...window.history.state, albumId: null }, '', nextUrl);
+        if (!isFromPopState && pushedAlbumHistory) {
+          pushedAlbumHistory = false;
+          window.history.back();
+        } else {
+          pushedAlbumHistory = false;
+          window.history.replaceState({ ...window.history.state, albumId: null }, '', nextUrl);
+        }
       }
     }
   }
@@ -329,6 +348,8 @@
   $effect(() => {
     if (checkedInitialUrl || (loading && !albums.length)) return;
     if (typeof window === 'undefined') return;
+    // Chỉ lấy từ khóa từ liên kết một lần, kể cả khi liên kết không có album.
+    checkedInitialUrl = true;
     const params = page.url.searchParams;
     const searchQuery = params.get('q') || params.get('search');
     if (searchQuery && !query) {
@@ -336,7 +357,6 @@
     }
     const targetId = params.get('album') || params.get('id') || params.get('album_id') || params.get('phap_thoai') || params.get('phap-thoai') || params.get('audio') || params.get('track');
     if (targetId) {
-      checkedInitialUrl = true;
       const needle = targetId.toLowerCase().trim();
       const matched = albums.find((a) =>
         a.id === targetId ||
@@ -346,6 +366,7 @@
         matchesVietnameseSearch(a.tieu_de, needle)
       );
       if (matched) {
+        if (!matchesTalkMetadataFilters(matched, 'all', 'all', format)) format = 'all';
         selectedAlbumId = matched.id;
       } else {
         selectedAlbumId = targetId;
@@ -367,7 +388,11 @@
         ? sessionStore.value.user?.id ?? null
         : null;
       if (!collectionRequests.transition(nextPrincipalId)) {
-        if (['admin', 'ctv'].includes(previousRole) && !['admin', 'ctv'].includes(nextCatalogRole)) handleSelectAlbum(null);
+        if (previousRole !== nextCatalogRole) {
+          offlineSnapshot = null;
+          void refreshClientCollections();
+        }
+        if (previousRole === 'admin' && nextCatalogRole !== 'admin') handleSelectAlbum(null);
         return;
       }
       const currentUrl = new URL(window.location.href);
@@ -386,6 +411,7 @@
         checkedInitialUrl = false;
       } else handleSelectAlbum(null);
       collectionGeneration += 1;
+      offlineSnapshot = null;
       collectionBusyKeys = [];
       collectionStatus = '';
       void refreshClientCollections(collectionGeneration);
@@ -397,6 +423,8 @@
         pushedAlbumHistory = false;
         handleSelectAlbum(null, false, true);
       } else {
+        const linked = albums.find(album => album.id === targetId);
+        if (linked && !matchesTalkMetadataFilters(linked, 'all', 'all', format)) format = 'all';
         selectedAlbumId = targetId;
       }
     };
@@ -415,7 +443,7 @@
     const openVideoAlbum = (event: Event) => {
       const albumId = (event as CustomEvent<{ albumId?: unknown }>).detail?.albumId;
       if (typeof albumId !== 'string' || !albumId) return;
-      query = ''; topic = 'all'; speaker = 'all'; duration = 'all';
+      query = ''; topic = 'all'; speaker = 'all'; duration = 'all'; format = 'all';
       selectedAlbumId = albumId;
     };
     window.addEventListener('quangtu:open-video-album', openVideoAlbum);
@@ -513,14 +541,15 @@
   <div class="pt-toolbar">
     <div class="pt-toolbar-inner">
       <div class="pt-toolbar-main">
-        <label class="pt-search-wrap">
-          <span class="sr-only">{t.talks.searchPlaceholder}</span>
+        <div class="pt-search-wrap">
           <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-          <input class="pt-search" bind:value={query} type="search" placeholder={t.talks.searchPlaceholder} />
+          <input class="pt-search" bind:this={searchInput} bind:value={query} type="search" aria-label={t.talks.searchPlaceholder} placeholder={t.talks.searchPlaceholder} />
           {#if query}
-            <button type="button" class="pt-search-clear" onclick={() => query = ''} aria-label={localeStore.current === 'en' ? 'Clear search' : 'Xóa tìm kiếm'}>✕</button>
+            <button type="button" class="pt-search-clear" onclick={() => { query = ''; searchInput.focus(); }} aria-label={localeStore.current === 'en' ? 'Clear search' : 'Xóa tìm kiếm'}>
+              <span aria-hidden="true">✕</span>
+            </button>
           {/if}
-        </label>
+        </div>
         <div class="pt-toolbar-end">
           <button type="button" class="filter-toggle" aria-expanded={filterOpen} aria-controls="talk-options" onclick={() => filterOpen = !filterOpen}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6M16 14v6" /></svg>
@@ -530,7 +559,7 @@
           <TopTenDialog title={localizeUi("Top 10 album được nghe nhiều nhất")} unit={t.talks.playCountUnit} loading={playsQuery.isPending}
             error={playsQuery.isError ? localizeUi('Chưa tải được lượt nghe. Vui lòng thử lại sau.') : ''}
             items={topAlbums.map((album) => ({ id: album.id, title: album.tieu_de, count: album.playCount ?? 0, image: parseAudioArtwork(album.anh_dai_dien).src }))}
-            onOpen={(id) => { query = ''; topic = 'all'; speaker = 'all'; duration = 'all'; selectedAlbumId = id; }} />
+            onOpen={(id) => { query = ''; topic = 'all'; speaker = 'all'; duration = 'all'; format = 'all'; selectedAlbumId = id; }} />
           {#if !loading && (!error || albums.length > 0)}
             <span class="pt-count">{filtered.length} {t.talks.albumUnit}</span>
           {/if}
@@ -540,11 +569,22 @@
   </div>
   <div id="talk-options" hidden={!filterOpen}>
   <div class="pt-options">
-      {#if speaker !== 'all' || duration !== 'all' || sort !== 'popular' || query.trim()}
-        <div class="filter-summary" aria-live="polite"><span>{speaker !== 'all' ? speaker : localizeUi("Mọi giảng sư")} · {duration !== 'all' ? localizeUi("Đã chọn thời lượng") : localizeUi("Mọi thời lượng")}</span><button type="button" class="filter-reset" onclick={() => { speaker = 'all'; duration = 'all'; sort = 'popular'; query = ''; }}>{localizeUi("Xóa lọc")}</button></div>
+      {#if activeFilterCount || query.trim()}
+        <div class="filter-summary" aria-live="polite">
+          <span>{speaker !== 'all' ? speaker : localizeUi("Mọi giảng sư")} · {duration !== 'all' ? localizeUi("Đã chọn thời lượng") : localizeUi("Mọi thời lượng")}{#if format !== 'all'} · {format === 'video' ? t.talks.formatVideo : t.talks.formatAudio}{/if}</span>
+          <button type="button" class="filter-reset" onclick={() => { resetFilters(); query = ''; }}>{localizeUi("Xóa lọc")}</button>
+        </div>
       {/if}
       <div class="pt-filter-chips" class:filters-open={filterOpen} id="talk-filters">
         <label class="pt-chip-wrap"><span>{localizeUi("Chủ đề")}</span><select class="pt-chip-select" bind:value={topic} aria-label={localizeUi("Chủ đề")}><option value="all">{t.talks.tabAll}</option><option value="favorite">{t.talks.tabFavorite}</option><option value="listen_later">{t.talks.tabListenLater}</option><option value="recent">{t.talks.tabRecent}</option>{#if offlineCount}<option value="offline">{t.talks.tabOffline}</option>{/if}{#each topics as name (name)}<option value={name}>{topicIcon(name)} {localizeTalkTopic(name, localeStore.current)}</option>{/each}</select></label>
+        <label class="pt-chip-wrap">
+          <span>{t.talks.filterFormat}</span>
+          <select class="pt-chip-select" bind:value={format}>
+            <option value="all">{t.talks.formatAll}</option>
+            <option value="video">{t.talks.formatVideo}</option>
+            <option value="audio">{t.talks.formatAudio}</option>
+          </select>
+        </label>
         <label class="pt-chip-wrap"><span>{localizeUi("Người giảng")}</span><select class="pt-chip-select" bind:value={speaker} aria-label={t.talks.allSpeakers}><option value="all">{localizeUi("Mọi giảng sư")}</option>{#each speakers as name (name)}<option value={name}>{name}</option>{/each}</select></label>
         <label class="pt-chip-wrap"><span>{localizeUi("Thời lượng")}</span><select class="pt-chip-select" bind:value={duration} aria-label={t.talks.allDurations}><option value="all">{localizeUi("Mọi thời lượng")}</option><option value="short">{localizeUi("Dưới 15'")}</option><option value="medium">15–45'</option><option value="long">{localizeUi("Trên 45'")}</option><option value="unknown">{localizeUi("Chưa rõ")}</option></select></label>
         <label class="pt-chip-wrap"><span>{localizeUi("Sắp xếp")}</span><select class="pt-chip-select" bind:value={sort} aria-label={localizeUi("Sắp xếp")}><option value="popular">{localizeUi("Nghe nhiều nhất")}</option><option value="newest">{localizeUi("Mới nhất")}</option><option value="title">A–Z</option><option value="tracks">{localizeUi("Nhiều bài")}</option></select></label>
@@ -581,7 +621,6 @@
       {offlineAlbumIds}
       {role}
       {selectedAlbumId}
-      onOfflineChanged={refreshClientCollections}
       onSelectAlbum={handleSelectAlbum}
       onCollectionToggle={(album, collection) => void toggleCollection(album, collection)}
     />
@@ -595,10 +634,10 @@
   .pt-page-header{padding:14px 24px 12px;border-bottom:1px solid var(--border);background:linear-gradient(135deg,var(--gold-muted) 0%,rgba(232,208,160,.2) 100%)}
   :global([data-theme="dark"]) .pt-page-header{background:linear-gradient(135deg,rgba(200,150,62,.07) 0%,transparent 80%)}
   .pt-page-header-inner{display:flex;align-items:center;justify-content:space-between;max-width:900px;margin:0 auto;gap:16px}
-  .pt-page-eyebrow{display:block;margin-bottom:3px;color:var(--gold);font-size:var(--font-size-meta);font-weight:700;letter-spacing:2.5px;text-transform:uppercase}
+  .pt-page-eyebrow{display:block;margin-bottom:3px;color:var(--brown);font-size:var(--font-size-meta);font-weight:700;letter-spacing:2.5px;text-transform:uppercase}
   .pt-page-title{margin:0;color:var(--brown-dark);font-size:var(--font-size-section-title);font-weight:800;line-height:1.25;letter-spacing:-.3px}
   :global([data-theme="dark"]) .pt-page-title{color:var(--text)}
-  .pt-page-title em{color:var(--gold);font-style:normal}
+  .pt-page-title em{color:var(--brown);font-style:normal}
   .pt-page-deco{font-size:32px;opacity:.16;flex-shrink:0;line-height:1}
   .pt-library{padding-bottom:24px}
   .pt-browse-controls{display:block;position:sticky;top:var(--site-header-height,var(--nav-h));z-index:120;background:var(--white)}
@@ -608,11 +647,14 @@
   .pt-toolbar-main{display:flex;flex-direction:column;align-items:stretch;gap:var(--radius)}
   .pt-search-wrap{position:relative;display:block;min-width:0;width:100%}
   .pt-search-wrap svg{position:absolute;top:50%;left:10px;transform:translateY(-50%);color:var(--muted);pointer-events:none}
-  .pt-search{width:100%;padding:6px 12px 6px 30px;border:1.5px solid var(--border2);border-radius:12px;outline:none;background:var(--bg);color:var(--text);font-family:inherit;font-size:16px;line-height:normal;transition:border-color .15s,background .15s}
+  .pt-search{width:100%;padding:6px var(--touch-target-size) 6px 30px;border:1.5px solid var(--border2);border-radius:12px;outline:none;background:var(--bg);color:var(--text);font-family:var(--font-app);font-size:16px;line-height:normal;transition:border-color .15s,background .15s}
+  .pt-search::placeholder{font-family:var(--font-app);font-size:var(--font-size-body);color:var(--muted);opacity:.85}
+  .pt-search::-webkit-search-cancel-button{display:none}
   .pt-search:focus{border-color:var(--gold);background:var(--white)}
   :global([data-theme="dark"]) .pt-search:focus{background:var(--bg2)}
-  .pt-search-clear{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:17px;height:17px;display:grid;place-items:center;border:0;background:var(--bg3);color:var(--muted);border-radius:999px;font-size:9.5px;cursor:pointer;line-height:1;transition:background .15s,color .15s}
-  .pt-search-clear:hover{background:var(--gold-muted);color:var(--gold)}
+  .pt-search-clear{position:absolute;inset-inline-end:0;top:50%;transform:translateY(-50%);width:var(--touch-target-size);height:var(--touch-target-size);display:grid;place-items:center;padding:0;border:0;border-radius:var(--radius-feature);background:transparent;color:var(--muted);cursor:pointer}
+  .pt-search-clear span{display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:var(--bg3);font-size:9.5px;line-height:1}
+  .pt-search-clear:is(:hover,:focus-visible) span{background:var(--gold-muted);color:var(--gold)}
   @keyframes pt-toast-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
   .pt-filter-chips{display:flex;align-items:center;gap:6px;flex-shrink:0}
   .pt-chip-wrap{display:grid;grid-template-columns:calc(var(--space-page) * 4.5) minmax(0,1fr);align-items:center;gap:var(--radius);min-width:0;color:var(--text2);font-size:var(--font-size-label)}
@@ -636,7 +678,7 @@
   .pt-tab.active small{background:var(--gold-muted);color:var(--gold)}
   .pt-tab.active.pt-tab-offline small{background:#27ae60;color:#fff}
   .pt-library>:global(.album-grid){width:min(880px,calc(100% - 32px));margin:18px auto 0}
-  .state{padding:56px;text-align:center;color:var(--muted)}.state p{margin:0 0 12px}.state button{min-width:44px;min-height:44px;border:0;background:none;color:var(--gold);font:inherit;font-weight:700;cursor:pointer}.state.error{color:var(--red)}
+  .state{padding:56px;text-align:center;color:var(--muted)}.state p{margin:0 0 12px}.state button{min-width:44px;min-height:44px;border:0;background:none;color:var(--brown);font:inherit;font-weight:700;cursor:pointer}.state.error{color:var(--red)}
   .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   @media(max-width:860px){
     .pt-filter-chips{width:100%;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px}
@@ -653,7 +695,7 @@
     .pt-toolbar{padding-block:4px}
   }
   .pt-toolbar .pt-search{min-height:44px;font-size:16px;border-radius:var(--radius-feature)}
-  .pt-toolbar .filter-toggle{display:inline-flex;align-items:center;justify-content:center;gap:var(--radius-sm);min-width:44px;background:var(--gold-light);border-color:var(--gold);color:var(--gold)}
+  .pt-toolbar .filter-toggle{display:inline-flex;align-items:center;justify-content:center;gap:var(--radius-sm);min-width:44px;background:var(--gold-light);border-color:var(--gold);color:var(--brown)}
   .pt-toolbar .filter-toggle:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
   .pt-options{display:flex;flex-direction:column;align-items:stretch;gap:var(--radius);max-width:900px;margin:var(--radius) auto;padding:var(--space-page);border:1px solid var(--border);border-radius:var(--radius-card);background:var(--gold-light)}
   #talk-options[hidden]{display:none}

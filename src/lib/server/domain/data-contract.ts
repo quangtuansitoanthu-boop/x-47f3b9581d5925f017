@@ -8,7 +8,7 @@ export interface TableDefinition {
   json: string[];
   rich: string[];
   publicRead?: boolean;
-  writeRole?: 'guest' | 'user' | 'ctv' | 'admin' | null;
+  writeRole?: 'guest' | 'user' | 'admin' | null;
   owner?: boolean;
 }
 
@@ -28,14 +28,14 @@ export const TABLES: Record<string, TableDefinition> = {
     json: ['tap_tieu_de'],
     rich: ['noi_dung'],
     publicRead: true,
-    writeRole: 'ctv',
+    writeRole: 'admin',
   },
   tap_noi_dung: {
     columns: ['id', 'bai_viet_id', 'so_thu_tu', 'tieu_de', 'tom_tat', 'noi_dung', 'updated_at'],
     json: [],
     rich: ['noi_dung'],
     publicRead: true,
-    writeRole: 'ctv',
+    writeRole: 'admin',
   },
   luot_xem: {
     columns: ['bai_viet_id', 'so_luot', 'updated_at'],
@@ -58,7 +58,7 @@ export const TABLES: Record<string, TableDefinition> = {
     json: ['tracks'],
     rich: ['mo_ta'],
     publicRead: true,
-    writeRole: 'ctv',
+    writeRole: 'admin',
   },
   user_sync_data: {
     columns: ['id', 'practice_logs', 'bookmarks', 'listened_history', 'updated_at',
@@ -130,13 +130,13 @@ export function buildSelect(
     clauses.push('id = ?');
     bindings.push(ownerId(table, principal));
   }
-  if (table === 'phap_thoai' && !['ctv', 'admin'].includes(principal?.role ?? 'guest')) {
+  if (table === 'phap_thoai' && principal?.role !== 'admin') {
     clauses.push("visibility = 'public'");
   }
-  if (table === 'baiviet' && !['ctv', 'admin'].includes(principal?.role ?? 'guest')) {
+  if (table === 'baiviet' && principal?.role !== 'admin') {
     clauses.push("trang_thai = 'Hoàn thành'");
   }
-  if (table === 'tap_noi_dung' && !['ctv', 'admin'].includes(principal?.role ?? 'guest')) {
+  if (table === 'tap_noi_dung' && principal?.role !== 'admin') {
     clauses.push(`EXISTS (
       SELECT 1 FROM baiviet parent_article
       WHERE parent_article.id = tap_noi_dung.bai_viet_id
@@ -185,12 +185,8 @@ export function normalizeWrite(
       output[column] = value;
     }
   }
-  if (table === 'baiviet') {
-    if (principal?.role === 'ctv') {
-      output.trang_thai = 'Chờ duyệt';
-    } else if (!output.trang_thai && principal?.role === 'admin') {
-      output.trang_thai = 'Đang cập nhật';
-    }
+  if (table === 'baiviet' && !output.trang_thai && principal?.role === 'admin') {
+    output.trang_thai = 'Đang cập nhật';
   }
   if (output.id != null) {
     output.id = normalizeRecordId(output.id);
@@ -232,6 +228,10 @@ function normalizeTalkTracks(value: unknown): Array<Record<string, unknown>> {
     return {
       url,
       title,
+      ...(typedTrack.media_type === 'video' ? {
+        media_type: 'video',
+        ...(typedTrack.aspect_ratio === '16:9' ? { aspect_ratio: '16:9' } : {}),
+      } : {}),
       ...(duration == null ? {} : { duration_sec: Math.round(duration) }),
     };
   });

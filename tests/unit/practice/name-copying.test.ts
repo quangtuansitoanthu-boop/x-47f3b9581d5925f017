@@ -1,10 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { recordCompletedNameCopyingRound, resetNameCopyingData, completeNameCopyingSession } from '../../../src/lib/browser/name-copying-storage';
 import { getPracticeStorage } from '../../../src/lib/browser/practice-storage';
 import { createPrincipalStorage } from '../../../src/lib/browser/principal-storage';
 import { createPracticeLog } from '../../../src/lib/domain/practice/logs';
 import { describe, expect, it } from 'vitest';
 import { createNameCopyingDraft, readNameCopyingDraft, saveNameCopyingDraft, completeNameCopyingRound, nameCopyingTotal } from '../../../src/lib/browser/name-copying-storage';
-import { matchesNameCopyingPhrase, NAME_COPYING_PHRASES } from '../../../src/lib/domain/practice/name-copying';
+import { matchesNameCopyingPhrase, reconcileNameCopyingInput, NAME_COPYING_PHRASES, isNameCopyingNextKey, shouldAdvanceNameCopyingKey } from '../../../src/lib/domain/practice/name-copying';
 import { completedLogNumericId, COMPLETED_LOG_OUTBOX_KEY } from '../../../src/lib/browser/practice-log-outbox';
 
 function memoryStorage() {
@@ -366,5 +367,175 @@ describe('name copying drafts', () => {
     expect(practice.getLogs()).toEqual(logs);
     expect(practice.getDeletedLogIds().size).toBe(0);
     expect(scoped.getItem(COMPLETED_LOG_OUTBOX_KEY)).toBe(originalOutbox);
+  });
+
+  describe('mobile virtual keyboard navigation and layout', () => {
+    const target = 'Nam mô A Di Đà Phật';
+
+    it('identifies Enter, Tab, and their keyCodes as form navigation keys', () => {
+      expect(isNameCopyingNextKey('Enter')).toBe(true);
+      expect(isNameCopyingNextKey('Tab')).toBe(true);
+      expect(isNameCopyingNextKey('', 13)).toBe(true);
+      expect(isNameCopyingNextKey('', 9)).toBe(true);
+      expect(isNameCopyingNextKey('Space')).toBe(false);
+      expect(isNameCopyingNextKey('a')).toBe(false);
+      expect(isNameCopyingNextKey('ArrowDown')).toBe(false);
+    });
+
+    it('advances when pressing Next on a correctly typed line after cooldown', () => {
+      const result = shouldAdvanceNameCopyingKey({
+        key: 'Enter',
+        currentLine: 'Nam mô A Di Đà Phật',
+        target,
+        lastAdvanceTime: 1000,
+        now: 1500
+      });
+      expect(result).toBe(true);
+
+      const tabResult = shouldAdvanceNameCopyingKey({
+        key: 'Tab',
+        currentLine: 'Nam mô A Di Đà Phật',
+        target,
+        lastAdvanceTime: 1000,
+        now: 1500
+      });
+      expect(tabResult).toBe(true);
+    });
+
+    it('prevents 2-line jump by debouncing Next key presses during auto-advance cooldown', () => {
+      // Line just auto-advanced at t = 1000, user taps "Tiếp" at t = 1100
+      const blockedEnter = shouldAdvanceNameCopyingKey({
+        key: 'Enter',
+        currentLine: 'Nam mô A Di Đà Phật',
+        target,
+        lastAdvanceTime: 1000,
+        now: 1100,
+        cooldownMs: 400
+      });
+      expect(blockedEnter).toBe(false);
+
+      const blockedTab = shouldAdvanceNameCopyingKey({
+        key: 'Tab',
+        currentLine: 'Nam mô A Di Đà Phật',
+        target,
+        lastAdvanceTime: 1000,
+        now: 1200,
+        cooldownMs: 400
+      });
+      expect(blockedTab).toBe(false);
+    });
+
+    it('allows advancing when pressing Enter or Tab even if the line is incomplete, wrong, or empty', () => {
+      expect(shouldAdvanceNameCopyingKey({
+        key: 'Enter',
+        currentLine: '',
+        target,
+        lastAdvanceTime: 0,
+        now: 1000
+      })).toBe(true);
+
+      expect(shouldAdvanceNameCopyingKey({
+        key: 'Tab',
+        currentLine: 'Nam mô A Di',
+        target,
+        lastAdvanceTime: 0,
+        now: 1000
+      })).toBe(true);
+
+      expect(shouldAdvanceNameCopyingKey({
+        key: 'Enter',
+        currentLine: 'Sai chánh niệm',
+        target,
+        lastAdvanceTime: 0,
+        now: 1000
+      })).toBe(true);
+    });
+
+    it('blocks advancing when user is actively composing IME / Telex accents', () => {
+      expect(shouldAdvanceNameCopyingKey({
+        key: 'Enter',
+        isComposing: true,
+        currentLine: 'Nam mô A Di Đà Phật',
+        target,
+        lastAdvanceTime: 0,
+        now: 1000
+      })).toBe(false);
+    });
+
+    it('ensures .total-bar is non-sticky so the two tabs hide naturally when scrolling down', () => {
+      const componentSource = readFileSync('src/lib/components/practice/name-copying/NameCopying.svelte', 'utf8');
+      // .total-bar should not be sticky
+      expect(componentSource).not.toMatch(/\.total-bar\s*\{[^}]*position:\s*sticky/);
+      expect(componentSource).not.toMatch(/\.total-bar\s*\{[^}]*top:\s*var\(--copying-header-height\)/);
+      // inputs should have enterkeyhint
+      expect(componentSource).toContain('enterkeyhint=');
+    });
+  });
+
+  describe('reconcileNameCopyingInput (accent-forgiving auto-snap)', () => {
+    const target = 'Nam mô A Di Đà Phật';
+
+    it.each(['phâ', 'phât', 'phát', 'phạt'])('keeps the final Telex syllable %s editable before its exact tone arrives', syllable => {
+      const incoming = `NAM MÔ A DI ĐÀ ${syllable}`;
+      const next = reconcileNameCopyingInput(target, incoming);
+      expect(next).toBe(incoming);
+      expect(matchesNameCopyingPhrase(next, target)).toBe(false);
+    });
+
+    it('preserves raw case and decomposed letters while a syllable is still being edited', () => {
+      expect(reconcileNameCopyingInput(target, 'n')).toBe('n');
+      const pending = 'NAM MÔ A DI ĐÀ ' + 'phât'.normalize('NFD');
+      expect(reconcileNameCopyingInput(target, pending)).toBe(pending);
+      expect(reconcileNameCopyingInput(target, 'nam mô a di đà phật'.normalize('NFD'))).toBe('NAM MÔ A DI ĐÀ PHẬT');
+    });
+
+    it('snaps completed words followed by a space to canonical Vietnamese uppercase', () => {
+      expect(reconcileNameCopyingInput(target, 'nam mo ')).toBe('NAM MÔ ');
+      expect(reconcileNameCopyingInput(target, 'nam mo a di da ')).toBe('NAM MÔ A DI ĐÀ ');
+      expect(reconcileNameCopyingInput(target, 'Nam mổ A di đá ')).toBe('NAM MÔ A DI ĐÀ ');
+    });
+
+    it('preserves plain ASCII final word while typing so Telex tone keys can finish', () => {
+      expect(reconcileNameCopyingInput(target, 'NAM MÔ A DI ĐÀ phat', false)).toBe('NAM MÔ A DI ĐÀ phat');
+      expect(reconcileNameCopyingInput(target, 'NAM MÔ A DI ĐÀ phat ', false)).toBe('NAM MÔ A DI ĐÀ PHẬT');
+    });
+
+    it('waits for a delimiter or explicit commit before correcting a final word with a wrong tone', () => {
+      expect(reconcileNameCopyingInput(target, 'NAM MÔ A DI ĐÀ phát', false)).toBe('NAM MÔ A DI ĐÀ phát');
+      expect(reconcileNameCopyingInput(target, 'NAM MÔ A DI ĐÀ phạt', false)).toBe('NAM MÔ A DI ĐÀ phạt');
+      expect(reconcileNameCopyingInput(target, 'NAM MÔ A DI ĐÀ phát ', false)).toBe('NAM MÔ A DI ĐÀ PHẬT');
+      expect(reconcileNameCopyingInput(target, 'NAM MÔ A DI ĐÀ phạt', true)).toBe('NAM MÔ A DI ĐÀ PHẬT');
+    });
+
+    it('auto-snaps full unaccented phrase on commit (Enter/Tab/blur)', () => {
+      expect(reconcileNameCopyingInput(target, 'nam mo a di da phat', true)).toBe('NAM MÔ A DI ĐÀ PHẬT');
+      expect(reconcileNameCopyingInput('Ôm Ma Ni Pát Mê Hùm', 'om ma ni pat me hum', true)).toBe('ÔM MA NI PÁT MÊ HÙM');
+    });
+
+    it('does not snap words with wrong base letters', () => {
+      expect(reconcileNameCopyingInput(target, 'nam mo a di ba ', false)).toBe('NAM MÔ A DI ba ');
+      expect(reconcileNameCopyingInput(target, 'nam mo a di ba phat', true)).toBe('NAM MÔ A DI ba PHẬT');
+    });
+  });
+
+  describe('English locale name copying', () => {
+    it('localizes all sacred names for English and validates/reconciles English input without breaking Vietnamese drafts', async () => {
+      const mod = await import('../../../src/lib/domain/practice/name-copying');
+      expect(typeof (mod as Record<string, unknown>).nameCopyingPhraseForLocale).toBe('function');
+      const phraseForLocale = (mod as unknown as {
+        nameCopyingPhraseForLocale: (phrase: typeof NAME_COPYING_PHRASES[number], locale: 'vi' | 'en') => string;
+      }).nameCopyingPhraseForLocale;
+
+      for (const phrase of NAME_COPYING_PHRASES) {
+        const en = phraseForLocale(phrase, 'en');
+        expect(en).not.toBe(phrase);
+        expect(matchesNameCopyingPhrase(en, phrase)).toBe(true);
+        expect(matchesNameCopyingPhrase(en.toLowerCase(), phrase)).toBe(true);
+      }
+      expect(phraseForLocale('Nam mô A Di Đà Phật', 'en')).toBe('Namo Amitabha Buddha');
+      expect(phraseForLocale('Ôm Ma Ni Pát Mê Hùm', 'en')).toBe('Om Mani Padme Hum');
+      expect(reconcileNameCopyingInput('Nam mô A Di Đà Phật', 'namo amitabha buddha', false, 'en')).toBe('NAMO AMITABHA BUDDHA');
+      expect(reconcileNameCopyingInput('Ôm Ma Ni Pát Mê Hùm', 'om mani padme hum', false, 'en')).toBe('OM MANI PADME HUM');
+    });
   });
 });

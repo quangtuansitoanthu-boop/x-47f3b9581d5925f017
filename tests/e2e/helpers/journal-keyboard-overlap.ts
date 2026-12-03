@@ -15,6 +15,8 @@ export function registerJournalKeyboardCases() {
             : new URL(route.request().url()).pathname === '/api/presence' ? { enabled: false, activeCount: 0 } : [] }));
           await page.goto('/tu-tap'); await settleClient(page);
           await page.locator('.tt-mode-card--reflection').click();
+    await expect(page.locator('.guide-toggle-button')).toHaveAttribute('aria-expanded', 'true');
+    await page.locator('.guide-toggle-button').click();
           if (width === 900) {
             // Native shells keep the bottom navigation in wide/landscape layouts too.
             await page.evaluate(() => { document.documentElement.dataset.nativeApp = 'true'; });
@@ -25,6 +27,9 @@ export function registerJournalKeyboardCases() {
           const navigation = page.locator('.qts-bottom-nav');
           await expect(navigation).toBeVisible();
           for (const index of [0, 1]) {
+            if (index === 1 && await page.locator('.mobile-segment-nav').isVisible()) {
+              await page.locator('#tab-good-deed').click();
+            }
             const editor = fields.nth(index);
             await editor.fill(`${'Con nhìn lại lời nói và việc làm trong ngày. '.repeat(80)}Dòng đang gõ cuối cùng.`);
             await editor.evaluate((node: HTMLTextAreaElement) => {

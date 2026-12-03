@@ -10,13 +10,13 @@ export const load: PageLoad = async ({ fetch, parent }) => {
     const albums = await fetchAdminTalkAlbums(fetch);
     return {
       albums,
-      role: session.user?.role === 'admin' ? ('admin' as const) : ('ctv' as const),
+      role: 'admin' as const,
       userId: session.user?.id ?? '',
     };
   } catch {
     return {
       albums: [],
-      role: session.user?.role === 'admin' ? ('admin' as const) : ('ctv' as const),
+      role: 'admin' as const,
       userId: session.user?.id ?? '',
     };
   }

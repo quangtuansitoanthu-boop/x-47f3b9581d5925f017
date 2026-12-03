@@ -2,8 +2,41 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { copyingSentences } from '../../../src/lib/domain/practice/copying-follow';
 import { alignGhostRuns, formatGhostRuns, clipGhostRuns, nextGhostTraceText } from '../../../src/lib/domain/practice/copying-ghost-format';
+import { copySourceLayoutLines } from '../../../src/lib/domain/practice/copying-formatting';
+import currentDiaTang from '../../../src/lib/data/scripture-copying/dia-tang.json';
 
 describe('formatGhostRuns', () => {
+  it('marks the current second Địa Tạng heading while leaving its bold mixed-case verses unchanged', () => {
+    const blocks = currentDiaTang.chapters[0].blocks;
+    const source = copyingSentences(blocks, 0, copySourceLayoutLines(blocks[0], currentDiaTang.layouts[0][0]));
+    const original = JSON.stringify(source), runs = formatGhostRuns(source);
+    expect(runs.filter(run => run.line === 2).map(run => run.text).join('')).toBe(' TỊNH TAM NGHIỆP CHÂN NGÔN\n');
+    expect(runs.filter(run => run.line === 2).every(run => run.uppercase === true)).toBe(true);
+    expect(runs.filter(run => run.line === 1).map(run => run.text).join('')).toBe(' Tu rị tu rị, ma ha tu rị tu tu rị, ta bà ha.\n');
+    expect(runs.filter(run => run.line === 1 || run.line === 3).every(run => !Object.hasOwn(run, 'uppercase'))).toBe(true);
+    expect(JSON.stringify(source)).toBe(original);
+  });
+
+  it.each(['NFC', 'NFD'] as const)('keeps heading presentation metadata across alignment and clipping of raw %s text', normalization => {
+    const source = copyingSentences(['{align:center|**TỊNH TAM**}\n{align:justify|Lời nguyện tiếp theo.}'], 0);
+    const runs = formatGhostRuns(source), original = JSON.stringify(runs);
+    const typed = 'tịnh ta'.normalize(normalization), aligned = alignGhostRuns(runs, typed)!;
+    expect(aligned.map(run => run.text).join('').slice(0, typed.length)).toBe(typed);
+    expect(aligned.filter(run => run.line === 0).every(run => run.uppercase === true)).toBe(true);
+    const clipped = clipGhostRuns(aligned, 0, typed.length);
+    expect(clipped.map(run => run.text).join('')).toBe(typed);
+    expect(clipped.every(run => run.uppercase === true)).toBe(true);
+    expect(aligned.filter(run => run.line === 1).every(run => !Object.hasOwn(run, 'uppercase'))).toBe(true);
+    expect(JSON.stringify(runs)).toBe(original);
+  });
+
+  it('does not uppercase one sentence of a mixed paragraph or numeric guidance', () => {
+    const source = copyingSentences(['{align:center|A DI ĐÀ. Lời nguyện tiếp theo.}\n123 (3 lần)'], 0);
+    const runs = formatGhostRuns(source);
+    expect(runs.map(run => run.text).join('')).toBe('A DI ĐÀ. Lời nguyện tiếp theo.\n123');
+    expect(runs.every(run => !Object.hasOwn(run, 'uppercase'))).toBe(true);
+  });
+
   it.each(['X', 'LỜI NGUYỆN\nCon thàmh tâm'])('lays out an imperfect raw prefix %j with the reference tail without changing either input', typed => {
     const reference = formatGhostRuns(copyingSentences(['{align:center|**LỜI NGUYỆN**}\n{align:justify|Con thành tâm đảnh lễ chư Phật.}'], 0));
     const original = JSON.stringify(reference);
@@ -32,6 +65,22 @@ describe('formatGhostRuns', () => {
     const fullText = runs.map(r => r.text).join('');
     expect(fullText).toContain('Nam mô Phật.');
     expect(fullText).toContain('Nguyện tâm thanh tịnh! Lời kinh vô lượng.');
+  });
+
+  it('omits nested reference notes and keeps the ghost tail after an optional typed note', () => {
+    const reference = formatGhostRuns(copyingSentences(['Nam mô (3 lần (đọc chậm)) Phật.'], 0));
+    expect(reference.map(run => run.text).join('')).toBe('Nam mô Phật.');
+    const typed = 'Nam mô (3 lần) ';
+    expect(formatGhostRuns(copyingSentences(['Nam mô Phật (3 lần).'], 0)).map(run => run.text).join('')).toBe('Nam mô Phật.');
+    const aligned = alignGhostRuns(reference, typed)!;
+    expect(aligned.map(run => run.text).join('')).toBe(typed + 'Phật.');
+    expect(alignGhostRuns(aligned, typed)?.map(run => run.text).join('')).toBe(typed + 'Phật.');
+  });
+
+  it('omits a standalone instruction without leaving a blank paragraph', () => {
+    const heading = 'LỜI NGUYỆN TRƯỚC KHI TỤNG KINH';
+    const source = copyingSentences([heading + '\n(Nên thắp hương)\nCon thành tâm đảnh lễ.'], 0);
+    expect(formatGhostRuns(source).map(run => run.text).join('')).toBe(heading + '\nCon thành tâm đảnh lễ.');
   });
 
   it('handles empty sentences gracefully', () => {
@@ -109,11 +158,43 @@ describe('nextGhostTraceText', () => {
 
   it('advances past spaces and punctuation normally when user presses space or punctuation', () => {
     const text = 'lễ, cúi xin';
-    expect(nextGhostTraceText(text, 'lễ', { key: ' ' })).toBe('lễ,');
+    expect(nextGhostTraceText(text, 'lễ', { key: ',' })).toBe('lễ,');
     expect(nextGhostTraceText(text, 'lễ,', { key: ' ' })).toBe('lễ, ');
+    expect(nextGhostTraceText(text, 'lễ', { key: ' ' })).toBe('lễ, ');
   });
 
   it('does not exceed canonical text length', () => {
     expect(nextGhostTraceText('A', 'A', { key: 'x' })).toBe('A');
+  });
+
+  it('keeps remaining ghost words intact during longer Telex composition and word-skipped drafts', () => {
+    const titleRuns = formatGhostRuns(copyingSentences(['{align:center|**TỊNH KHẨU NGHIỆP CHƠN NGÔN**}'], 0));
+    const midWord = alignGhostRuns(titleRuns, 'TỊNH KHẨU nghieepj')!;
+    expect(midWord.map(r => r.text).join('')).toBe('TỊNH KHẨU nghieepj CHƠN NGÔN');
+
+    const ducRuns = formatGhostRuns(copyingSentences(['ĐỨC THẾ TÔN'], 0));
+    const ducComposing = alignGhostRuns(ducRuns, 'dduwc')!;
+    expect(ducComposing.map(r => r.text).join('')).toBe('dduwc THẾ TÔN');
+
+    const multiRuns = formatGhostRuns(copyingSentences([
+      '{align:center|**Nam mô A Di Đà Phật.**}\n{align:justify|Con thành tâm đảnh lễ.}',
+    ], 0));
+    const skippedWord = alignGhostRuns(multiRuns, 'Nam mô Di Đà ')!;
+    expect(skippedWord.map(r => r.text).join('')).toBe('Nam mô Di Đà Phật.\nCon thành tâm đảnh lễ.');
+
+    const multiParaNotes = alignGhostRuns(multiRuns, 'Nam mô A Di Đà Phật (3 lần).\nCon ')!;
+    expect(multiParaNotes.map(r => r.text).join('')).toBe('Nam mô A Di Đà Phật (3 lần).\nCon thành tâm đảnh lễ.');
+    expect(multiParaNotes[0]).toMatchObject({ bold: true, align: 'center', line: 0 });
+    expect(multiParaNotes.at(-1)).toMatchObject({ bold: false, align: 'justify', line: 1 });
+  });
+
+  it('omits decorative dividers like ---o0o--- without leaving orphan blank lines (C1)', () => {
+    const block = currentDiaTang.chapters[1].blocks[0];
+    const source = copyingSentences([block], 0, copySourceLayoutLines(block, currentDiaTang.layouts[1][0]));
+    const runs = formatGhostRuns(source);
+    const full = runs.map(r => r.text).join('');
+    expect(full).not.toContain('o0o');
+    expect(full).not.toContain('---');
+    expect(full).toContain('KINH ĐỊA TẠNG BỒ TÁT BỔN NGUYỆN\nPHÂN THÂN TẬP HỘI');
   });
 });

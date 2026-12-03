@@ -32,6 +32,7 @@ body .settings-hub .reminder-master-row {
   font-size: var(--font-size-body);
   line-height: 1.6;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .settings-section-arrow { display: flex; flex-shrink: 0; color: var(--text2); transition: transform var(--motion-fast) var(--ease-standard); }
 .settings-section[open] > summary .settings-section-arrow { transform: rotate(90deg); }
@@ -51,7 +52,8 @@ body .settings-hub .reminder-master-row { padding: var(--dialog-action-space); }
 body .settings-hub .reminder-section-block { margin: 0; padding: 0; border: 0; }
 body .settings-hub .cn-setting-row { min-width: 0; }
 body .settings-hub .cn-setting-label { min-width: 0; }
-body .settings-hub .cn-setting-label strong { overflow-wrap: anywhere; }
+body .settings-hub .cn-setting-label strong { overflow-wrap: anywhere;
+  text-wrap: balance; }
 body .settings-hub .reminder-feedback-badge {
   display: block;
   position: static;

@@ -131,7 +131,7 @@ async function currentTalkPolicyState(
 }
 
 function canReadPrivateTalks(role?: string | null): boolean {
-  return role === 'ctv' || role === 'admin';
+  return role === 'admin';
 }
 
 function authorizeTalkWrite(context: CloudflareRequestContext, method: 'POST' | 'PATCH' | 'DELETE'): void {
@@ -140,7 +140,7 @@ function authorizeTalkWrite(context: CloudflareRequestContext, method: 'POST' | 
     if (role !== 'admin') throw new ServerInputError(context.principal ? 403 : 401, context.principal ? 'forbidden' : 'authentication_required', context.principal ? 'Không đủ quyền.' : 'Cần đăng nhập.');
     return;
   }
-  if (role !== 'ctv' && role !== 'admin') {
+  if (role !== 'admin') {
     throw new ServerInputError(context.principal ? 403 : 401, context.principal ? 'forbidden' : 'authentication_required', context.principal ? 'Không đủ quyền.' : 'Cần đăng nhập.');
   }
 }

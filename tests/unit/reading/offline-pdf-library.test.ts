@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchHomepageWithOfflinePdfs } from '$lib/browser/offline-pdf-library';
+import { readPdfOfflineState } from '$lib/browser/pdf-offline-downloads';
 import { OFFLINE_PDF_RECORD_VERSION, offlinePdfRecordKey, type OfflinePdfRecord } from '$lib/browser/offline-pdf-database';
 
 const fallbackMocks = vi.hoisted(() => ({ native: vi.fn(() => false), bundled: vi.fn() }));
 vi.mock('$lib/browser/native-platform', () => ({ isNativeApp: fallbackMocks.native }));
-vi.mock('$lib/browser/offline-bundled-resolver', () => ({ resolveOfflineBundledResponse: fallbackMocks.bundled }));
+vi.mock('$lib/browser/offline-bundled-resolver', () => ({ getOfflineArticleCatalog: fallbackMocks.bundled }));
 beforeEach(() => {
   fallbackMocks.native.mockReturnValue(false);
   fallbackMocks.bundled.mockReset();
@@ -21,26 +22,49 @@ function download(ownerId: string, documentId = 'saved-pdf'): OfflinePdfRecord {
 }
 
 describe('homepage offline PDF fallback', () => {
-  it.each([429, 500, 503])('keeps the native public bundled library available during HTTP %s without restoring downloaded records', async status => {
+  it.each([true, false])('honors platform-specific visibility for PDFs saved on earlier versions (native=%s)', async native => {
+    fallbackMocks.native.mockReturnValue(native);
+    fallbackMocks.bundled.mockResolvedValue([]);
+    const allowed = download('reader-a');
+    const webOnly = download('reader-a', 'tt_1781529439696');
+    const renamed = { ...download('reader-a', 'legacy-title-only'), title: 'Trở về từ xứ tuyết' };
+    const result = await fetchHomepageWithOfflinePdfs(async () => { throw new TypeError('offline'); },
+      'member', 'reader-a', undefined, async () => [allowed, webOnly, renamed]);
+    expect(result.articles.map(row => row.id).sort()).toEqual((native ? [allowed] : [allowed, webOnly, renamed]).map(r => r.documentId).sort());
+    const read = vi.fn(async () => webOnly);
+    expect(await readPdfOfflineState(webOnly, read)).toBe(native ? null : webOnly);
+    expect(read).toHaveBeenCalledTimes(native ? 0 : 1);
+  });
+  it.each([429, 500, 503])('keeps native public books and the active principal downloads during HTTP %s', async status => {
     fallbackMocks.native.mockReturnValue(true);
-    fallbackMocks.bundled.mockImplementation(async () => Response.json([
+    fallbackMocks.bundled.mockImplementation(async () => [
       { id: 'bundled', tieu_de: 'Sách trên thiết bị', danh_muc: 'SÁCH KHUYẾN THIỆN', trang_thai: 'Hoàn thành' },
       { id: 'draft', tieu_de: 'Bản nháp', danh_muc: 'SÁCH KHUYẾN THIỆN', trang_thai: 'Bản nháp' },
-    ]));
+    ]);
     const fetcher = vi.fn<typeof fetch>(async () => new Response('', { status }));
-    const readDownloads = vi.fn(async () => [download('reader-a')]);
+    const readDownloads = vi.fn(async () => [download('reader-a'), download('other-reader', 'foreign')]);
     const result = await fetchHomepageWithOfflinePdfs(fetcher, 'admin', 'reader-a', undefined, readDownloads);
     expect(result.offline).toBe(true);
-    expect(result.articles.map(article => article.id)).toEqual(['bundled']);
-    expect(readDownloads).not.toHaveBeenCalled();
+    expect(result.articles.map(article => article.id).sort()).toEqual(['bundled', 'saved-pdf']);
+    expect(readDownloads).toHaveBeenCalledExactlyOnceWith('reader-a');
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('retains the active principal downloads after a native request timeout', async () => {
+    fallbackMocks.native.mockReturnValue(true);
+    fallbackMocks.bundled.mockResolvedValue([]);
+    const readDownloads = vi.fn(async () => [download('reader-a'), download('other-reader', 'foreign')]);
+    const result = await fetchHomepageWithOfflinePdfs(async () => { throw new DOMException('Timed out', 'TimeoutError'); },
+      'member', 'reader-a', undefined, readDownloads);
+    expect(result.articles.map(article => article.id)).toEqual(['saved-pdf']);
+    expect(readDownloads).toHaveBeenCalledExactlyOnceWith('reader-a');
   });
 
   it.each(['html', 'invalid-json', 'body-timeout'])('recovers the native bundled catalog after %s', async failure => {
     fallbackMocks.native.mockReturnValue(true);
-    fallbackMocks.bundled.mockImplementation(async () => Response.json([
+    fallbackMocks.bundled.mockImplementation(async () => [
       { id: 'bundled', tieu_de: 'Sách trên thiết bị', trang_thai: 'Hoàn thành' },
-    ]));
+    ]);
     const fetcher: typeof fetch = async input => {
       if (!String(input).includes('/api/articles')) return Response.json([]);
       if (failure === 'body-timeout') return new Response(new ReadableStream({ start(controller) {

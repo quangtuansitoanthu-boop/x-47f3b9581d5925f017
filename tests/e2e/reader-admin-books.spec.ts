@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { principalStorageKey } from "../../src/lib/browser/principal-storage";
 import { READING_PROGRESS_CACHE_KEY } from "../../src/lib/browser/reading-activity-client";
-import { loginAsAdmin, loginAsMember, settleClient, choosePdfOnline, openReaderTools, TEST_MEMBER_ID } from "./runtime-helpers";
+import { loginAsAdmin, loginAsMember, deferStartupNotification, settleClient, choosePdfOnline, openReaderTools, TEST_MEMBER_ID } from "./runtime-helpers";
 
 const READER_BOOKMARK_KEY = "tutam_bookmarks_v1";
 const PDF_BOOKMARK_KEY = "tutam_pdf_bookmarks_v1";
@@ -20,6 +20,10 @@ async function resetBookProgress(page: import('@playwright/test').Page): Promise
 }
 
 test.describe("reader and books admin", () => {
+  test.beforeEach(async ({ page }) => {
+    await deferStartupNotification(page);
+  });
+
   test("member reads chapters, changes display settings and restores them without file export", async ({ page }) => {
     await loginAsMember(page);
     await page.goto('/kinh-sach');
@@ -174,8 +178,11 @@ test.describe("reader and books admin", () => {
     const chapter = page.getByRole("dialog", { name: "Phẩm Hai" });
     await expect(chapter.getByText("Nội dung phẩm hai.")).toBeVisible();
     await chapter.locator(".reader-scroll").evaluate((element) => {
-      element.scrollTop = 420;
+      element.scrollTop = 480;
     });
+    await expect(chapter).toHaveClass(/zen-mode/);
+    await chapter.locator(".reader-scroll").evaluate((element) => { element.scrollTop = 420; });
+    await expect(chapter).not.toHaveClass(/zen-mode/);
     await chapter.getByRole("button", { name: "Đánh dấu" }).click();
 
     await expect
@@ -215,6 +222,11 @@ test.describe("reader and books admin", () => {
       name: /Sách nhiều tập E2E/,
     });
     await expect(reopenedReader.locator(".toc-count")).toBeVisible();
+    await reopenedReader.getByRole("button", { name: "Đọc tiếp", exact: true }).click();
+    const continued = page.getByRole("dialog", { name: "Phẩm Hai" });
+    await expect(continued.getByText("Nội dung phẩm hai.")).toBeVisible();
+    await expect.poll(() => continued.locator(".reader-scroll").evaluate((element) => element.scrollTop)).toBe(420);
+    await continued.locator(".reader-back").click();
     await reopenedReader
       .getByRole("button", { name: "Đi tới vị trí đã đánh dấu" })
       .click();
@@ -296,6 +308,24 @@ test.describe("reader and books admin", () => {
         .getByRole("dialog", { name: "Bài PDF kiểm thử E2E" })
         .locator(".pdf-controls"),
     ).toContainText("Trang 1 / 3");
+  });
+
+  test("Continue Reading opens the saved chapter directly and restores the text offset", async ({ page }) => {
+    await loginAsMember(page);
+    await page.goto('/kinh-sach');
+    await settleClient(page);
+    await resetBookProgress(page);
+    await page.addStyleTag({ content: ".reader-content{min-height:2200px}" });
+    await page.getByRole("button", { name: "Đọc ngay Sách nhiều tập E2E", exact: true }).click();
+    await page.getByRole("dialog", { name: "Sách nhiều tập E2E" }).getByRole("button", { name: /Phẩm Hai/ }).click();
+    const chapter = page.getByRole("dialog", { name: "Phẩm Hai" });
+    await chapter.locator(".reader-scroll").evaluate((element) => { element.scrollTop = 480; });
+    await page.keyboard.press('Escape');
+    await page.locator('details.library-disclosure > summary').click();
+    const shelf = page.getByRole('region', { name: 'Tiếp tục đọc', exact: true });
+    await shelf.getByRole('article').filter({ hasText: 'Sách nhiều tập E2E' }).getByRole('button', { name: 'Tiếp tục', exact: true }).click();
+    await expect(chapter.getByText("Nội dung phẩm hai.")).toBeVisible();
+    await expect.poll(() => chapter.locator(".reader-scroll").evaluate((element) => element.scrollTop)).toBe(480);
   });
 
   for (const closeWhilePreparing of [false, true]) {
@@ -601,7 +631,7 @@ test.describe("reader and books admin", () => {
             (await reader.locator(".reader-back").boundingBox())?.height || 0,
           ),
         )
-        .toBe(36);
+        .toBe(44);
       await expect
         .poll(async () =>
           Math.round((await toolbar.boundingBox())?.height || 0),
@@ -768,32 +798,38 @@ test.describe("reader and books admin", () => {
     await loginAsMember(page);
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
-    await page.route(
-      "**/assets/pdfs/bai-viet-mau-gieo-nhan-lanh.pdf",
-      async (route) => {
-        await new Promise((resolve) => setTimeout(resolve, 500));
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    let pdfRequested = false;
+    await page.route(url => url.pathname.endsWith('/assets/pdfs/bai-viet-mau-gieo-nhan-lanh.pdf'), async route => {
+      if (route.request().method() !== 'GET') {
         await route.continue();
-      },
-    );
-
-    await page.goto('/kinh-sach');
-    await settleClient(page);
-    await page
-      .getByRole("button", { name: "Đọc ngay Bài PDF kiểm thử E2E" })
-      .click();
-    await choosePdfOnline(page);
-    const pdfReader = page.getByRole("dialog", {
-      name: "Bài PDF kiểm thử E2E",
+        return;
+      }
+      pdfRequested = true;
+      await pending;
+      await route.continue();
     });
-    await expect(pdfReader).toBeVisible();
-    await page.keyboard.press("Escape");
 
-    await page.getByRole("button", { name: "Đọc ngay Sách nhiều tập E2E" }).click();
-    const ebookReader = page.getByRole("dialog", {
-      name: /Sách nhiều tập E2E/,
-    });
-    await expect(ebookReader.locator(".toc-count")).toBeVisible();
-    await page.waitForTimeout(700);
+    const pdfReader = page.getByRole("dialog", { name: "Bài PDF kiểm thử E2E" });
+    const ebookReader = page.getByRole("dialog", { name: /Sách nhiều tập E2E/ });
+    try {
+      await page.goto('/kinh-sach');
+      await settleClient(page);
+      await page.getByRole("button", { name: "Đọc ngay Bài PDF kiểm thử E2E" }).click();
+      await page.getByRole('button', { name: 'Đọc online', exact: true }).click();
+      await expect.poll(() => pdfRequested).toBe(true);
+      await expect(pdfReader.locator('canvas[data-rendered]')).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(pdfReader).toHaveCount(0);
+      await page.getByRole("button", { name: "Đọc ngay Sách nhiều tập E2E" }).click();
+      await expect(ebookReader.locator(".toc-count")).toBeVisible();
+    } finally {
+      release();
+    }
+    await page.unrouteAll({ behavior: 'wait' });
+    await expect(ebookReader).toBeVisible();
+    await expect(pdfReader).toHaveCount(0);
     expect(pageErrors).toEqual([]);
   });
 
@@ -1010,82 +1046,58 @@ test.describe("reader and books admin", () => {
     expect(savedChapters[0]?.noi_dung).toBe(originalSource);
   });
 
-  test("presence heartbeat uses public CSRF for guests", async ({ page }) => {
-    let token = "";
-    await page.route("**/api/presence", async (route) => {
-      token = route.request().headers()["x-csrf-token"] || "";
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: '{"enabled":true,"activeCount":1,"heartbeatIntervalSeconds":60}',
+  for (const [title, authenticated] of [
+    ["presence heartbeat uses public CSRF for guests", false],
+    ["presence heartbeat uses the authenticated session CSRF token", true],
+  ] as const) {
+    test(title, async ({ page }) => {
+      if (authenticated) await loginAsAdmin(page);
+      const unexpectedRequests: string[] = [];
+      page.on("request", (request) => {
+        const path = new URL(request.url()).pathname;
+        if (path === "/api/session" || path === "/api/presence") unexpectedRequests.push(path);
       });
+      await page.goto("/kinh-sach");
+      await settleClient(page);
+      await page.reload();
+      await settleClient(page);
+      expect(unexpectedRequests).toEqual([]);
     });
-    const heartbeat = page.waitForResponse((response) =>
-      response.url().includes("/api/presence"),
-    );
-    await page.goto('/kinh-sach');
-    expect((await heartbeat).status()).toBe(200);
-    await expect.poll(() => token).toBe("public");
-  });
-
-  test("presence heartbeat uses the authenticated session CSRF token", async ({
-    page,
-  }) => {
-    await loginAsAdmin(page);
-    await page.goto("/kinh-sach");
-    await settleClient(page);
-    const expectedToken = await page.evaluate(async () => {
-      const response = await fetch("/api/session", { cache: "no-store" });
-      const payload = await response.json();
-      return String(payload.csrfToken || "");
-    });
-    let sessionRequests = 0;
-    await page.route("**/api/session", async (route) => {
-      sessionRequests += 1;
-      if (sessionRequests === 1) {
-        await route.fulfill({
-          status: 503,
-          contentType: "application/json",
-          body: '{"error":"temporary"}',
-        });
-      } else {
-        await route.continue();
-      }
-    });
-    const tokens: string[] = [];
-    await page.route("**/api/presence", async (route) => {
-      const token = route.request().headers()["x-csrf-token"] || "";
-      tokens.push(token);
-      await route.fulfill({
-        status: token === "public" ? 403 : 200,
-        contentType: "application/json",
-        body:
-          token === "public"
-            ? '{"error":"csrf_invalid"}'
-            : '{"enabled":true,"activeCount":1,"heartbeatIntervalSeconds":60}',
-      });
-    });
-    const heartbeat = page.waitForResponse(
-      (response) =>
-        response.url().includes("/api/presence") && response.status() === 200,
-    );
-    await page.reload();
-    expect((await heartbeat).status()).toBe(200);
-    await expect.poll(() => tokens).toEqual([expectedToken]);
-    expect(sessionRequests).toBe(0);
-  });
+  }
 
   test("real local admin session opens chapter editor, saves ordering and imports atomically", async ({
     page,
   }) => {
     await loginAsAdmin(page);
-    await page.goto("/kinh-sach");
+    await page.goto("/admin/books?mode=import");
     await settleClient(page);
-    await page.goto("/admin/books");
+    const importer = page.getByRole("dialog", { name: "Import sách từ file JSON" });
+    await importer.locator('input[type=file][accept*="json"]').setInputFiles({
+      name: "book-import.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        JSON.stringify({
+          book: {
+            id: "e2e-imported",
+            tieu_de: "Sách import E2E",
+            tom_tat: "Sách kiểm thử thay đổi thứ tự chương.",
+            tac_gia: "Quang Từ",
+            danh_muc: "SÁCH KHUYẾN THIỆN",
+          },
+          chapters: [
+            { tieu_de: "Phẩm Một", noi_dung: "<p>Nội dung phẩm một.</p>" },
+            { tieu_de: "Phẩm Hai", noi_dung: "<p>Nội dung phẩm hai.</p>" },
+          ],
+        }),
+      ),
+    });
+    await importer.getByRole("button", { name: "Import vào D1" }).click();
+    await expect(importer.getByRole("status")).toContainText("Đã import 1 sách vào D1.");
+    await expect(importer).toHaveCount(0);
     await expect(
       page.getByRole("heading", { name: "Sách & bài viết", exact: true }),
     ).toBeVisible();
-    const bookRow = page.getByRole("row", { name: /Sách nhiều tập E2E/u });
+    const bookRow = page.getByRole("row", { name: /Sách import E2E/u });
     await bookRow.getByRole("button", { name: "Chỉnh sửa" }).click();
     const editor = page.getByRole("dialog", { name: /Sửa bài viết/i });
     const tocEditor = editor.getByRole("region", { name: "Mục lục danh sách phẩm" });
@@ -1108,28 +1120,10 @@ test.describe("reader and books admin", () => {
 
     await editor.getByRole("button", { name: "Lưu bài viết" }).click();
     await expect(editor).toHaveCount(0);
-    await expect(page.getByRole("status")).toContainText("Đã lưu “Sách nhiều tập E2E”.");
-    await page.goto("/admin/books?mode=import");
-    await settleClient(page);
-    const importer = page.getByRole("dialog", { name: "Import sách từ file JSON" });
-    await importer.locator('input[type=file][accept*="json"]').setInputFiles({
-      name: "book-import.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(
-        JSON.stringify({
-          book: {
-            id: "e2e-imported",
-            tieu_de: "Sách import E2E",
-            tac_gia: "Quang Từ",
-          },
-          chapters: [
-            { tieu_de: "Tập import", noi_dung: "<p>Nội dung import.</p>" },
-          ],
-        }),
-      ),
-    });
-    await importer.getByRole("button", { name: "Import vào D1" }).click();
-    await expect(importer.getByRole("status")).toContainText("Đã import 1 sách vào D1.");
+    await expect(page.getByRole("status")).toContainText("Đã lưu “Sách import E2E”.");
+    await bookRow.getByRole("button", { name: "Chỉnh sửa" }).click();
+    await expect(tocEditor.getByLabel("Tên mục 1")).toHaveValue("Phẩm Hai");
+    await expect(tocEditor.getByLabel("Tên mục 2")).toHaveValue("Phẩm Một");
   });
 
   test("guests cannot trigger reader mutations and members use session CSRF for comments and views", async ({

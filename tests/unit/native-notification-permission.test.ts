@@ -35,3 +35,57 @@ it('keeps browser authorization on its existing browser API', async () => {
   expect(requestPermission).toHaveBeenCalledOnce();
   expect(bridge.request).not.toHaveBeenCalled();
 });
+
+it('leaves QA tracing inactive without the existing native debug handler', async () => {
+  vi.resetModules();
+  const { beginNativeNotificationQA } = await import('$lib/browser/native-notifications');
+  vi.stubGlobal('window', {});
+  expect(beginNativeNotificationQA('sample-ui')).toBeUndefined();
+  expect(bridge.request).not.toHaveBeenCalled();
+});
+
+it('sends only allowlisted phase fields and rejects arbitrary diagnostic content', async () => {
+  vi.resetModules();
+  const { beginNativeNotificationQA } = await import('$lib/browser/native-notifications');
+  const postMessage = vi.fn();
+  vi.stubGlobal('window', { webkit: { messageHandlers: { tutamQAEvents: { postMessage } } } });
+  const trace = beginNativeNotificationQA('native-check');
+  expect(trace).toBeTypeOf('function');
+  trace?.('start');
+  trace?.('settled', 'granted');
+  trace?.('https://private.invalid/token' as never);
+  trace?.('failed', { secret: 'private-content' } as never);
+  expect(beginNativeNotificationQA('private-content' as never)).toBeUndefined();
+  expect(postMessage).toHaveBeenCalledTimes(2);
+  const records = postMessage.mock.calls.map(([body]) => JSON.parse(body));
+  expect(records[0]).toEqual({ type: 'notification-phase', operation: 'native-check', operationId: expect.any(Number), phase: 'start', time: expect.any(Number) });
+  expect(records[1]).toEqual({ ...records[0], phase: 'settled', time: expect.any(Number), result: 'granted' });
+  expect(records[0].operationId).toBeGreaterThan(0);
+  expect(JSON.stringify(records)).not.toMatch(/private|token|secret/);
+  vi.stubGlobal('performance', { now: () => 'private-content' });
+  trace?.('start');
+  expect(postMessage).toHaveBeenCalledTimes(2);
+  expect(bridge.request).not.toHaveBeenCalled();
+});
+
+it('bounds phase messages across operations in one document', async () => {
+  vi.resetModules();
+  const { beginNativeNotificationQA } = await import('$lib/browser/native-notifications');
+  const postMessage = vi.fn();
+  vi.stubGlobal('window', { webkit: { messageHandlers: { tutamQAEvents: { postMessage } } } });
+  const first = beginNativeNotificationQA('sample-ui');
+  const second = beginNativeNotificationQA('native-check');
+  for (let index = 0; index < 150; index += 1) { first?.('start'); second?.('settled', true); }
+  expect(postMessage).toHaveBeenCalledTimes(96);
+  expect(beginNativeNotificationQA('native-request')).toBeUndefined();
+  expect(bridge.request).not.toHaveBeenCalled();
+});
+
+it('contains a failed QA writer without changing the caller control flow', async () => {
+  vi.resetModules();
+  const { beginNativeNotificationQA } = await import('$lib/browser/native-notifications');
+  vi.stubGlobal('window', { webkit: { messageHandlers: { tutamQAEvents: { postMessage: () => { throw new Error('writer unavailable'); } } } } });
+  const trace = beginNativeNotificationQA('sample-ui');
+  expect(() => trace?.('start')).not.toThrow();
+  expect(bridge.request).not.toHaveBeenCalled();
+});

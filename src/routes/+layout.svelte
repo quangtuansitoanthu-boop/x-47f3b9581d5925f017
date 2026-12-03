@@ -1,32 +1,34 @@
 <script lang="ts">
+  import { watchVeganWeekPreload } from '$lib/browser/vegan-week';
   import { startParticipationSync } from '$lib/browser/practice-participation';
   import '$lib/styles/dialog-glass.css';
   import { invalidateAcceptedPracticeState, serverStateKeys, transitionTalkCatalogQueryPrincipal } from '$lib/browser/server-state';
   import { COMMUNITY_BLOCKS_CHANGED_EVENT, type CommunityBlocksChangedDetail } from '$lib/contracts/community-moderation';
   import { startCompletedPracticeLogSync } from '$lib/browser/practice-log-outbox';
   import { getBrowserPracticeSessionOutbox, PRACTICE_SESSION_ACCEPTED_EVENT, type PracticeSessionAcceptedDetail, type PracticeSessionOutboxStatus } from '$lib/browser/practice-session-outbox';
-  import { fetchWithSessionRefresh } from '$lib/browser/session-csrf';
+  import { fetchWithSessionRefresh, getBrowserSession } from '$lib/browser/session-csrf';
   import { getBrowserStorage } from '$lib/browser/storage-contract';
-  import { PRACTICE_LOG_CHANGED_EVENT } from '$lib/domain/practice/completed-logs';
-  import { practiceSyncStatusText } from '$lib/i18n/practice-sync-status';
-  import { afterNavigate, goto } from '$app/navigation';
+  import { goto, onNavigate } from '$app/navigation';
   import { browser } from '$app/environment';
   import { page } from '$app/state';
   import { QueryClient, QueryClientProvider } from '@tanstack/svelte-query';
   import { contentUpdateText } from '$lib/i18n/content-updates';
-  import { onMount, untrack, type Snippet } from 'svelte';
+  import { onMount, tick, untrack, type Snippet } from 'svelte';
   import { startPersonalEventsSync } from '$lib/browser/personal-lunar-events';
   import MasterShell from '$lib/components/layout/MasterShell.svelte';
   import NativeSelectPicker from '$lib/components/layout/NativeSelectPicker.svelte';
   import AppDialogHost from '$lib/components/layout/AppDialogHost.svelte';
+  import NativeUpdatePrompt from '$lib/components/layout/NativeUpdatePrompt.svelte';
   import { cancelAppDialogs } from '$lib/browser/app-dialog';
   import ReadingAdoptionPrompt from '$lib/components/reader/ReadingAdoptionPrompt.svelte';
   import GuestNoticeBanner from '$lib/components/auth/GuestNoticeBanner.svelte';
+  import NotificationPromptModal from '$lib/components/notifications/NotificationPromptModal.svelte';
   import { selectAudioPlayerSession, refreshPracticePlayback } from '$lib/stores/audio-player.svelte';
   import { registerPwa, type PwaRegistrationHandle } from '$lib/browser/pwa-registration';
   import { announceOfflinePdfPrincipal } from '$lib/browser/offline-pdf-resolver';
   import { initializeNativeBackButton } from '$lib/browser/native-back-button';
   import { startNativeAppLinks } from '$lib/browser/native-app-links';
+  import { watchNativeSystemAppearance } from '$lib/browser/native-system-bars';
   import { initUrlFallback } from '$lib/browser/url-fallback';
   import {
     registerBrowserSessionStore,
@@ -35,10 +37,12 @@
   } from '$lib/stores/session.svelte';
   import { setThemeContext } from '$lib/stores/theme.svelte';
   import { setLocaleContext } from '$lib/stores/locale.svelte';
-  import { isNativeApp } from '$lib/browser/native-platform';
+  import { isNativeApp, nativePlatform } from '$lib/browser/native-platform';
+  import { dismissStartupCover, syncNativeStartupLocale } from '$lib/browser/native-startup-screen';
   import { initializeUiMotion } from '$lib/browser/ui-motion';
   import { initializeUiFontScale } from '$lib/browser/ui-font-scale';
   import { initializeInteractionPerformance } from '$lib/browser/interaction-performance';
+  import { installNativeSelectionGuard } from '$lib/browser/native-selection-guard';
   import { LEGACY_MASTER_LAYOUT_CONTRACT } from '$lib/contracts/legacy-compatibility';
   import type { PageSessionDTO } from '$lib/server/auth/types';
 
@@ -99,42 +103,62 @@
     pdfTransitionNotice = null;
     const isCurrent = () => !task.signal.aborted && generation === pdfTransitionGeneration && pdfTransitionPrincipal === principalId;
     void import('$lib/browser/pdf-book-transition').then(module => module.retireBundledPdfBooks({ principalId, isCurrent }, task.signal))
-      .then(result => { if (isCurrent() && (result.removed.length || result.retained.length)) pdfTransitionNotice = { removed: result.removed.length, retained: result.retained.length }; })
+      .then(result => { if (isCurrent() && result.removed.length) pdfTransitionNotice = { removed: result.removed.length, retained: result.retained.length }; })
       .catch(() => { /* Keep the old downloads if local verification/storage is unavailable. */ });
     return () => { task.abort(); if (generation === pdfTransitionGeneration) pdfTransitionGeneration += 1; };
   });
 
-  let practiceLogSyncPending = $state(false);
-  let practiceSessionSyncStatus = $state<PracticeSessionOutboxStatus | null>(null);
-  const practiceSyncMessage = $derived(practiceSyncStatusText(practiceSessionSyncStatus, practiceLogSyncPending, locale.current === 'en'));
-  let practiceSyncDismissed = $state(false);
-  let retryPracticeSync = () => {};
+  let notificationPromptBlocking = $state(true);
+  let notificationPromptVisible = $state(false);
   let pwaUpdateAvailable = $state(false);
   let pwaUpdateApplying = $state(false);
   let phapBaoModalOpen = $state(false);
+  let nativeUpdateBlocksPermission = $state(false);
+  let startupReady = $state(false);
   let pwaRegistration: PwaRegistrationHandle | null = null;
-  const isReadingArticle = $derived(page.url.searchParams.has('article'));
+  const currentPath = $derived(page.url.pathname || '/');
+  const hasArticleState = $derived(Object.prototype.hasOwnProperty.call(page.state ?? {}, 'articleId'));
+  const isReadingArticle = $derived(hasArticleState
+    ? Boolean(page.state.articleId)
+    : page.url.searchParams.has('article'));
+  $effect(() => {
+    if (!browser) return;
+    try {
+      const handler = (window as Window & { webkit?: { messageHandlers?: { tutamQAEvents?: { postMessage: (body: string) => void } } } }).webkit?.messageHandlers?.tutamQAEvents;
+      if (typeof handler?.postMessage !== 'function') return;
+      handler.postMessage(JSON.stringify({
+        type: 'home-guest-notice-state',
+        isHome: page.url.pathname === '/',
+        pathIsEmpty: page.url.pathname === '',
+        normalizedIsHome: currentPath === '/',
+        nativeLocalOrigin: page.url.protocol === 'capacitor:' && page.url.hostname === 'localhost',
+        placeholderUrl: page.url.href === 'a:',
+        authenticated: sessionStore.value.authenticated,
+        isReadingArticle,
+        hasArticleState,
+        articleStateActive: Boolean(page.state?.articleId),
+        hasArticleQuery: page.url.searchParams.has('article'),
+      }));
+    } catch { /* Chẩn đoán QA không được ảnh hưởng khởi động ứng dụng. */ }
+  });
 
   function applyPwaUpdate(): void {
     pwaUpdateApplying = true;
     if (!pwaRegistration?.applyUpdate()) pwaUpdateApplying = false;
   }
 
-  afterNavigate(() => {
+  onNavigate(async () => {
     cancelAppDialogs();
+    // Release the old route's fixed-body lock before Kit restores destination scroll.
+    await tick();
   });
+
+  onMount(() => watchVeganWeekPreload());
+
+  onMount(() => dismissStartupCover(() => { startupReady = true; }));
 
   onMount(() => {
     mounted = true;
-    // Dismiss after the first app paint; no network request or artificial startup delay.
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      void import('$lib/browser/native-startup-screen').then(module => module.finishNativeStartup()).catch(() => {});
-      const startup = document.getElementById('app-startup');
-      if (startup) {
-        startup.classList.add('startup-ready');
-        window.setTimeout(() => startup.remove(), 240);
-      }
-    }));
     const native = isNativeApp();
     const disposePerformance = initializeInteractionPerformance(native);
     const disposeUiMotion = initializeUiMotion();
@@ -145,12 +169,17 @@
     // Mọi bước khởi động đều best-effort: một module lỗi không được làm trắng app.
     try {
       const savedTheme = localStorage.getItem('tutam_dark_mode');
-      if (savedTheme === '1') theme.apply('dark');
-      else if (savedTheme === '0') theme.apply('light');
-      else theme.apply('auto');
+      const savedPalette = localStorage.getItem('tutam_app_light_palette');
+      const legacyPaper = savedPalette === null
+        ? [localStorage.getItem('tutam_read_bg'), localStorage.getItem('tt_bg'), localStorage.getItem('tt_practice_bg')]
+          .find(value => value === 'white' || value === 'cream' || value === 'gray' || value === 'purple') : null;
+      const selectedPalette = savedPalette ?? legacyPaper;
+      const palette = selectedPalette === 'cream' || selectedPalette === 'gray' || selectedPalette === 'purple' ? selectedPalette : 'white';
+      theme.apply(savedTheme === '1' ? 'dark' : savedTheme === '0' ? 'light' : 'auto', palette);
     } catch {
       // Giữ theme mặc định khi storage không truy cập được.
     }
+    const stopNativeSystemAppearance = watchNativeSystemAppearance(theme.updateNativeSystemAppearance);
     void initializeNativeBackButton().catch(() => undefined);
     let disposed = false;
     const unregisterSessionStore = registerBrowserSessionStore(sessionStore);
@@ -158,29 +187,60 @@
     const stopParticipationSync = startParticipationSync(practiceStorage,() => sessionStore.value);
     const practiceOutbox = getBrowserPracticeSessionOutbox(fetchWithSessionRefresh, practiceStorage);
     practiceOutbox.setSession(sessionStore.value);
-    const unsubscribePracticeSync = practiceOutbox.subscribe(status => { if (!disposed) practiceSessionSyncStatus = status; });
+    let practiceRetryTimer: number | undefined;
+    let practiceRetryPrincipal: string | undefined;
+    let practiceRetried = false;
+    const cancelPracticeRetry = () => {
+      window.clearTimeout(practiceRetryTimer);
+      practiceRetryTimer = undefined;
+    };
     const flushPracticeSessions = (retryFailed = true) => {
       if (disposed) return;
       practiceOutbox.setSession(sessionStore.value);
       const status = practiceOutbox.getStatus();
-      if (document.visibilityState !== 'hidden' && sessionStore.value.authenticated && status.pendingOperations
+      if (document.visibilityState !== 'hidden' && navigator.onLine && sessionStore.value.authenticated && status.pendingOperations
         && status.failure !== 'authentication' && status.failure !== 'rejected'
         && (retryFailed || status.phase !== 'failed')) {
         void practiceOutbox.flush().catch(() => undefined);
       }
     };
-    retryPracticeSync = () => {
-      if (!sessionStore.value.authenticated || !sessionStore.value.csrfToken || practiceSessionSyncStatus?.failure === 'authentication') {
-        void goto('/ca-nhan?tab=account');
+    const schedulePracticeRetry = (status: PracticeSessionOutboxStatus) => {
+      if (practiceRetryPrincipal !== status.principalId || !status.pendingOperations) {
+        practiceRetryPrincipal = status.principalId;
+        practiceRetried = false;
+      }
+      if (disposed || document.visibilityState === 'hidden' || !navigator.onLine || practiceRetried
+        || status.failure !== 'retryable' || !status.canRetry) {
+        cancelPracticeRetry();
+        return;
+      }
+      // Một lần thử lại khi app vẫn mở và máy chủ gặp lỗi tạm thời.
+      practiceRetryTimer ??= window.setTimeout(() => {
+        practiceRetryTimer = undefined;
+        practiceRetried = true;
+        flushPracticeSessions();
+      }, 30_000);
+    };
+    const unsubscribePracticeSync = practiceOutbox.subscribe(schedulePracticeRetry);
+    const selectPracticeSession = () => flushPracticeSessions(false);
+    const resumePracticeSync = () => {
+      cancelPracticeRetry();
+      if (document.visibilityState === 'hidden' || !navigator.onLine) return;
+      if (sessionStore.value.authenticated && practiceOutbox.getStatus().failure === 'authentication') {
+        const principal = sessionStore.value.user?.id;
+        void getBrowserSession({ force: true }).then(next => {
+          if (disposed || !next.authenticated || next.user?.id !== principal || !next.csrfToken
+            || document.visibilityState === 'hidden' || !navigator.onLine) return;
+          practiceOutbox.setSession(next);
+          void practiceOutbox.flush().catch(() => undefined);
+        }).catch(() => undefined);
         return;
       }
       flushPracticeSessions();
-      if (practiceLogSyncPending) window.dispatchEvent(new CustomEvent(PRACTICE_LOG_CHANGED_EVENT));
     };
-    const selectPracticeSession = () => flushPracticeSessions(false);
-    const resumePracticeSync = () => flushPracticeSessions();
     window.addEventListener(SESSION_CHANGE_EVENT, selectPracticeSession);
     document.addEventListener('visibilitychange', resumePracticeSync);
+    window.addEventListener('offline', cancelPracticeRetry);
     flushPracticeSessions(false);
     const stopCompletedLogSync = startCompletedPracticeLogSync(fetchWithSessionRefresh, practiceStorage,
       () => sessionStore.value,
@@ -191,8 +251,7 @@
         void queryClient.invalidateQueries({ queryKey: serverStateKeys.practiceCommunity.adminCampaigns(id) });
         void queryClient.invalidateQueries({ queryKey: serverStateKeys.practiceCommunity.progress(id) });
         void queryClient.invalidateQueries({ queryKey: serverStateKeys.practiceCommunity.leaderboard, refetchType: 'none' });
-      },
-      (pending) => { practiceLogSyncPending = pending; });
+      });
     const refreshAcceptedPracticeProgress = (event: Event) => {
       const detail = (event as CustomEvent<PracticeSessionAcceptedDetail>).detail;
       const currentId = sessionStore.value.authenticated ? sessionStore.value.user?.id : null;
@@ -227,7 +286,8 @@
         for (const queryKey of [serverStateKeys.participation.principal(oldId),serverStateKeys.communityBlocks.list(oldId),
           serverStateKeys.communityModeration.principal(oldId),
           serverStateKeys.mindfulCommunity.principal(oldId),
-          serverStateKeys.practiceCommunity.leaderboardForPrincipal(oldId)]) {
+          serverStateKeys.practiceCommunity.leaderboardForPrincipal(oldId),
+          serverStateKeys.practiceCommunity.progress(oldId)]) {
           void queryClient.cancelQueries({ queryKey });
           queryClient.removeQueries({ queryKey });
         }
@@ -262,13 +322,12 @@
     // Hoãn các tác vụ mạng/ngầm sau khi giao diện đã vẽ xong (paint)
     const deferTimer = setTimeout(() => {
       if (disposed) return;
-      if (native) {
-        void import('$lib/browser/native-notifications').then(({ requestStartupExactReminderPermission }) => {
-          if (!disposed) return requestStartupExactReminderPermission(() => !disposed);
-        }).catch(() => undefined);
-      }
+      // Special alarm access is requested from reminder controls, never on app launch.
       void initUrlFallback().catch(() => undefined);
-      if (!native) {
+      if (native) {
+        // Retire legacy shell workers while preserving native offline caches.
+        void registerPwa().catch(() => undefined);
+      } else {
         void registerPwa({
           onUpdateReady: () => {
             if (!disposed) pwaUpdateAvailable = true;
@@ -288,10 +347,16 @@
 
     const handleOnline = () => {
       window.dispatchEvent(new CustomEvent('quangtu:online'));
-      flushPracticeSessions();
+      resumePracticeSync();
     };
     const openPhapBao = () => { phapBaoModalOpen = true; };
+    const syncStartupLocale = () => {
+      if (!native || nativePlatform() !== 'android') return;
+      void syncNativeStartupLocale(locale.current);
+    };
+    syncStartupLocale();
     const handleLocaleChanged = () => {
+      syncStartupLocale();
       void queryClient.invalidateQueries({ queryKey: ['articles'] });
     };
     window.addEventListener('quangtu:locale-changed', handleLocaleChanged);
@@ -322,20 +387,24 @@
         if (!disposed) stopReminderSync = startReminderSystemSync(() => locale.current);
       });
     }
+    const stopSelectionGuard = installNativeSelectionGuard(document);
 
     return () => {
       disposed = true;
+      stopSelectionGuard();
       stopParticipationSync();
       stopCompletedLogSync();
       unsubscribePracticeSync();
+      cancelPracticeRetry();
       window.removeEventListener(SESSION_CHANGE_EVENT, selectPracticeSession);
       document.removeEventListener('visibilitychange', resumePracticeSync);
-      retryPracticeSync = () => {};
+      window.removeEventListener('offline', cancelPracticeRetry);
       window.removeEventListener(PRACTICE_SESSION_ACCEPTED_EVENT, refreshAcceptedPracticeProgress);
       stopPersonalEventsSync();
       disposePerformance();
       disposeUiMotion();
       disposeUiFontScale();
+      stopNativeSystemAppearance();
       clearTimeout(deferTimer);
       stopNativeAppLinks?.();
       stopReminderSync?.();
@@ -356,12 +425,12 @@
 <svelte:head>
   <title>{LEGACY_MASTER_LAYOUT_CONTRACT.documentTitle}</title>
   <link rel="manifest" href="/manifest.json" />
-  <link rel="icon" href="/assets/branding/tu-tap-logo.png" type="image/png" />
-  <link rel="apple-touch-icon" href="/assets/branding/tu-tap-logo.png" />
+  <link rel="icon" sizes="48x48" href="/assets/branding/temple-favicon.png" type="image/png" />
+  <link rel="apple-touch-icon" href="/assets/branding/temple-maskable-512.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Quang Từ" />
+  <meta name="apple-mobile-web-app-title" content="Tu Tập Phật Pháp" />
   <meta name="theme-color" content="#c8963e" />
 </svelte:head>
 
@@ -373,30 +442,37 @@
     data-mounted={mounted ? '1' : '0'}
   >
     <MasterShell
-      currentPath={page.url.pathname}
+      {currentPath}
       theme={theme.value}
       onThemeToggle={() => theme.toggle()}
       session={sessionStore.value}
     >
-      {#if page.url.pathname === '/' && !sessionStore.value.authenticated && !isReadingArticle}
+      {#if currentPath === '/' && !sessionStore.value.authenticated && !isReadingArticle}
         <div class="qt-home-login-notice">
-          <GuestNoticeBanner session={sessionStore.value} currentPath={page.url.pathname} />
+          <GuestNoticeBanner session={sessionStore.value} {currentPath} blocked={notificationPromptBlocking} />
         </div>
       {/if}
       {#if children}{@render children()}{/if}
       <!-- Giữ hai nhánh liền nhau để khoảng trắng không làm mất trạng thái :empty. -->
       <div class="qt-context-notices" data-context-notices>
-        <ReadingAdoptionPrompt initialSession={sessionStore.value} />{#if !isReadingArticle}{#if page.url.pathname !== '/'}<GuestNoticeBanner session={sessionStore.value} currentPath={page.url.pathname} />{/if}{/if}
+        <ReadingAdoptionPrompt initialSession={sessionStore.value} />{#if !isReadingArticle}{#if currentPath !== '/'}<GuestNoticeBanner session={sessionStore.value} {currentPath} blocked={notificationPromptBlocking} />{/if}{/if}
       </div>
     </MasterShell>
     <NativeSelectPicker route={page.url.href} principal={sessionStore.value.user?.id ?? null} />
     <AppDialogHost />
+    {#if mounted && isNativeApp()}
+      <NativeUpdatePrompt
+        {startupReady}
+        home={page.url.protocol !== 'a:' && currentPath === '/' && !page.url.search && !isReadingArticle}
+        blocked={notificationPromptVisible}
+        onPermissionBlockChange={(blocked) => { nativeUpdateBlocksPermission = blocked; }}
+      />
+    {/if}
   </div>
 
-  {#if pdfTransitionNotice && (page.url.pathname !== '/' || pdfTransitionNotice.removed > 0) && !pwaUpdateAvailable && !practiceSyncMessage}
+  {#if pdfTransitionNotice && pdfTransitionNotice.removed > 0 && !pwaUpdateAvailable}
     <div class="pwa-update-banner" data-pdf-transition-status role="status" aria-live="polite">
-      <span>{#if pdfTransitionNotice.removed}{contentUpdateText[locale.current].pdfAutoRemoved} {pdfTransitionNotice.removed}{/if}
-        {#if pdfTransitionNotice.retained && page.url.pathname !== '/'} {contentUpdateText[locale.current].pdfAutoRetained}{/if}</span>
+      <span>{contentUpdateText[locale.current].pdfAutoRemoved} {pdfTransitionNotice.removed}</span>
       <button type="button" class="dismiss" aria-label={contentUpdateText[locale.current].close} onclick={() => { pdfTransitionNotice = null; }}>×</button>
     </div>
   {/if}
@@ -410,20 +486,13 @@
       />
     {/await}
   {/if}
+  <NotificationPromptModal
+    {startupReady}
+    session={sessionStore.value}
+    blocked={nativeUpdateBlocksPermission}
+    onActiveChange={(active) => { notificationPromptBlocking = active; notificationPromptVisible = active; }}
+  />
 
-  {#if practiceSyncMessage && !practiceSyncDismissed && !pwaUpdateAvailable}
-    <aside class="pwa-update-banner" style="white-space:normal" role="status" data-practice-sync-status>
-      <span>{practiceSyncMessage}</span>
-      {#if practiceSessionSyncStatus?.failure !== 'rejected'}
-      <button type="button" onclick={() => retryPracticeSync()} disabled={practiceSessionSyncStatus?.phase === 'syncing'}>
-        {!sessionStore.value.authenticated || !sessionStore.value.csrfToken || practiceSessionSyncStatus?.failure === 'authentication'
-          ? locale.current === 'en' ? 'Sign in' : 'Đăng nhập'
-          : locale.current === 'en' ? 'Try again' : 'Thử lại'}
-      </button>
-      {/if}
-      <button type="button" onclick={() => { practiceSyncDismissed = true; }}>{locale.current === 'en' ? 'Later' : 'Để sau'}</button>
-    </aside>
-  {/if}
   {#if pwaUpdateAvailable}
     <aside class="pwa-update-banner" aria-live="polite" aria-label={t.pwaNewVersion} data-pwa-update-banner>
       <span>{t.pwaNewVersion}</span>
@@ -466,9 +535,10 @@
     width: 100%;
   }
   .pwa-update-banner {
+    box-sizing: border-box;
     position: fixed;
     z-index: 9999;
-    bottom: max(80px, calc(env(safe-area-inset-bottom) + 64px), calc(var(--audio-player-top, 0px) + var(--radius-sm)));
+    bottom: max(80px, calc(env(safe-area-inset-bottom, 0px) + 64px), calc(var(--audio-player-top, 0px) + var(--radius-sm)));
     left: 50%;
     display: flex;
     align-items: center;
@@ -488,7 +558,8 @@
     white-space: nowrap;
   }
   .pwa-update-banner button {
-    min-height: 30px;
+    min-width: var(--touch-target-size);
+    min-height: var(--touch-target-size);
     padding: 4px 14px;
     cursor: pointer;
     border: 0;
@@ -499,9 +570,10 @@
     font-size: 13px;
     font-weight: 800;
   }
+  .pwa-update-banner > span { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
   .pwa-update-banner button:disabled { cursor: wait; opacity: .82; }
   .pwa-update-banner button.dismiss {
-    width: 30px;
+    width: var(--touch-target-size);
     padding: 0;
     background: rgba(255, 255, 255, .16);
     color: #fff;
@@ -509,38 +581,6 @@
     line-height: 1;
   }
   .pwa-update-banner button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-  .pwa-update-banner[data-practice-sync-status] {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    box-sizing: border-box;
-    width: min(var(--dialog-compact-width), calc(100vw - var(--space-page) * 2));
-    max-width: calc(100vw - var(--space-page) * 2);
-    gap: calc(var(--space-page) * .5);
-    padding: calc(var(--space-page) * .7);
-    border: 1px solid var(--gold-muted);
-    border-radius: var(--radius-card);
-    background: var(--card);
-    color: var(--text2);
-    box-shadow: var(--shadow-lg);
-    font-size: var(--font-size-body);
-    font-weight: 500;
-    line-height: 1.65;
-  }
-  .pwa-update-banner[data-practice-sync-status] span { grid-column: 1 / -1; }
-  .pwa-update-banner[data-practice-sync-status] button {
-    min-width: 44px;
-    min-height: 44px;
-    width: 100%;
-    padding: calc(var(--space-page) * .4);
-    border: 1px solid var(--border2);
-    border-radius: var(--radius-control);
-    background: var(--bg2);
-    color: var(--text2);
-    font-size: var(--font-size-label);
-    font-weight: 700;
-  }
-  .pwa-update-banner[data-practice-sync-status] button:not(:last-child) { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
-  .pwa-update-banner[data-practice-sync-status] button:focus-visible { outline-color: var(--text); }
   .pwa-update-banner[data-pdf-transition-status] {
     box-sizing:border-box;width:min(var(--dialog-compact-width),calc(100vw - var(--space-page)*2));
     align-items:flex-start;gap:calc(var(--space-page)*.5);padding:calc(var(--space-page)*.7);

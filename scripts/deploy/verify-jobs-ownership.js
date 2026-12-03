@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
+const wranglerEntrypoint = fileURLToPath(new URL('../../node_modules/wrangler/bin/wrangler.js', import.meta.url));
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -22,9 +23,9 @@ async function readLocalState(configPath, environment) {
 }
 
 async function defaultWrangler(args) {
-  const executable = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  const { stdout } = await execFileAsync(executable, ['wrangler', ...args], {
-    maxBuffer: 2 * 1024 * 1024,
+  const { stdout } = await execFileAsync(process.execPath, [wranglerEntrypoint, ...args], {
+    maxBuffer: 4 * 1024 * 1024,
+    env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' },
   });
   return JSON.parse(stdout);
 }

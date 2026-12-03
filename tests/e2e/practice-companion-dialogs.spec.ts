@@ -1,4 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { fixtureEnglishPack } from './helpers/personal-journal-zen';
+import { deferStartupNotification, isDataApiPath } from './runtime-helpers';
+
+test.beforeEach(async ({ page }) => { await deferStartupNotification(page); });
 
 test('continue practice remains visible without saved progress and opening it makes no new requests', async ({ page }, info) => {
   await page.setViewportSize({ width: 375, height: 844 });
@@ -10,9 +14,9 @@ test('continue practice remains visible without saved progress and opening it ma
       ? { authenticated: false, user: null, csrfToken: null }
       : path === '/api/presence' ? { enabled: false, activeCount: 0 } : [] });
   });
-  const initialPresence = page.waitForResponse(response => new URL(response.url()).pathname === '/api/presence');
+
   await page.goto('/tu-tap');
-  await initialPresence;
+  await page.waitForSelector('[data-mounted="1"]');
   const card = page.locator('.tt-mode-card--continue');
   await expect(card).toBeVisible();
   await expect(card).toContainText('Chưa có công phu đang dở');
@@ -41,25 +45,24 @@ for (const locale of ['vi', 'en'] as const) for (const dark of [false, true]) {
     }, { locale, dark });
     let apiRequests = 0;
     await page.route('**/api/**', route => {
-      apiRequests++;
       const path = new URL(route.request().url()).pathname;
+      if (isDataApiPath(path)) apiRequests++;
       const json = path === '/api/session' ? { authenticated: false, user: null, csrfToken: null, expiresAt: null }
         : path === '/api/articles' ? [{ id: 'companion-sutra', tieu_de: 'Kinh Địa Tạng Bồ Tát Bổn Nguyện',
           danh_muc: 'KINH PHẬT', trang_thai: 'Hoàn thành', has_muc_luc: true, so_tap: 2 }]
         : path === '/api/presence' ? { enabled: false, activeCount: 0 } : [];
       return route.fulfill({ json });
     });
-    const initialPresence = page.waitForResponse(response => new URL(response.url()).pathname === '/api/presence');
+    if (locale === 'en') await fixtureEnglishPack(page);
+
     await page.goto('/tu-tap', { waitUntil: 'domcontentloaded' });
-    await initialPresence;
+    await page.waitForSelector('[data-mounted="1"]');
     await expect(page.locator('.tt-mode-card--continue')).toBeVisible();
     const requestsBeforeDialogs = apiRequests;
     await page.locator('.tt-mode-card--tracker').click();
     const reference = page.locator('.tt-tracker__card');
     await expect(reference).toBeVisible();
     const journal = (await reference.boundingBox())!;
-    const background = await reference.evaluate(el => getComputedStyle(el).backgroundColor);
-    const glassFilter = await reference.evaluate(el => getComputedStyle(el).backdropFilter);
     await reference.locator('.tt-tracker__recent-add').click();
     const manual = page.locator('[aria-labelledby="practice-log-title"]');
     await expect(manual).toBeVisible();
@@ -68,19 +71,22 @@ for (const locale of ['vi', 'en'] as const) for (const dark of [false, true]) {
     await expect(reference).toBeVisible();
     await page.locator('.tt-tracker__close').click();
     await page.locator('.tt-mode-card--rec').click();
-    const routine = page.locator('.practice-recommendations');
-    await expect(routine.locator('.practice-recommendations__scroll')).toBeVisible();
-    expect(await routine.evaluate(el => getComputedStyle(el).backgroundColor)).toBe(background);
-    expect(await routine.evaluate(el => getComputedStyle(el).backdropFilter)).toBe(glassFilter);
+    const routine = page.locator('.routine-page');
+    await expect(routine).toBeVisible();
+    await expect(page.locator('.tt-mode-card--rec')).toHaveCount(0);
     const routineBox = (await routine.boundingBox())!;
-    expect(routineBox.width).toBeCloseTo(journal.width, 1);
-    expect(routineBox.height).toBeCloseTo(journal.height, 1);
-    const close = routine.locator('.tt-rec-toggle-btn');
-    expect((await close.boundingBox())!.width).toBeGreaterThanOrEqual(44);
-    expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await expect(close).toHaveAccessibleName(locale === 'vi' ? 'Quay lại Tu Tập' : 'Back to Practice Hub');
-    await routine.getByRole('button', { name: locale === 'vi' ? 'Buổi tối' : 'Evening', exact: true }).click();
-    await expect(routine.getByRole('button', { name: locale === 'vi' ? 'Buổi tối' : 'Evening', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect(routineBox.x).toBeGreaterThanOrEqual(0);
+    expect(routineBox.x + routineBox.width).toBeLessThanOrEqual(390);
+    expect(routineBox.y + routineBox.height).toBeLessThanOrEqual(812);
+    const header = page.locator('.qts-nav');
+    const close = header.locator('.nav-back-circle-btn');
+    await expect(close).toBeVisible();
+    const closeBox = (await close.boundingBox())!;
+    expect(Number(closeBox.width.toFixed(3))).toBeGreaterThanOrEqual(44);
+    expect(Number(closeBox.height.toFixed(3))).toBeGreaterThanOrEqual(44);
+    await expect(header.locator('.nav-logo')).toBeVisible();
+    await expect(routine.getByRole('heading', { name: locale === 'vi' ? 'Thời khóa tu tập' : 'Practice routines' })).toBeVisible();
+    await expect(routine.getByRole('button', { name: locale === 'vi' ? 'Buổi tối' : 'Evening', exact: true })).toHaveCount(0);
     await close.click();
     await expect(routine).toHaveCount(0);
     await page.locator('.tt-mode-card--continue').click();

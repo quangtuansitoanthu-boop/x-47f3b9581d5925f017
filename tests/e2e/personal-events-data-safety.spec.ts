@@ -1,5 +1,56 @@
 import { expect, test } from '@playwright/test';
 import { solarToLunar } from '../../src/lib/components/lunar/lunar-calendar';
+import { deferStartupNotification } from './runtime-helpers';
+
+test.beforeEach(async ({ page }) => deferStartupNotification(page));
+
+for (const [name, remote] of [['missing remote list', { revision: 2 }], ['null remote row', { events: [null], revision: 2 }]] as const) {
+  test(`home anniversary manager stays interactive and preserves a damaged account conflict (${name})`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 844 });
+    const owner = 'ui16-local-fixture';
+    const session = { authenticated: true, user: { id: owner, displayName: 'QA UI16', email: 'ui16@example.test', role: 'user' },
+      csrfToken: 'synthetic-local-csrf', expiresAt: '2099-01-01T00:00:00Z' };
+    const event = { id: 'ui16-local', title: 'Ngày lễ QA', type: 'gio-chap', lunarDay: 15, lunarMonth: 7, createdAt: 'legacy-date' };
+    const key = `tutam_personal_lunar_events:v2:user:${owner}`;
+    const raw = JSON.stringify({ version: 2, events: [event], base: [event], revision: 1, pending: true, status: 'conflict', remote,
+      recovery: [event], guestTransferReceipts: ['retained-receipt'] });
+    await page.addInitScript(({ session, key, raw }) => {
+      const host = window as unknown as Record<string, unknown>;
+      host.CapacitorCustomPlatform = { name: 'ios' };
+      host.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', Plugins: {} };
+      localStorage.setItem('tutam_locale', 'vi');
+      localStorage.setItem('tutam_native_session', JSON.stringify(session));
+      localStorage.setItem(key, raw);
+      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+    }, { session, key, raw });
+    let eventRequests = 0;
+    await page.route('**/api/**', route => {
+      const url = new URL(route.request().url());
+      if (url.pathname === '/api/session') return route.fulfill({ json: session, headers: {
+        'access-control-allow-origin': new URL(page.url()).origin, 'access-control-allow-credentials': 'true',
+      } });
+      if (url.pathname === '/api/personal-events') eventRequests++;
+      return route.abort('failed');
+    });
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto('/');
+    const trigger = page.getByRole('button', { name: 'Thêm ngày lễ cá nhân', exact: true });
+    await trigger.tap();
+    const modal = page.locator('.pem-dialog');
+    await expect(modal).toBeVisible();
+    await expect(modal.locator('.pem-list')).toContainText(event.title);
+    await expect(modal.locator('.sync-note')).toContainText('Chưa đồng bộ được');
+    await expect(modal.getByRole('button', { name: 'Dùng danh sách trên tài khoản', exact: true })).toHaveCount(0);
+    await modal.locator('#pem-input-title').fill('Bản nháp vẫn sử dụng được');
+    await modal.locator('.pem-close-btn').tap(); await expect(modal).toHaveCount(0);
+    await trigger.tap(); await expect(modal).toBeVisible();
+    await expect(modal.locator('#pem-input-title')).toHaveValue('Bản nháp vẫn sử dụng được');
+    expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe(raw);
+    expect(eventRequests).toBe(0);
+    expect(errors).toEqual([]);
+  });
+}
 
 test('personal event date-only draft survives reopen and calendar tabs preserve the chosen date', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 10, 6, 10));
@@ -12,11 +63,11 @@ test('personal event date-only draft survives reopen and calendar tabs preserve 
   await page.locator('.personal-add-first-btn').click();
   await expect(page.locator('#pem-select-day')).toHaveValue('6');
   await expect(page.locator('#pem-select-month')).toHaveValue('3');
-  await page.getByRole('tab', { name: '☀️ Nhập theo Dương lịch' }).click();
+  await page.getByRole('button', { name: 'Dương lịch', exact: true }).click();
   const solarDay = Number(await page.locator('#pem-solar-day').inputValue());
   const solarMonth = Number(await page.locator('#pem-solar-month').inputValue());
   expect(solarToLunar(solarDay, solarMonth, 2026)).toMatchObject({ day: 6, month: 3 });
-  await page.getByRole('tab', { name: '🌙 Nhập theo Âm lịch' }).click();
+  await page.getByRole('button', { name: 'Âm lịch', exact: true }).click();
   await expect(page.locator('#pem-select-day')).toHaveValue('6');
   await expect(page.locator('#pem-select-month')).toHaveValue('3');
 });
@@ -51,7 +102,7 @@ test.describe('personal anniversary validation and current date', () => {
       await expect(page.locator('#pem-input-title')).toBeFocused();
       await expect(page.locator('.pem-list')).toHaveCount(0);
       await page.locator('#pem-input-title').fill('Ngày thử nghiệm');
-      await page.getByRole('tab', { name: locale === 'vi' ? '☀️ Nhập theo Dương lịch' : '☀️ Solar Input' }).click();
+      await page.getByRole('button', { name: locale === 'vi' ? 'Dương lịch' : 'Solar', exact: true }).click();
       await expect(page.locator('#pem-solar-day')).toHaveValue('7');
       await expect(page.locator('#pem-solar-month')).toHaveValue('11');
       await page.locator('#pem-solar-day').selectOption('31');
@@ -100,6 +151,7 @@ test('keeps failed anniversary writes, retries with CSRF, and isolates the next 
   await page.locator('.personal-add-first-btn').click();
   await page.locator('#pem-input-title').fill('Kỷ niệm riêng của A');
   await page.locator('.pem-form button[type="submit"]').click();
+  await page.getByRole('dialog', { name: 'Đã thêm ngày lễ cá nhân', exact: true }).getByRole('button', { name: 'Đóng', exact: true }).click();
   await expect(page.locator('.pem-list')).toContainText('Kỷ niệm riêng của A');
   await expect(page.locator('.pem-dialog')).toContainText('Chưa đồng bộ được');
   expect(writes).toHaveLength(1);

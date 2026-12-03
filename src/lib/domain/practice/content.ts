@@ -179,3 +179,85 @@ export function renderPracticeContent(raw: string): string {
   return restoreMarkdownImages(raw);
 }
 
+export interface PracticeHeadingItem {
+  id: string;
+  title: string;
+  level: 2 | 3;
+}
+
+/**
+ * Chuẩn hóa HTML hiển thị cho kinh, chú và nghi thức:
+ * - Bỏ ký hiệu chuông (C) và link nguồn ngoài (không chạm thuộc tính HTML / ảnh).
+ * - Giải mã entity gạch nối &#8211;.
+ * - Tự động bọc in nghiêng mọi nội dung trong ngoặc đơn (...) chưa nằm trong <em>/<i>,
+ *   xóa khoảng trắng thừa trước dấu ), đảm bảo idempotent và không lồng thẻ <em>.
+ */
+export function formatPracticeRitualHtml(html: string): string {
+  if (!html) return '';
+
+  // Gỡ thẻ <a> dẫn link ngoài ra khỏi nội dung hiển thị kinh/chú (giữ văn bản nếu không phải URL trần).
+  const withoutExternalAnchors = html.replace(
+    /<a\b[^>]*\bhref=["']https?:\/\/[^"']+["'][^>]*>([\s\S]*?)<\/a>/giu,
+    (_full, inner: string) => {
+      const text = inner.replace(/<[^>]+>/gu, '').trim();
+      return /^https?:\/\/|^www\.|^[a-z0-9.-]+\.[a-z]{2,}(?:\/|$)/iu.test(text) ? '' : inner;
+    },
+  );
+
+  let emDepth = 0;
+  return withoutExternalAnchors
+    .split(/(<[^>]+>)/gu)
+    .map((token) => {
+      if (token.startsWith('<')) {
+        if (/^<(?:em|i)(?:\s|>)/iu.test(token)) emDepth += 1;
+        else if (/^<\/(?:em|i)\s*>/iu.test(token)) emDepth = Math.max(0, emDepth - 1);
+        return token;
+      }
+      let text = token
+        .replace(/&#8211;|&ndash;/giu, '–')
+        .replace(/\s*\(\s*C\s*\)\s*/giu, ' ')
+        .replace(/https?:\/\/[^\s<>)]+/giu, '')
+        .replace(/\bwww\.[^\s<>)]+/giu, '');
+
+      if (emDepth === 0) {
+        text = text.replace(/\(([^()\n]+?)\)/gu, (_match, inner: string) => {
+          const cleaned = inner.trim();
+          if (!cleaned) return '';
+          return `<em class="tt-content__paren">(${cleaned})</em>`;
+        });
+      }
+      return text;
+    })
+    .join('');
+}
+
+/**
+ * Trích xuất các đề mục <h2>/<h3> và gắn id nhảy nhanh cho bài kinh/nghi thức dài chưa chia chương.
+ */
+export function preparePracticeHeadings(html: string): {
+  html: string;
+  headings: PracticeHeadingItem[];
+} {
+  if (!html) return { html: '', headings: [] };
+  const headings: PracticeHeadingItem[] = [];
+  let index = 0;
+  const output = html.replace(
+    /<h([23])\b([^>]*)>([\s\S]*?)<\/h\1>/giu,
+    (full, levelStr: string, attrs: string, inner: string) => {
+      const title = inner.replace(/<[^>]+>/gu, '').replace(/\s+/gu, ' ').trim();
+      if (!title) return full;
+      const existingId = attrs.match(/\bid=["']([^"']+)["']/iu)?.[1];
+      const id = existingId || `tt-sec-${index}`;
+      index += 1;
+      headings.push({
+        id,
+        title,
+        level: levelStr === '3' ? 3 : 2,
+      });
+      if (existingId) return full;
+      return `<h${levelStr}${attrs} id="${id}">${inner}</h${levelStr}>`;
+    },
+  );
+  return { html: output, headings };
+}
+

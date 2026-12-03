@@ -11,7 +11,7 @@ const en = {
   beginner: 'Practice guide for beginners',
   dharma: 'Dharma giving — Helping departed spirits',
   study: 'Buddhist practice guide',
-  reminder: 'Fasting & practice reminders',
+  reminder: 'Fasting alerts',
   reflection: 'Reflect on today’s good and unwholesome deeds', reflectionDescription: 'Reflect, share prayers and rejoice in good deeds',
   mindfulCommunity: 'Community', mindfulCommunityDescription: 'Share prayers and rejoice in merit',
 };

@@ -71,10 +71,11 @@
   function positionLabel(row: ReadingProgressRecord): string {
     const isEn = localeStore.current === 'en';
     if (row.percent >= 100) return isEn ? '✓ Completed' : '✓ Đã hoàn thành';
-    if (row.position.chapterId != null && !Number.isNaN(Number(row.position.chapterId))) {
+    const rawChapter = row.position.chapterIdx ?? row.position.chapterId;
+    if (rawChapter != null && String(rawChapter).trim() !== '' && !Number.isNaN(Number(rawChapter))) {
       return isEn
-        ? `Reciting Chapter ${Number(row.position.chapterId) + 1}`
-        : `Đang tụng Phẩm ${Number(row.position.chapterId) + 1}`;
+        ? `Reciting Chapter ${Number(rawChapter) + 1}`
+        : `Đang tụng Phẩm ${Number(rawChapter) + 1}`;
     }
     return isEn ? 'Practicing' : 'Đang công phu';
   }
@@ -248,7 +249,7 @@
   {/if}
 <style>
   .tt-mode-kicker{display:block;color:inherit;font-size:var(--font-size-meta);font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin-bottom:2px}
-  .tt-modal-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:max(16px,var(--app-safe-top,0px)) 12px max(16px,env(safe-area-inset-bottom,0px));background:#0007;backdrop-filter:blur(4px)}
+  .tt-modal-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:max(16px,var(--app-safe-top,0px)) 12px max(16px,env(safe-area-inset-bottom,0px));background:#0007;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
   .tt-modal-container{width:100%;max-width:var(--practice-dialog-width);height:var(--practice-dialog-height);min-height:0;max-height:calc(100dvh - max(16px,var(--app-safe-top,0px)) - max(16px,env(safe-area-inset-bottom,0px)));display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--dialog-surface-border,var(--border));border-radius:22px;background:var(--dialog-surface-background,var(--card));color:var(--text);font-family:var(--font-app);box-shadow:var(--dialog-surface-shadow,var(--shadow-xl))}
   .tt-modal-header{display:flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:12px;padding:22px 20px 18px;border-bottom:1px solid var(--border2)}
   .tt-modal-header h2{margin:0;color:var(--text);font-size:var(--font-size-section-title);line-height:1.4;font-weight:700;letter-spacing:-.4px}
@@ -379,15 +380,15 @@
     flex-shrink:0;
   }
   .btn-continue{
-    min-height:36px;
-    padding:0 14px;
+    min-height:var(--touch-target-size);
+    padding:0 16px;
     border:0;
-    border-radius:20px;
+    border-radius:999px;
     background:var(--gold);
-    color:#fff;
+    color:var(--on-gold);
     cursor:pointer;
     font:700 var(--font-size-label) var(--font-app);
-    box-shadow:0 2px 8px rgba(200,150,62,.25);
+    box-shadow:0 2px 8px color-mix(in srgb,var(--gold) 25%,transparent);
     transition:background .15s;
     white-space:nowrap;
   }
@@ -395,8 +396,8 @@
     background:var(--gold2);
   }
   .btn-remove{
-    width:32px;
-    height:32px;
+    width:var(--touch-target-size);
+    height:var(--touch-target-size);
     display:flex;
     align-items:center;
     justify-content:center;

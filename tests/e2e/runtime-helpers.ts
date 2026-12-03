@@ -1,7 +1,14 @@
-import { expect, type Page, type Route } from '@playwright/test';
+import { expect, type Locator, type Page, type Route } from '@playwright/test';
 
 const baseUrl = process.env.SVELTEKIT_BASE_URL || 'http://localhost:8787';
 export const TEST_MEMBER_ID = 'e2e-member';
+
+/** English startup resolves chapter assets independently of local dialog interactions. */
+export function isDataApiPath(path: string): boolean {
+  return path.startsWith('/api/')
+    && path !== '/api/public-media/offline-data/english-pack-manifest.json'
+    && !path.startsWith('/api/public-media/offline-data/chapters-en/');
+}
 
 /** Exercise native revalidation while every backend request stays on the local fixture. */
 export async function useNativeApiWithLocalBackend(page: Page, locale: 'vi' | 'en' = 'vi') {
@@ -46,17 +53,56 @@ export async function useNativeApiWithLocalBackend(page: Page, locale: 'vi' | 'e
   return fetchLocal;
 }
 
-export async function beginScriptureCopying(page: Page): Promise<void> {
+export async function deferStartupNotification(page: Page): Promise<void> {
+  const prompt = page.getByRole('dialog', { name: /^(Thông báo tu tập|Practice notifications)$/ });
+  await page.addLocatorHandler(prompt, () => prompt.getByRole('button', { name: /^(Để sau|Maybe later)$/ }).click());
+}
+
+export async function beginScriptureCopying(page: Page, mode: 'normal' | 'ghost' = 'normal'): Promise<void> {
   await page.getByTestId('start-copying').click();
   await expect(page.getByTestId('copying-preparation')).toBeVisible();
   await expect(page.locator('#copy-text')).toHaveCount(0);
   await page.getByTestId('confirm-copying-guide').click();
+  const modeHeading = page.getByRole('heading', { name: /^(Chọn cách chép kinh|Choose how to copy)$/ });
+  const editor = page.getByRole('textbox', { name: /^(Tự gõ bản chép của bạn|Type your scripture copy|Type your copy here)$/ });
+  await expect(modeHeading.or(editor)).toBeVisible();
+  if (await modeHeading.isVisible()) {
+    await page.getByRole('radio', { name: mode === 'ghost' ? /^(Chép chữ mờ|Trace faint text)/ : /^(Chép chữ thường|Free writing)/ }).check();
+    await page.getByRole('button', { name: /^(Bắt đầu chép|Start copying)$/ }).click();
+    await expect(editor).toBeVisible();
+  }
 }
 
-export async function loginAsMember(page: Page): Promise<void> {
+export async function openCopyReferenceToc(page: Page): Promise<Locator> {
+  const dialog = page.getByRole('dialog', { name: /^(Mục lục kinh mẫu|Reference contents)$/ });
+  if (!await dialog.isVisible()) {
+    const trigger = page.getByRole('button', { name: /^(Mục lục|Contents)$/ });
+    await expect(trigger).toBeVisible();
+    await expect(trigger).toBeEnabled();
+    await trigger.click();
+  }
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+export async function chooseCopyReference(page: Page, index: number, expectedIndex = index): Promise<void> {
+  expect(Number.isSafeInteger(index) && index >= 0).toBe(true);
+  const dialog = await openCopyReferenceToc(page);
+  const rows = dialog.getByRole('navigation', { name: /^(Mục lục kinh mẫu|Reference contents)$/ }).getByRole('button');
+  const count = await rows.count();
+  expect(index).toBeLessThan(count);
+  const row = rows.nth(index);
+  await expect(row).toBeEnabled();
+  await row.scrollIntoViewIfNeeded();
+  await row.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.reference-counter')).toHaveText(new RegExp(`^(?:Phẩm|Quyển|Chapter|Volume) ${expectedIndex + 1}/${count}$`));
+}
+
+export async function loginAsMember(page: Page, rawToken = 'e2e-member-session-token'): Promise<void> {
   const policy = sessionCookiePolicy(baseUrl);
   await page.context().addCookies([{
-    name: policy.name, value: 'e2e-member-session-token', url: baseUrl,
+    name: policy.name, value: rawToken, url: baseUrl,
     httpOnly: true, secure: policy.secure, sameSite: 'Lax',
   }]);
 }
@@ -84,8 +130,8 @@ export async function settleClient(page: Page): Promise<void> {
 /** Explicitly choose online reading; cached offline copies open without this prompt. */
 export async function choosePdfOnline(page: Page): Promise<void> {
   const choice = page.getByRole('button', { name: 'Đọc online', exact: true });
-  await expect.poll(async () => await choice.isVisible()
-    || await page.locator('.pdf-page canvas[data-rendered]').first().isVisible()).toBe(true);
+  // Locator assertion kích hoạt overlay handler trong lúc màn đọc hoàn tất tải.
+  await expect(choice.or(page.locator('.pdf-page canvas[data-rendered]').first()).first()).toBeVisible();
   if (await choice.isVisible()) await choice.click();
   await expect(page.locator('.pdf-page canvas[data-rendered]').first()).toBeVisible();
 }

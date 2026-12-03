@@ -21,6 +21,21 @@ import {
 } from '../../src/lib/server/domain/content.ts';
 
 describe('server domain compatibility', () => {
+  it('preserves video and landscape metadata without changing legacy audio tracks', () => {
+    const normalized = normalizeWrite('phap_thoai', tableDefinition('phap_thoai'), {
+      tracks: [
+        { title: 'Video', url: '/api/audio/drive/video-file-12345', media_type: 'video', aspect_ratio: '16:9', duration_sec: 10.4 },
+        { title: 'Audio', url: '/api/audio/drive/audio-file-12345', aspect_ratio: '16:9', duration_sec: 21 },
+        { title: 'Other', url: '/api/audio/drive/other-file-12345', media_type: 'unknown', aspect_ratio: 'javascript:bad' },
+      ],
+    }, { role: 'admin' });
+    expect(JSON.parse(normalized.tracks)).toEqual([
+      { title: 'Video', url: '/api/audio/drive/video-file-12345', media_type: 'video', aspect_ratio: '16:9', duration_sec: 10 },
+      { title: 'Audio', url: '/api/audio/drive/audio-file-12345', duration_sec: 21 },
+      { title: 'Other', url: '/api/audio/drive/other-file-12345' },
+    ]);
+  });
+
   it('matches legacy HTML sanitization for article content', () => {
     const dirty = '<h2 onclick="steal()">Kinh</h2><script>alert(1)</script>' +
       '<a href="jav&#x61;script:alert(1)">x</a><img src="covers/a.webp" onerror="x">' +
@@ -127,15 +142,12 @@ describe('server domain compatibility', () => {
     expect(ownerId('pt_player_sync', principal)).toBe(legacyOwnerId('pt_player_sync', principal));
   });
 
-  it('forces Chờ duyệt status on CTV write while allowing admin status choice', () => {
-    const ctvPrincipal = { appUserId: 'ctv-id', role: 'ctv' };
+  it('restricts content writeRole to admin and preserves admin status choice', () => {
     const adminPrincipal = { appUserId: 'admin-id', role: 'admin' };
     const input = { tieu_de: 'Bài viết mới', trang_thai: 'Hoàn thành' };
 
-    const ctvResult = normalizeWrite('baiviet', tableDefinition('baiviet'), input, ctvPrincipal);
-    const legacyCtv = normalizeLegacyWrite('baiviet', legacyTableDefinition('baiviet'), input, ctvPrincipal);
-    expect(ctvResult.trang_thai).toBe('Chờ duyệt');
-    expect(legacyCtv.trang_thai).toBe('Chờ duyệt');
+    expect(tableDefinition('baiviet').writeRole).toBe('admin');
+    expect(legacyTableDefinition('baiviet').writeRole).toBe('admin');
 
     const adminResult = normalizeWrite('baiviet', tableDefinition('baiviet'), input, adminPrincipal);
     const legacyAdmin = normalizeLegacyWrite('baiviet', legacyTableDefinition('baiviet'), input, adminPrincipal);

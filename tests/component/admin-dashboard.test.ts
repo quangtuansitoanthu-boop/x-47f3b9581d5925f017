@@ -151,7 +151,7 @@ describe('admin dashboard surfaces', () => {
       },
     });
 
-    expect(head).toContain('<title>Bảng điều khiển — Quản trị Quang Từ</title>');
+    expect(head).toContain('<title>Bảng điều khiển — Quản trị Tu Tập Phật Pháp</title>');
     expect(head).toContain('name="robots" content="noindex,nofollow"');
     expect(body).toContain('Tổng quan nội dung, hoạt động người dùng và trạng thái hệ thống.');
     expect(body).toContain('Quản lý nội dung');

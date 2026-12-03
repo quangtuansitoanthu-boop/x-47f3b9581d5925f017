@@ -269,7 +269,7 @@ function authorizeWrite(context: CloudflareRequestContext, table: string, method
     if (role !== 'admin') throw new ServerInputError(context.principal ? 403 : 401, context.principal ? 'forbidden' : 'authentication_required', context.principal ? 'Không đủ quyền.' : 'Cần đăng nhập.');
     return;
   }
-  if (role !== 'ctv' && role !== 'admin') {
+  if (role !== 'admin') {
     throw new ServerInputError(context.principal ? 403 : 401, context.principal ? 'forbidden' : 'authentication_required', context.principal ? 'Không đủ quyền.' : 'Cần đăng nhập.');
   }
 }

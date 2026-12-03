@@ -9,14 +9,14 @@ export const TABLES = {
     json: ['tap_tieu_de'],
     rich: ['noi_dung'],
     publicRead: true,
-    writeRole: 'ctv',
+    writeRole: 'admin',
   },
   tap_noi_dung: {
     columns: ['id', 'bai_viet_id', 'so_thu_tu', 'tieu_de', 'tom_tat', 'noi_dung', 'updated_at'],
     json: [],
     rich: ['noi_dung'],
     publicRead: true,
-    writeRole: 'ctv',
+    writeRole: 'admin',
   },
   luot_xem: {
     columns: ['bai_viet_id', 'so_luot', 'updated_at'],
@@ -39,7 +39,7 @@ export const TABLES = {
     json: ['tracks'],
     rich: ['mo_ta'],
     publicRead: true,
-    writeRole: 'ctv',
+    writeRole: 'admin',
   },
   user_sync_data: {
     columns: ['id', 'practice_logs', 'bookmarks', 'listened_history', 'updated_at',
@@ -88,13 +88,13 @@ export function buildSelect(table, definition, url, session) {
     clauses.push('id = ?');
     bindings.push(ownerId(table, session));
   }
-  if (table === 'phap_thoai' && !['ctv', 'admin'].includes(session?.role)) {
+  if (table === 'phap_thoai' && session?.role !== 'admin') {
     clauses.push("visibility = 'public'");
   }
-  if (table === 'baiviet' && !['ctv', 'admin'].includes(session?.role)) {
+  if (table === 'baiviet' && session?.role !== 'admin') {
     clauses.push("trang_thai = 'Hoàn thành'");
   }
-  if (table === 'tap_noi_dung' && !['ctv', 'admin'].includes(session?.role)) {
+  if (table === 'tap_noi_dung' && session?.role !== 'admin') {
     clauses.push(`EXISTS (
       SELECT 1 FROM baiviet parent_article
       WHERE parent_article.id = tap_noi_dung.bai_viet_id
@@ -130,12 +130,8 @@ export function normalizeWrite(table, definition, input, session) {
       output[column] = value;
     }
   }
-  if (table === 'baiviet') {
-    if (session?.role === 'ctv') {
-      output.trang_thai = 'Chờ duyệt';
-    } else if (!output.trang_thai && session?.role === 'admin') {
-      output.trang_thai = 'Đang cập nhật';
-    }
+  if (table === 'baiviet' && !output.trang_thai && session?.role === 'admin') {
+    output.trang_thai = 'Đang cập nhật';
   }
   if (output.id != null) {
     output.id = normalizeRecordId(output.id);

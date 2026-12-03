@@ -9,8 +9,10 @@ import replies from '../../migrations/0022-comment-replies-and-album-plays.sql?r
 import members from '../../migrations/0026-member-status.sql?raw';
 import moderation from '../../migrations/0038-ugc-moderation.sql?raw';
 import mindful from '../../migrations/0041-mindful-community.sql?raw';
+import review from '../../migrations/0047-mindful-review.sql?raw';
 import { createMindfulCommunityRepository } from '../../src/lib/server/repositories/mindful-community-repository.ts';
 import { createMindfulCommunityService } from '../../src/lib/server/services/mindful-community.ts';
+import { createMindfulModerationService } from '../../src/lib/server/services/mindful-moderation.ts';
 import { handleApiRequest } from '../../src/lib/server/http/api-handler.ts';
 
 const NOW = '2026-11-07T12:00:00.000Z';
@@ -19,7 +21,7 @@ const split = sql => {
   return [...sql.replace(/CREATE TRIGGER[\s\S]*?END;/gu, '').replace(/^\s*--.*$/gmu, '').split(';').map(part => part.trim()).filter(Boolean).map(part => `${part};`), ...triggers];
 };
 beforeAll(async () => {
-  await applyD1Migrations(env.DB, [application, auth, visitors, activity, community, replies, members, moderation, mindful]
+  await applyD1Migrations(env.DB, [application, auth, visitors, activity, community, replies, members, moderation, mindful, review]
     .map((sql, index) => ({ name: `mindful-${index}.sql`, queries: split(sql) })));
 });
 beforeEach(async () => {
@@ -31,9 +33,20 @@ beforeEach(async () => {
   }
 });
 function service(ownerId = 'owner', extra = {}) {
-  return createMindfulCommunityService({ env: { ...env, PRACTICE_COMMUNITY_ENABLED: 'true' },
+  const instance = createMindfulCommunityService({ env: { ...env, PRACTICE_COMMUNITY_ENABLED: 'true' },
     principal: ownerId ? { appUserId: ownerId, role: ownerId === 'admin' ? 'admin' : 'user' } : null, requestId: 'test' },
   { now: () => new Date(NOW), ...extra });
+  // These pre-review regression cases exercise published-feed/reaction contracts. Publication
+  // is explicit through the real admin owner; pending/deadline behavior lives in mindful-review.
+  return { ...instance, async create(input) {
+    const result = await instance.create(input);
+    if (result.post.reviewState === 'pending') {
+      await createMindfulModerationService({ env, principal: { appUserId:'admin',role:'admin' },requestId:'fixture-approval' },
+        { now:extra.now ?? (()=>new Date(NOW)) }).decide(result.post.id,{ action:'approve',revision:result.post.reviewRevision });
+      return { ...result,post:(await instance.get(result.post.id)).post };
+    }
+    return result;
+  } };
 }
 const draft = (id = 'first', kind = 'repentance') => ({ clientPostId: id, kind, nickname: 'Diệu Âm', content: `Nội dung ${id}` });
 const reaction = (templateId = 'tam-bao') => ({ templateId, nickname: 'Phúc Trí' });
@@ -47,7 +60,7 @@ describe('mindful community production D1 schema', () => {
     const feed = await service('viewer').list('repentance', false, null);
     expect(feed.items).toHaveLength(1);
     expect(JSON.stringify(feed)).not.toMatch(/Real name|@example|personal-avatar|owner_id|client_post_id/u);
-    expect(Object.keys(feed.items[0]).sort()).toEqual(['content', 'createdAt', 'id', 'isOwn', 'kind', 'nickname', 'reactionCount', 'status', 'viewerReacted'].sort());
+    expect(Object.keys(feed.items[0]).sort()).toEqual(['content', 'createdAt', 'id', 'isOwn', 'kind', 'nickname', 'reactionCount', 'status', 'viewerReacted', 'publishedAt'].sort());
     expect(feed.items[0].isOwn).toBe(false);
   });
 
@@ -122,8 +135,8 @@ describe('mindful community production D1 schema', () => {
 
   it('paginates both feeds and reactions, and cursors never expose account principal IDs', async () => {
     for (let index = 0; index < 23; index++) {
-      await env.DB.prepare(`INSERT INTO mindful_posts(id,owner_id,client_post_id,kind,nickname,content,created_at)
-        VALUES(?, 'owner', ?, 'repentance', 'Diệu Âm', 'Nội dung', ?)`)
+      await env.DB.prepare(`INSERT INTO mindful_posts(id,owner_id,client_post_id,kind,nickname,content,created_at,review_state,policy_state)
+        VALUES(?, 'owner', ?, 'repentance', 'Diệu Âm', 'Nội dung', ?, 'approved', 'clear')`)
         .bind(`post-${String(index).padStart(2, '0')}`, `client-${index}`, NOW).run();
       await env.DB.prepare(`INSERT INTO app_users(id,display_name,status) VALUES(?, 'Real name', 'active')`).bind(`principal-secret-${index}`).run();
       await service(`principal-secret-${index}`).react('post-00', reaction());
@@ -182,7 +195,7 @@ describe('mindful community production D1 schema', () => {
       ['next-midnight', '2026-11-07T17:00:00.000Z'],
     ];
     for (const [id, at] of rows) await env.DB.prepare(`INSERT INTO mindful_posts
-      (id,owner_id,client_post_id,kind,nickname,content,created_at) VALUES(?,'owner',?,?,'Diệu Âm','Nội dung',?)`)
+      (id,owner_id,client_post_id,kind,nickname,content,created_at,review_state,policy_state) VALUES(?,'owner',?,?,'Diệu Âm','Nội dung',?,'approved','clear')`)
       .bind(id, id, kind, at).run();
     const today = await service('viewer').list(kind, false, null, 'today');
     expect(today.items.map(post => post.id)).toEqual(['before-next-midnight', 'later-today', 'earlier-today', 'at-midnight']);
@@ -198,15 +211,15 @@ describe('mindful community production D1 schema', () => {
   it('keeps today pagination bounded, stable for equal timestamps, and mine isolated across both kinds', async () => {
     for (let index = 0; index < 25; index++) {
       const id = `today-${String(index).padStart(2, '0')}`;
-      await env.DB.prepare(`INSERT INTO mindful_posts(id,owner_id,client_post_id,kind,nickname,content,created_at)
-        VALUES(?,'owner',?,'repentance','Diệu Âm','Nội dung',?)`).bind(id, id, NOW).run();
+      await env.DB.prepare(`INSERT INTO mindful_posts(id,owner_id,client_post_id,kind,nickname,content,created_at,review_state,policy_state)
+        VALUES(?,'owner',?,'repentance','Diệu Âm','Nội dung',?,'approved','clear')`).bind(id, id, NOW).run();
     }
     for (const [id, owner, kind, at] of [
       ['old-mine', 'owner', 'good_deed', '2026-11-06T16:59:59.999Z'],
       ['today-mine-good', 'owner', 'good_deed', NOW],
       ['today-other', 'other', 'good_deed', NOW],
-    ]) await env.DB.prepare(`INSERT INTO mindful_posts(id,owner_id,client_post_id,kind,nickname,content,created_at)
-      VALUES(?,?,?,?,'Diệu Âm','Nội dung',?)`).bind(id, owner, id, kind, at).run();
+    ]) await env.DB.prepare(`INSERT INTO mindful_posts(id,owner_id,client_post_id,kind,nickname,content,created_at,review_state,policy_state)
+      VALUES(?,?,?,?,'Diệu Âm','Nội dung',?,'approved','clear')`).bind(id, owner, id, kind, at).run();
     const first = await service('viewer').list('repentance', false, null, 'today');
     const second = await service('viewer').list('repentance', false, first.nextCursor, 'today');
     expect(first.items).toHaveLength(20);
@@ -225,9 +238,9 @@ describe('mindful community production D1 schema', () => {
 
   it('uses the same single SQL feed request and existing range indexes for today without counting/scanning all posts', async () => {
     await env.DB.prepare(`WITH RECURSIVE seq(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM seq WHERE n < 524)
-      INSERT INTO mindful_posts(id,owner_id,client_post_id,kind,nickname,content,created_at)
+      INSERT INTO mindful_posts(id,owner_id,client_post_id,kind,nickname,content,created_at,review_state,policy_state)
       SELECT 'budget-' || n, 'owner', 'budget-' || n, 'repentance', 'Diệu Âm', 'Nội dung',
-        CASE WHEN n < 500 THEN '2026-11-06T16:59:59.999Z' ELSE ? END FROM seq`).bind(NOW).run();
+        CASE WHEN n < 500 THEN '2026-11-06T16:59:59.999Z' ELSE ? END,'approved','clear' FROM seq`).bind(NOW).run();
     const executed = [];
     const repository = createMindfulCommunityRepository({ DB: {
       prepare(sql) {
@@ -243,12 +256,15 @@ describe('mindful community production D1 schema', () => {
     expect(executed).toHaveLength(2);
     for (const [index, execution] of executed.entries()) {
       expect(execution.sql).not.toContain('COUNT(');
-      expect(execution.sql).toContain('p.created_at >= ? AND p.created_at < ?');
-      expect(execution.values.slice(-2)).toEqual(['2026-11-06T17:00:00.000Z', '2026-11-07T17:00:00.000Z']);
+      expect(execution.values).toContain('2026-11-06T17:00:00.000Z');
+      expect(execution.values).toContain('2026-11-07T17:00:00.000Z');
       const plan = await env.DB.prepare(`EXPLAIN QUERY PLAN ${execution.sql}`).bind(...execution.values).all();
-      const indexName = index === 0 ? 'idx_mindful_posts_feed' : 'idx_mindful_posts_owner';
-      expect(plan.results.some(row => row.detail.includes(indexName) && row.detail.includes('created_at>?') && row.detail.includes('created_at<?'))).toBe(true);
-      expect(plan.results.some(row => row.detail.includes('USE TEMP B-TREE'))).toBe(false);
+      const indexName = index === 0 ? 'idx_mindful_publication' : 'idx_mindful_posts_owner';
+      expect(plan.results.some(row => row.detail.includes(indexName))).toBe(true);
+      if (index === 0) expect(plan.results.some(row => row.detail.includes('idx_mindful_review_feed'))).toBe(true);
+      // Public feed merges two bounded indexed publication branches; the <=42-row merge
+      // may use a temporary sort. Owner range still needs no sort or history scan.
+      if (index === 1) expect(plan.results.some(row => row.detail.includes('USE TEMP B-TREE'))).toBe(false);
       expect(execution.meta.rows_written).toBe(0);
       expect(Number.isInteger(execution.meta.rows_read)).toBe(true);
       // Local fixture includes 500 older posts; they are excluded by the indexed range.
@@ -274,6 +290,9 @@ describe('mindful community production D1 schema', () => {
     const created = await dispatch('POST', path, correct);
     expect(created.status).toBe(200);
     const { post } = await created.json();
+    expect(post).toMatchObject({status:'hidden',reviewState:'pending'});
+    await createMindfulModerationService({env,principal:{appUserId:'admin',role:'admin'},requestId:'handler-approval'})
+      .decide(post.id,{action:'approve',revision:post.reviewRevision});
     const reacted = await dispatch('POST', `${path}/${post.id}/reactions`, correct, session, reaction());
     expect(reacted.status).toBe(200);
     expect(await reacted.json()).toMatchObject({ postId: post.id, viewerReacted: true, reactionCount: 1 });

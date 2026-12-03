@@ -55,6 +55,16 @@ it('applies CORS to the specific public stats route without adding session work'
   expect(mocks.sealed).toHaveBeenCalledTimes(1);
 });
 
+it.each(['capacitor://localhost', 'https://localhost'])('serves the store version policy to %s without migration or session queries', async origin => {
+  const response = await handle({ event: event('/api/app-version', 'GET', origin),
+    resolve: async () => Response.json({ minVersion: '1.0.0', latestBuild: 'hash' }) });
+  expect(response.headers.get('access-control-allow-origin')).toBe(origin);
+  expect(response.headers.get('x-request-id')).toBeTruthy();
+  expect(await response.json()).toEqual({ minVersion: '1.0.0', latestBuild: 'hash' });
+  expect(mocks.session).not.toHaveBeenCalled();
+  expect(mocks.sealed).not.toHaveBeenCalled();
+});
+
 it.each(['https://untrusted.example', 'null'])('does not grant credentialed API response access to untrusted origin %s', async origin => {
   const response = await handle({ event: event('/api/auth/native-verify', 'POST', origin),
     resolve: async () => new Response('denied', { status: 403 }) });
@@ -69,4 +79,31 @@ it('does not intercept OPTIONS or add native CORS outside API routes', async () 
   expect(response.status).toBe(405);
   expect(resolve).toHaveBeenCalledTimes(1);
   expect(response.headers.has('access-control-allow-origin')).toBe(false);
+});
+
+it('never pairs Access-Control-Allow-Origin: * with Access-Control-Allow-Credentials: true on untrusted OPTIONS', async () => {
+  const resolve = vi.fn(async () => new Response(null, { status: 405 }));
+  const response = await handle({ event: event('/api/articles', 'OPTIONS', 'https://untrusted.example'), resolve });
+  if (response.headers.get('access-control-allow-origin') === '*') {
+    expect(response.headers.get('access-control-allow-credentials')).not.toBe('true');
+  }
+  expect(response.headers.get('access-control-allow-credentials')).not.toBe('true');
+});
+
+it('handles HEAD /api/public-media/* directly without migration/session DB checks', async () => {
+  const head = vi.fn().mockResolvedValue({ size: 128, httpEtag: '"v1"' });
+  const resolve = vi.fn(async () => new Response(null, { status: 404 }));
+  const response = await handle({
+    event: {
+      request: new Request('https://quangtu.vn/api/public-media/videos/fb-video-test.mp4', { method: 'HEAD', headers: { origin: 'capacitor://localhost' } }),
+      platform: { env: { MEDIA: { head, get: vi.fn() } } },
+      locals: {},
+    } as never,
+    resolve,
+  });
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-length')).toBe('128');
+  expect(resolve).not.toHaveBeenCalled();
+  expect(mocks.sealed).not.toHaveBeenCalled();
+  expect(mocks.session).not.toHaveBeenCalled();
 });

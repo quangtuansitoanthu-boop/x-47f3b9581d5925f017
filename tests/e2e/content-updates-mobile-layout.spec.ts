@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { settleClient } from './runtime-helpers';
+import { settleClient, useNativeApiWithLocalBackend } from './runtime-helpers';
 
 const version = 'a'.repeat(64);
 const cover = 'https://media.quangtu.vn/covers/test-update.webp';
@@ -11,6 +11,55 @@ const items = [
   { kind: 'article', group: 'pdf', mode: 'shell', version, row: row('new-pdf', 'SÁCH', { pdf_url: 'https://test.invalid/never-download.pdf' }) },
   { kind: 'talk', group: 'talk', mode: 'shell', version, row: { id: 'new-talk', tieu_de: 'Album mới', visibility: 'public', anh_dai_dien: cover, tracks: [{ title: 'Bài mới', url: 'https://test.invalid/never-download.mp3' }] } },
 ];
+
+for (const entry of ['/', '/ca-nhan?tab=settings', '/kinh-sach']) {
+  test(`retained PDF copies stay intact without the dismissed automatic warning on ${entry}`, async ({ page }) => {
+    await page.goto(entry);
+    await settleClient(page);
+    const id = 'tt_1783430466781_shqcq';
+    await page.evaluate(async id => {
+      const request = indexedDB.open('tutam_offline_pdfs', 1);
+      request.onupgradeneeded = () => {
+        const store = request.result.createObjectStore('documents', { keyPath: 'key' });
+        store.createIndex('ownerId', 'ownerId', { unique: false });
+      };
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const blob = new Blob(['%PDF-1.7\nQA retained copy'], { type: 'application/pdf' });
+      const transaction = database.transaction('documents', 'readwrite');
+      transaction.objectStore('documents').put({
+        key: `anonymous:${id}`, ownerId: 'anonymous', documentId: id, title: 'Bản PDF QA được giữ lại',
+        sourceUrl: 'https://media.quangtu.vn/pdfs/1783430465170_gsllf.pdf', sourceVersion: 'qa-old',
+        checksum: 'a'.repeat(64), blob, sizeBytes: blob.size, contentType: 'application/pdf',
+        savedAt: Date.now(), lastAccessedAt: Date.now(), recordVersion: 1, status: 'complete',
+      });
+      await new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+      });
+      database.close();
+    }, id);
+    await useNativeApiWithLocalBackend(page);
+    const chapterPath = `/offline-data/chapters/${id}.json`;
+    await page.route(url => url.pathname === chapterPath, route => route.fulfill({ status: 503 }));
+    const attempted = page.waitForResponse(response => new URL(response.url()).pathname === chapterPath);
+    await page.reload();
+    expect((await attempted).status()).toBe(503);
+    await settleClient(page);
+    await expect(page.locator('[data-pdf-transition-status]')).toHaveCount(0);
+    await expect(page.getByText('Một số bản cũ vẫn được giữ.', { exact: false })).toHaveCount(0);
+    expect(await page.evaluate(async id => {
+      const request = indexedDB.open('tutam_offline_pdfs', 1);
+      const database = await new Promise<IDBDatabase>(resolve => { request.onsuccess = () => resolve(request.result); });
+      const read = database.transaction('documents', 'readonly').objectStore('documents').get(`anonymous:${id}`);
+      const record = await new Promise<{ sizeBytes: number }>(resolve => { read.onsuccess = () => resolve(read.result); });
+      database.close();
+      return record?.sizeBytes ?? 0;
+    }, id)).toBeGreaterThan(0);
+  });
+}
 
 test('a missing CDN cover falls back to the native media API and completes the offline ritual', async ({ page }) => {
   const origin = 'https://quangtu-web.quangtu-ansitoanthu.workers.dev';

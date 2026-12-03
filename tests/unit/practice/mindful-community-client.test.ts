@@ -3,7 +3,7 @@ const mocks = vi.hoisted(() => ({ owner: 'a', csrf: vi.fn(async () => 'csrf'), f
 vi.mock('$lib/stores/session.svelte', () => ({ SESSION_CHANGE_EVENT: 'session-changed', getBrowserSessionSnapshot: () => ({ user: mocks.owner ? { id: mocks.owner } : null }) }));
 vi.mock('$lib/browser/session-csrf', () => ({ requireBrowserCsrf: mocks.csrf, fetchWithSessionRefresh: mocks.fetch }));
 vi.mock('$lib/browser/native-api', () => ({ resolveApiUrl: (path: string) => path, isHtmlResponse: (response: Response) => response.headers.get('content-type')?.includes('text/html'), fetchNativeJsonMutation: mocks.native }));
-import { createMindfulPost, fetchMindfulPost, fetchMindfulPostContext, fetchMindfulNotifications, fetchMindfulPosts, fetchMindfulReactions, sendMindfulReaction } from '$lib/browser/mindful-community-client';
+import { createMindfulPost, fetchMindfulPost, fetchMindfulPostContext, fetchMindfulNotifications, fetchMindfulPosts, fetchMindfulReactions, sendMindfulReaction, mindfulShareFailureKey } from '$lib/browser/mindful-community-client';
 
 beforeEach(() => { mocks.owner = 'a'; vi.clearAllMocks(); mocks.native.mockResolvedValue(null); });
 afterEach(() => vi.unstubAllGlobals());
@@ -119,4 +119,40 @@ it('does not replay a rejected mutation or accept HTML as a successful DTO', asy
   await expect(sendMindfulReaction('p', { nickname: 'Đồng Tu', templateId: 'tam-bao' })).rejects.toThrow('Already reacted');
   expect(mocks.fetch).toHaveBeenCalledTimes(1);
   await expect(fetchMindfulPosts({}, { fetcher: vi.fn(async () => new Response('<html/>', { headers: { 'content-type': 'text/html' } })) })).rejects.toThrow('mindful_community_unavailable');
+});
+
+it.each([
+  [401, 'authentication_required', 'shareAuthenticationError'],
+  [403, 'forbidden', 'shareForbiddenError'],
+  [429, 'mindful_daily_limit', 'shareDailyLimitError'],
+  [503, 'service_unavailable', 'shareUnavailableError'],
+])('retains HTTP %i as a localized safe share failure without replaying the POST', async (status, code, key) => {
+  mocks.fetch.mockResolvedValue(json({ error: { code, message: '<img src=x onerror=alert(1)>' } }, status as number));
+  const failure = await createMindfulPost({ clientPostId: 'same-retry-id', kind: 'repentance', content: 'Valid legacy content', nickname: 'Đồng Tu' }).catch(error => error);
+  expect(mindfulShareFailureKey(failure)).toBe(key);
+  expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(mocks.fetch.mock.calls[0][1].body).clientPostId).toBe('same-retry-id');
+});
+
+it('maps HTML, malformed JSON and connection failures without showing server markup', async () => {
+  for (const response of [new Response('<html>Unavailable</html>', { headers: { 'content-type': 'text/html' } }), new Response('{invalid', { headers: { 'content-type': 'application/json' } })]) {
+    const failure = await fetchMindfulPosts({}, { fetcher: vi.fn(async () => response) }).catch(error => error);
+    expect(mindfulShareFailureKey(failure)).toBe('shareUnavailableError');
+  }
+  expect(mindfulShareFailureKey(new TypeError('Failed to fetch'))).toBe('shareNetworkError');
+});
+
+it('keeps an authoritative lock receipt without a second account or feed request', async () => {
+  const post = { id: 'blocked', status: 'removed', reviewState: 'removed', reviewReason: 'Donation solicitation' };
+  mocks.fetch.mockResolvedValue(json({ post, accountLocked: true, accountLockReason: 'Policy violation' }));
+  expect(await createMindfulPost({ clientPostId: 'blocked-id', kind: 'good_deed', nickname: 'Đồng Tu', content: 'Legacy text' }))
+    .toEqual({ ...post, accountLocked: true, accountLockReason: 'Policy violation' });
+  expect(mocks.fetch).toHaveBeenCalledTimes(1);
+});
+
+it.each([null, {}, { post: {} }])('does not claim acceptance for a malformed successful receipt: %j', async payload => {
+  mocks.fetch.mockResolvedValue(json(payload));
+  const failure = await createMindfulPost({ clientPostId: 'same-id', kind: 'repentance', nickname: 'Đồng Tu', content: 'Legacy text' }).catch(error => error);
+  expect(mindfulShareFailureKey(failure)).toBe('shareUnavailableError');
+  expect(mocks.fetch).toHaveBeenCalledTimes(1);
 });

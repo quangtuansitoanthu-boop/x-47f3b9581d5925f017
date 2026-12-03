@@ -13,7 +13,7 @@
           avatarUrl?: string;
           displayName: string;
           email?: string;
-          role: 'user' | 'ctv' | 'admin';
+          role: 'user' | 'admin';
         };
       };
     };
@@ -21,7 +21,7 @@
 
   let { children, data }: Props = $props();
   const role = $derived(data.session?.user?.role);
-  const isAuthorized = $derived(Boolean(data.session?.authenticated && (role === 'admin' || role === 'ctv')));
+  const isAuthorized = $derived(Boolean(data.session?.authenticated && role === 'admin'));
 </script>
 
 {#if !isAuthorized}

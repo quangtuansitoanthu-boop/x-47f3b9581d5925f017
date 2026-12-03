@@ -2,8 +2,8 @@
   "bookId": "tuyen-tap-phap-facebook-quang-tu",
   "remotePrefix": "https://media.quangtu.vn/videos/",
   "posterPrefix": "https://media.quangtu.vn/posters/",
-  "totalBytes": 76782513,
-  "remoteTotalBytes": 76782513,
+  "totalBytes": 111400475,
+  "remoteTotalBytes": 111400475,
   "videos": [
     {
       "chapterId": "13476",
@@ -67,9 +67,9 @@
       "poster": "https://media.quangtu.vn/posters/fb-poster-1593854504-6.webp",
       "src": "https://media.quangtu.vn/videos/fb-video-1593854504-6.mp4",
       "filename": "fb-video-1593854504-6.mp4",
-      "bytes": 304128,
-      "remoteBytes": 304128,
-      "sha256": "936f733e7c2eef02e64cb9a672093b318414912e1df5977b3ccc17e86f3f04a2"
+      "bytes": 12598348,
+      "remoteBytes": 12598348,
+      "sha256": "560ca739a6c2ac38f9f5b9780902cbb3232999b954cf63b88039d707ea027ae4"
     },
     {
       "chapterId": "13482",
@@ -144,9 +144,9 @@
       "poster": "https://media.quangtu.vn/posters/fb-poster-1703661284-13.webp",
       "src": "https://media.quangtu.vn/videos/fb-video-1703661284-13.mp4",
       "filename": "fb-video-1703661284-13.mp4",
-      "bytes": 10844408,
-      "remoteBytes": 10844408,
-      "sha256": "89394cb228ba0258934be8b731ccdc9d14d96d99eca5fab62994d7ac1e162dff"
+      "bytes": 33168150,
+      "remoteBytes": 33168150,
+      "sha256": "50680e8cbc0fe15a30777ed8d575bf387349e28c2fa77dd65383373eae2007ef"
     },
     {
       "chapterId": "13489",

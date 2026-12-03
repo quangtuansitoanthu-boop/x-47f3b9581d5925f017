@@ -99,8 +99,13 @@ async function expectPointerTarget(control: Locator): Promise<void> {
 async function textContrast(element: Locator): Promise<number> {
   return element.evaluate((node) => {
     const rgba = (value: string) => {
-      const values = value.match(/[\d.]+/gu)?.map(Number) ?? [0, 0, 0];
-      return [...values.slice(0, 3), values[3] ?? 1];
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = value;
+      context.fillRect(0, 0, 1, 1);
+      const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
+      return [red, green, blue, alpha / 255];
     };
     const backgrounds: number[][] = [];
     for (let current: Element | null = node; current; current = current.parentElement) {
@@ -464,17 +469,22 @@ test.describe('PDF browser lifecycle', () => {
     }
   });
 
+  test.describe('PDF toolbar contrast', () => {
+    // These cases exercise rendered controls. Offline/SW lifecycle cases above
+    // retain their separate worker-enabled contexts.
+    test.use({ serviceWorkers: 'block' });
   for (const dark of [false, true]) {
     test(`PDF selected toolbar and download action text remain readable in ${dark ? 'dark' : 'light'} mode`, async ({ page }, testInfo) => {
       await page.addInitScript((enabled) => localStorage.setItem('tutam_dark_mode', enabled ? '1' : '0'), dark);
       const reader = await openReader(page, 'Bài PDF kiểm thử E2E');
-      const sepia = reader.getByTitle('Chế độ nền ấm', { exact: true });
-      if (await sepia.getAttribute('aria-pressed') !== 'true') await sepia.click();
-      await expect(sepia).toHaveAttribute('aria-pressed', 'true');
+      await openReaderTools(page);
+      const paper = reader.getByRole('combobox', { name: 'Nền giấy', exact: true });
+      await paper.selectOption(dark ? 'dark' : 'cream');
+      await expect(paper).toHaveValue(dark ? 'dark' : 'cream');
       // Measure the settled selected state, not an intermediate background
       // transition immediately after the text color changes.
-      await expect.poll(() => sepia.evaluate((element) => element.getAnimations().length)).toBe(0);
-      expect(await textContrast(sepia)).toBeGreaterThanOrEqual(4.5);
+      await expect.poll(() => paper.evaluate((element) => element.getAnimations().length)).toBe(0);
+      expect(await textContrast(paper)).toBeGreaterThanOrEqual(4.5);
       await page.locator('.pdf-offline-main-btn').click();
       expect(await textContrast(page.getByRole('button', { name: 'Tải về máy', exact: true }))).toBeGreaterThanOrEqual(4.5);
       await testInfo.attach(`pdf-actions-${dark ? 'dark' : 'light'}`, {
@@ -482,6 +492,8 @@ test.describe('PDF browser lifecycle', () => {
       });
     });
   }
+
+  });
 
   test('PDF thumbnails and explicit page entry keep the canonical page through automatic orientation changes', async ({ page }) => {
     const reader = await openReader(page, 'Bài PDF kiểm thử E2E');
@@ -558,7 +570,10 @@ test.describe('PDF browser lifecycle', () => {
     }
   });
 
-  test('authenticated saved PDF cards stay read-only during catalog failure and restore authoritative data on reconnect', async ({ page, context }) => {
+  test.describe(() => {
+    // This transport fault must reach page.route; the cold SW scenario stays enabled above.
+    test.use({ serviceWorkers: 'block' });
+  test('authenticated saved PDF cards stay read-only during catalog failure and restore authoritative data on reconnect', async ({ page, context, browserName }) => {
     test.setTimeout(90_000);
     await loginAsAdmin(page);
     const reader = await openReader(page, 'Bài PDF kiểm thử E2E');
@@ -567,12 +582,20 @@ test.describe('PDF browser lifecycle', () => {
     await page.keyboard.press('Escape');
     // Abort the real catalog transport, not its response or stored records.
     // The authenticated SSR session remains authoritative and is not cached.
-    await page.route('**/api/articles?*', (route) => route.abort('internetdisconnected'));
+    let catalogAborts = 0;
+    await page.route('**/api/articles?*', (route) => {
+      catalogAborts++;
+      return route.abort('internetdisconnected');
+    });
     try {
       const failed = page.waitForEvent('requestfailed', (request) => new URL(request.url()).pathname === '/api/articles');
+      // Observe cleanup rejection if the route-hit guard fails; the normal path still awaits failed.
+      void failed.catch(() => {});
       await page.reload();
       await settleClient(page);
-      expect((await failed).failure()?.errorText).toContain('ERR_INTERNET_DISCONNECTED');
+      await expect.poll(() => catalogAborts).toBeGreaterThan(0);
+      if (browserName === 'webkit') expect((await failed).failure()?.errorText).toBe('Blocked by Web Inspector');
+      else expect((await failed).failure()?.errorText).toContain('ERR_INTERNET_DISCONNECTED');
       expect(await (await page.request.get('/api/session')).json()).toMatchObject({ authenticated: true });
       await expect(page.locator('.offline-catalog-notice')).toBeVisible();
       const card = page.locator('.art-card').filter({ has: page.getByRole('button', { name: 'Đọc ngay Bài PDF kiểm thử E2E', exact: true }) });
@@ -603,6 +626,8 @@ test.describe('PDF browser lifecycle', () => {
       await context.setOffline(false);
       await page.unroute('**/api/articles?*');
     }
+  });
+
   });
 
   test('PDF speech handles real browser capability and cancels on page navigation and reader close', async ({ page }, testInfo) => {

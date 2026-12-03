@@ -1,7 +1,7 @@
 import type { CloudflareEnvLike } from '../cloudflare-context';
 import { fromBase64Url } from '../crypto';
 import { sha256 } from './crypto';
-import { normalizeReturnTo } from '../http/security';
+import { expectedOrigin, isWorkerWebOrigin, normalizeReturnTo } from '../http/security';
 import {
   clearOAuthTransactionCookie,
   createOAuthState,
@@ -16,19 +16,35 @@ const GOOGLE_ISSUERS = new Set(['accounts.google.com', 'https://accounts.google.
 const GOOGLE_JWKS = 'https://www.googleapis.com/oauth2/v3/certs';
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
 
+export function googleOAuthOrigin(request: Request, env: CloudflareEnvLike): string {
+  const origin = new URL(request.url).origin;
+  return isWorkerWebOrigin(origin) ? origin : expectedOrigin(request, env);
+}
+
+function googleWebCredentials(env: CloudflareEnvLike, origin: string) {
+  const fallback = isWorkerWebOrigin(origin) && Boolean(env.GOOGLE_WORKER_CLIENT_ID || env.GOOGLE_WORKER_CLIENT_SECRET);
+  return {
+    clientId: requiredSecret(env, fallback ? 'GOOGLE_WORKER_CLIENT_ID' : 'GOOGLE_CLIENT_ID'),
+    clientSecret: () => requiredSecret(env, fallback ? 'GOOGLE_WORKER_CLIENT_SECRET' : 'GOOGLE_CLIENT_SECRET'),
+  };
+}
+
 export async function beginGoogleAuthorization(
   request: Request,
   env: CloudflareEnvLike,
 ): Promise<{ url: string; transactionCookie: string }> {
-  const returnPath = normalizeReturnTo(new URL(request.url).searchParams.get('returnTo'), env, request.url);
-  const redirectUri = `${new URL(env.APP_ORIGIN || request.url).origin}/api/auth/google/callback`;
+  const origin = googleOAuthOrigin(request, env);
+  const credentials = googleWebCredentials(env, origin);
+  if (isWorkerWebOrigin(origin)) credentials.clientSecret();
+  const returnPath = normalizeReturnTo(new URL(request.url).searchParams.get('returnTo'), { ...env, APP_ORIGIN: origin }, request.url);
+  const redirectUri = `${origin}/api/auth/google/callback`;
   const oauth = await createOAuthState(env, returnPath, {
     provider: 'google',
     purpose: 'login',
     redirectUri,
   });
   const params = new URLSearchParams({
-    client_id: requiredSecret(env, 'GOOGLE_CLIENT_ID'),
+    client_id: credentials.clientId,
     redirect_uri: redirectUri,
     response_type: 'code',
     scope: 'openid email profile',
@@ -56,6 +72,11 @@ export async function completeGoogleAuthorization(
   if (!state || state.provider !== 'google' || state.purpose !== 'login' || !state.redirectUri || !code) {
     throw new OAuthError('oauth_state', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
   }
+  // The fallback has its own host-only cookies. Do not consume its state on another host.
+  const redirectOrigin = new URL(state.redirectUri).origin;
+  if ((isWorkerWebOrigin(url.origin) || isWorkerWebOrigin(redirectOrigin)) && redirectOrigin !== url.origin) {
+    throw new OAuthError('oauth_state', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
+  }
   const transactionValid = await verifyOAuthTransactionCookie(
     request,
     env,
@@ -65,6 +86,8 @@ export async function completeGoogleAuthorization(
     state.purpose,
   );
   if (!transactionValid) throw new OAuthError('oauth_transaction', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
+  const credentials = googleWebCredentials(env, redirectOrigin);
+  const clientSecret = credentials.clientSecret();
   const consumedState = await consumeOAuthState(env, stateParam);
   if (!consumedState || consumedState.provider !== 'google' || consumedState.purpose !== 'login' || !consumedState.redirectUri) {
     throw new OAuthError('oauth_state', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
@@ -75,8 +98,8 @@ export async function completeGoogleAuthorization(
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       code,
-      client_id: requiredSecret(env, 'GOOGLE_CLIENT_ID'),
-      client_secret: requiredSecret(env, 'GOOGLE_CLIENT_SECRET'),
+      client_id: credentials.clientId,
+      client_secret: clientSecret,
       redirect_uri: consumedState.redirectUri,
       grant_type: 'authorization_code',
       code_verifier: consumedState.verifier,
@@ -84,7 +107,7 @@ export async function completeGoogleAuthorization(
   });
   if (!response.ok) throw new OAuthError('oauth_exchange', 'Không thể hoàn tất đăng nhập Google.');
   const tokens = await response.json() as { id_token?: string };
-  const claims = await verifyGoogleIdToken(tokens.id_token, env, consumedState.nonce, dependencies);
+  const claims = await verifyGoogleIdToken(tokens.id_token, env, consumedState.nonce, dependencies, credentials.clientId);
   const identity = await resolveOrCreateGoogleIdentity(env, claims);
   const session = await createSession(env, {
     userId: identity.user_id,
@@ -102,7 +125,7 @@ export async function resolveOrCreateGoogleIdentity(
   env: CloudflareEnvLike,
   claims: Record<string, unknown>,
   now = new Date().toISOString(),
-): Promise<{ identity_id: string; user_id: string; role: 'user' | 'ctv' | 'admin' }> {
+): Promise<{ identity_id: string; user_id: string; role: 'user' | 'admin' }> {
   const googleClaims = {
     ...claims,
     iss: canonicalGoogleIssuer(claims.iss),
@@ -199,6 +222,7 @@ export async function verifyGoogleIdToken(
   env: CloudflareEnvLike,
   expectedNonce: string,
   dependencies: { fetchImpl?: typeof fetch; nowEpochSeconds?: number } = {},
+  expectedClientId = requiredSecret(env, 'GOOGLE_CLIENT_ID'),
 ): Promise<Record<string, unknown>> {
   const [encodedHeader, encodedPayload, encodedSignature] = String(token || '').split('.');
   if (!encodedHeader || !encodedPayload || !encodedSignature) {
@@ -228,7 +252,7 @@ export async function verifyGoogleIdToken(
   );
   const now = dependencies.nowEpochSeconds ?? Math.floor(Date.now() / 1000);
   if (!valid || !GOOGLE_ISSUERS.has(String(claims.iss)) ||
-      claims.aud !== requiredSecret(env, 'GOOGLE_CLIENT_ID') ||
+      claims.aud !== expectedClientId ||
       Number(claims.exp) < now || Number(claims.iat) > now + 60 ||
       claims.nonce !== expectedNonce || !claims.sub) {
     throw new OAuthError('invalid_id_token', 'Google ID token không hợp lệ.');
@@ -236,8 +260,8 @@ export async function verifyGoogleIdToken(
   return claims;
 }
 
-function findGoogleIdentity(env: CloudflareEnvLike, claims: Record<string, unknown>) {
-  return env.DB.prepare(`
+async function findGoogleIdentity(env: CloudflareEnvLike, claims: Record<string, unknown>) {
+  const row = await env.DB.prepare(`
     SELECT i.id AS identity_id, i.user_id, u.role
     FROM auth_identities i
     JOIN app_users u ON u.id = i.user_id
@@ -245,7 +269,9 @@ function findGoogleIdentity(env: CloudflareEnvLike, claims: Record<string, unkno
       AND i.provider = 'google' AND i.provider_subject = ?
     ORDER BY CASE WHEN i.issuer = ? THEN 0 ELSE 1 END
     LIMIT 1
-  `).bind(String(claims.sub), String(claims.iss)).first<{ identity_id: string; user_id: string; role: 'user' | 'ctv' | 'admin' }>();
+  `).bind(String(claims.sub), String(claims.iss)).first<{ identity_id: string; user_id: string; role: string }>();
+  if (!row) return null;
+  return { ...row, role: (row.role === 'admin' ? 'admin' : 'user') as 'user' | 'admin' };
 }
 
 function verifiedEmail(claims: Record<string, unknown>): string | null {

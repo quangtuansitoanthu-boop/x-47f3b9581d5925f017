@@ -3,6 +3,7 @@
   import { PRACTICE_TYPES, type PracticeLog, type PracticeType } from '$lib/domain/practice/logs';
   import { getVietnamIsoDate } from '$lib/domain/practice/stats';
   import { manualPracticeLogCopy } from '$lib/i18n/manual-practice-log';
+  import { localizeCampaignDescription, localizeCampaignTitle } from '$lib/i18n/practice-campaigns';
   import type { PracticeCampaign } from '$lib/browser/practice-community';
 
   interface Props {
@@ -239,7 +240,7 @@
               <option value="">{isEn ? 'Personal practice (no campaign)' : 'Tu tập cá nhân (không chọn chiến dịch)'}</option>
               {#each activeCampaigns as campaign}
                 <option value={campaign.id}>
-                  🎯 {campaign.title} {campaign.joined ? (isEn ? '✓ (Joined)' : '✓ (Đã tham gia)') : ''}
+                  🎯 {localizeCampaignTitle(campaign.title, isEn, campaign.id)} {campaign.joined ? (isEn ? '✓ (Joined)' : '✓ (Đã tham gia)') : ''}
                 </option>
               {/each}
             </select>
@@ -247,7 +248,7 @@
               <div class="tt-campaign-hint">
                 <span class="tt-campaign-hint__badge">{isEn ? 'Campaign' : 'Chiến dịch'}</span>
                 <span class="tt-campaign-hint__text">
-                  {selectedCampaign.description || `${isEn ? 'Goal:' : 'Mục tiêu:'} ${selectedCampaign.goalValue.toLocaleString(isEn ? 'en-US' : 'vi-VN')} ${selectedCampaign.metric === 'count' ? (isEn ? 'counts' : 'biến') : (isEn ? 'sessions' : 'lượt')}`}
+                  {localizeCampaignDescription(selectedCampaign.description, isEn, selectedCampaign.id) || `${isEn ? 'Goal:' : 'Mục tiêu:'} ${selectedCampaign.goalValue.toLocaleString(isEn ? 'en-US' : 'vi-VN')} ${selectedCampaign.metric === 'count' ? (isEn ? 'counts' : 'biến') : (isEn ? 'sessions' : 'lượt')}`}
                 </span>
               </div>
               {#if !authenticated}

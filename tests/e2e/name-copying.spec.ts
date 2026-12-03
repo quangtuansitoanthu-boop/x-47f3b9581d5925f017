@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { loginAsMember } from './runtime-helpers';
+import { deferStartupNotification, loginAsMember } from './runtime-helpers';
+
+test.beforeEach(async ({ page }) => {
+  await deferStartupNotification(page);
+});
 
 for (const theme of ['light', 'dark']) {
   test(`name-copying sample text remains readable (${theme})`, async ({ page }) => {
@@ -33,13 +37,34 @@ test('valid name copying shows a check and advances after Vietnamese composition
   const first = page.locator('#name-line-0');
   const second = page.locator('#name-line-1');
   await expect(first).toBeEnabled();
-  for (const incorrect of ['nam mo a di da phat', 'Nam mô A Di Đà Phát', 'Nam mô Địa Tạng Vương Bồ Tát']) {
+  for (const incorrect of ['Nam mô A Di Đà Pháp', 'Nam mô Địa Tạng Vương Bồ Tát']) {
+    await first.focus();
     await first.fill(incorrect);
     await expect(page.getByRole('img', { name: 'Đạt chuẩn', exact: true })).toHaveCount(0);
     await expect(page.locator('.name-copying .total')).toContainText('0 danh hiệu');
     await first.press('Enter');
-    await expect(first).toBeFocused();
+    await expect(second).toBeFocused();
+    await expect(page.locator('.line-mismatch-toast')).toContainText('Câu 1 chưa đúng danh hiệu mẫu');
+    // Mỗi tình huống Enter độc lập phải qua 400 ms chống chuyển liên tiếp hai dòng.
+    const manualAdvanceObservedAt = await page.evaluate(() => Date.now());
+    await page.waitForFunction(since => Date.now() - since >= 400, manualAdvanceObservedAt);
   }
+  // The last word without accents remains editable until the user commits it.
+  await first.fill('nam mo a di da phat');
+  await expect(first).toHaveValue('NAM MÔ A DI ĐÀ phat');
+  await expect(page.getByRole('img', { name: 'Đạt chuẩn', exact: true })).toHaveCount(0);
+  await first.press('Enter');
+  await expect(first).toHaveValue('NAM MÔ A DI ĐÀ PHẬT');
+  await expect(second).toBeFocused();
+  await expect(page.locator('.line-mismatch-toast')).toHaveCount(0);
+  await first.fill('Nam mô A Di Đà Phát');
+  await expect(first).toHaveValue('NAM MÔ A DI ĐÀ Phát');
+  await expect(first).toBeFocused();
+  await expect(page.getByRole('img', { name: 'Đạt chuẩn', exact: true })).toHaveCount(0);
+  await first.press('Space');
+  await expect(first).toHaveValue('NAM MÔ A DI ĐÀ PHẬT');
+  await expect(page.getByRole('img', { name: 'Đạt chuẩn', exact: true })).toHaveCount(1);
+  await first.focus();
   await first.fill('Nam mô A Di Đà');
   await expect(first).toBeFocused();
   await expect(page.getByRole('img', { name: 'Đạt chuẩn', exact: true })).toHaveCount(0);
@@ -56,13 +81,42 @@ test('valid name copying shows a check and advances after Vietnamese composition
   await expect(page.locator('#name-line-2')).toBeFocused();
   await expect(page.getByRole('img', { name: 'Đạt chuẩn', exact: true })).toHaveCount(2);
   await expect(page.locator('.name-copying .total')).toContainText('2 danh hiệu');
-  await first.fill('Nam mô A Di Đà Phát');
+  await first.focus();
+  await first.fill('Nam mô A Di Đà Pháp');
   await expect(page.getByRole('img', { name: 'Đạt chuẩn', exact: true })).toHaveCount(1);
   await expect(page.locator('.name-copying .total')).toContainText('1 danh hiệu');
+  const autoAdvanceObservedAt = await page.evaluate(() => Date.now());
+  await page.waitForFunction(since => Date.now() - since >= 400, autoAdvanceObservedAt);
   await first.press('Enter');
-  await expect(first).toBeFocused();
+  await expect(second).toBeFocused();
+  await expect(page.locator('.line-mismatch-toast')).toContainText('Câu 1 chưa đúng danh hiệu mẫu');
+  await first.focus();
   await first.fill('Nam mô A Di Đà Phật');
   await expect(page.getByRole('img', { name: 'Đạt chuẩn', exact: true })).toHaveCount(2);
+});
+
+test('simulated non-composing Telex keeps Phât on its line until the final j tone update', async ({ page }) => {
+  await page.goto('/tu-tap/chep-danh-hieu', { waitUntil: 'domcontentloaded' });
+  const first = page.locator('#name-line-0');
+  const second = page.locator('#name-line-1');
+  await expect(first).toBeEnabled();
+  await first.focus();
+  for (const [syllable, data] of [['p', 'p'], ['ph', 'h'], ['pha', 'a'], ['phâ', 'a'], ['phât', 't'], ['phật', 'j']]) {
+    await first.evaluate((field: HTMLInputElement, { syllable, data }) => {
+      field.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertText', data, isComposing: false }));
+      field.value = `NAM MÔ A DI ĐÀ ${syllable}`;
+      field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data, isComposing: false }));
+    }, { syllable, data });
+    if (syllable !== 'phật') {
+      await expect(first).toBeFocused();
+      await expect(first).toHaveValue(`NAM MÔ A DI ĐÀ ${syllable}`);
+      await expect(page.getByRole('img', { name: 'Đạt chuẩn', exact: true })).toHaveCount(0);
+    }
+    await expect(second).toHaveValue('');
+  }
+  await expect(first).toHaveValue('NAM MÔ A DI ĐÀ PHẬT');
+  await expect(second).toBeFocused();
+  await expect(page.getByRole('img', { name: 'Đạt chuẩn', exact: true })).toHaveCount(1);
 });
 
 test('name copying works offline and blocks pasted text without losing drafts', async ({ page, context }) => {
@@ -139,16 +193,18 @@ test('name copying leaves space for the native header when the viewport shrinks'
   await expect(page.locator('#name-line-0')).toBeEnabled();
   await page.evaluate(() => document.documentElement.dataset.nativeApp = 'true');
   await expect.poll(async () => {
-    const header = await page.locator('.tt-topbar').boundingBox();
+    const header = await page.getByRole('navigation', { name: 'Tu Tập Phật Pháp', exact: true }).boundingBox();
     const content = await page.locator('.name-copying h1').boundingBox();
     return content!.y >= header!.y + header!.height;
   }).toBe(true);
   await page.setViewportSize({ width: 375, height: 500 });
   await page.locator('#name-line-0').fill('Nam mô A Di Đà Phật');
   await expect(page.locator('#name-line-1')).toBeFocused();
-  const input = await page.locator('#name-line-1').boundingBox();
-  const nav = await page.getByRole('navigation', { name: 'Điều hướng nhanh' }).boundingBox();
-  expect(input!.y + input!.height).toBeLessThanOrEqual(nav!.y);
+  await expect.poll(async () => {
+    const input = await page.locator('#name-line-1').boundingBox();
+    const nav = await page.getByRole('navigation', { name: 'Điều hướng nhanh' }).boundingBox();
+    return input!.y + input!.height - nav!.y;
+  }).toBeLessThanOrEqual(0);
 });
 
 test('name copying rolls over successive rounds from a post-reset draft, retains receipts and makes no practice requests', async ({ page }) => {
@@ -203,6 +259,10 @@ test('name copying rolls over successive rounds from a post-reset draft, retains
   await page.locator('#name-line-0').fill('sai danh hiệu');
   await expect(total).toContainText('2 danh hiệu');
   await page.locator('#name-line-0').fill(phrase);
+  await expect(page.locator('#name-line-1')).toBeFocused();
+  // Câu đúng đã tự chuyển dòng; kiểm tra Enter riêng sau 400 ms chặn nhảy hai dòng.
+  const autoAdvanceObservedAt = await page.evaluate(() => Date.now());
+  await page.waitForFunction(since => Date.now() - since >= 400, autoAdvanceObservedAt);
   await page.locator('#name-line-0').press('Enter');
   await expect(page.locator('#name-line-1')).toBeFocused();
   for (let i = 1; i < 107; i++) await page.locator(`#name-line-${i}`).fill(phrase);
@@ -259,7 +319,8 @@ for (const width of [375, 1440]) {
       await expect(page.locator('.name-copying .back')).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Quay lại', exact: true })).toHaveCount(1);
       const contentBox = await page.locator('.name-copying h1').boundingBox();
-      const headerBox = await page.locator('.tt-topbar').boundingBox();
+      const header = page.getByRole('navigation', { name: 'Tu Tập Phật Pháp', exact: true });
+      const headerBox = await header.boundingBox();
       expect(contentBox!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: `test-results/name-copying-${width}-${dark ? 'dark' : 'light'}.png` });
@@ -272,7 +333,7 @@ for (const width of [375, 1440]) {
       const inputBox = await page.locator('#name-line-0').boundingBox();
       expect(inputBox!.y + inputBox!.height).toBeLessThanOrEqual(844 - (width === 375 ? 62 : 0));
       await page.screenshot({ path: `test-results/name-copying-input-${width}-${dark ? 'dark' : 'light'}.png` });
-      await page.locator('.tt-topbar .tt-back-btn').click();
+      await header.getByRole('button', { name: 'Quay lại', exact: true }).click();
       await expect(page).toHaveURL(/\/tu-tap$/);
       await page.goto('/tu-tap/chep-danh-hieu');
       await expect(page.locator('#name-line-0')).toHaveValue('NAM MÔ A DI ĐÀ PHẬT');

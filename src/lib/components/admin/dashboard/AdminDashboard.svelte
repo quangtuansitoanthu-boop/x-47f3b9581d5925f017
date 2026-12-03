@@ -197,7 +197,7 @@
         <div class="admin-hub-card__body">
           <h3>Quản lý thành viên</h3>
           <p>{numberFormat.format(dashboard.members.members)} tài khoản</p>
-          <span class="admin-hub-card__sub">{dashboard.members.collaborators} CTV · {dashboard.members.admins} Quản trị viên</span>
+          <span class="admin-hub-card__sub">{dashboard.members.users} Thành viên · {dashboard.members.admins} Quản trị viên</span>
         </div>
         <span class="admin-hub-card__arrow">→</span>
       </a>

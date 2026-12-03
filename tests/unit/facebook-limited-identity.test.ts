@@ -138,14 +138,18 @@ it('refuses a suspended Facebook account without inserting a session', async () 
   expect(db.executions.some(({ sql }) => sql.startsWith('INSERT INTO auth_sessions'))).toBe(false);
 });
 
-it.each(['admin', 'ctv'] as const)('preserves the persisted %s role rather than accepting the client role', async role => {
-  db.account!.role = role;
-  const response = await login('verified@example.test', 'user');
-  expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({ user: { role } });
-  expect(db.account!.role).toBe(role);
-  expect(db.executions).toHaveLength(4);
-  expect(db.sessions).toHaveLength(1);
+it('preserves persisted admin role and normalizes legacy persisted ctv role to user', async () => {
+  db.account!.role = 'admin';
+  const adminRes = await login('verified@example.test', 'user');
+  expect(adminRes.status).toBe(200);
+  expect(await adminRes.json()).toMatchObject({ user: { role: 'admin' } });
+  expect(db.account!.role).toBe('admin');
+
+  db.account!.role = 'ctv';
+  const legacyRes = await login('verified@example.test', 'admin');
+  expect(legacyRes.status).toBe(200);
+  expect(await legacyRes.json()).toMatchObject({ user: { role: 'user' } });
+  expect(db.sessions).toHaveLength(2);
 });
 
 it('returns link_required for a verified email collision without provisioning or issuing a session', async () => {

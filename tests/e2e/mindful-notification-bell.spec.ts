@@ -1,10 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { loginAsMember, settleClient, TEST_MEMBER_ID } from './runtime-helpers';
+import { deferStartupNotification, loginAsMember, settleClient, TEST_MEMBER_ID } from './runtime-helpers';
 import { MINDFUL_REACTION_TEMPLATES } from '../../src/lib/contracts/mindful-community';
 
 const inboxPath = '/api/practice/mindful-notifications';
 const errors = new WeakMap<Page, string[]>();
-test.beforeEach(({ page }) => {
+test.beforeEach(async ({ page }) => {
+  await deferStartupNotification(page);
   const messages: string[] = []; errors.set(page, messages);
   page.on('pageerror', error => messages.push(error.message));
 });
@@ -12,6 +14,24 @@ test.afterEach(({ page }) => { expect(errors.get(page)).toEqual([]); });
 const notification = (id: string, kind: 'repentance' | 'good_deed' = 'repentance', nickname = 'Diệu Âm') => ({
   id, postId: `post-${id}`, kind, nickname, templateId: MINDFUL_REACTION_TEMPLATES[kind][0].id,
   text: MINDFUL_REACTION_TEMPLATES[kind][0].text, createdAt: new Date().toISOString(),
+});
+
+test('the notification bell keeps keyboard focus in its dialog and restores it on close', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/tu-tap');
+  await settleClient(page);
+  const bell = page.locator('.notification-bell-btn');
+  const panel = page.locator('.notification-popover');
+  await bell.press('Enter');
+  await expect(panel).toBeFocused();
+  const controls = panel.locator('button:visible:enabled');
+  await page.keyboard.press('Shift+Tab');
+  await expect(controls.last()).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(controls.first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(bell).toBeFocused();
 });
 
 test('a guest opens existing reminders without requesting account notifications', async ({ page }) => {
@@ -27,8 +47,10 @@ test('a guest opens existing reminders without requesting account notifications'
 for (const width of [375, 1440]) {
   test(`account notifications reuse the initial query and mark read locally at ${width}px`, async ({ page }, info) => {
     await loginAsMember(page); await page.setViewportSize({ width, height: 900 });
+    const prayer = notification(randomUUID());
+    const rejoice = notification(randomUUID(), 'good_deed', 'Minh Tâm');
     let reads = 0;
-    await page.route(`**${inboxPath}*`, route => { reads++; return route.fulfill({ json: { enabled: true, items: [notification('prayer'), notification('rejoice', 'good_deed', 'Minh Tâm')], nextCursor: null } }); });
+    await page.route(`**${inboxPath}*`, route => { reads++; return route.fulfill({ json: { enabled: true, items: [prayer, rejoice], nextCursor: null } }); });
     await page.goto('/tu-tap'); await settleClient(page);
     await expect.poll(() => reads).toBe(1);
     await page.locator('.notification-bell-btn').click();
@@ -40,10 +62,11 @@ for (const width of [375, 1440]) {
     await page.locator('.notification-popover .mark-all-btn').click();
     await expect(rows.filter({ has: page.locator('.item-unread-dot') })).toHaveCount(0);
     expect(reads).toBe(1);
-    expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '[]'), `quangtu_notifications_read_${TEST_MEMBER_ID}`)).toEqual(expect.arrayContaining(['mindful-reaction:prayer', 'mindful-reaction:rejoice']));
+    expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '[]'), `quangtu_notifications_read_${TEST_MEMBER_ID}`)).toEqual(expect.arrayContaining([`mindful-reaction:${prayer.id}`, `mindful-reaction:${rejoice.id}`]));
     await page.locator('.notification-popover .close-popover-btn').click();
-    await page.getByRole('button', { name: 'Giao diện Sáng/Tối', exact: true }).click();
+    await page.getByRole('button', { name: 'Chuyển sang chế độ tối', exact: true }).click();
     await page.locator('.notification-bell-btn').click();
+    await page.getByRole('tab', { name: 'Tất cả', exact: true }).click();
     await expect(rows).toHaveCount(2);
     await page.screenshot({ path: info.outputPath('account-notifications-dark.png'), animations: 'disabled' });
     expect(reads).toBe(1);
@@ -168,4 +191,40 @@ test('a late old-account response cannot enter a newly resolved account inbox', 
   await expect(page.locator('.mindful-item')).toContainText('Current nickname B');
   await expect(page.locator('.notification-popover')).not.toContainText('Private old nickname A');
   expect(reads).toBe(2);
+});
+
+test('notification popover stays within viewport and above bottom nav on short mobile portrait and landscape', async ({ page }, info) => {
+  await loginAsMember(page);
+  const many = Array.from({ length: 10 }, (_, idx) => notification(`many-${idx}`, idx % 2 === 0 ? 'repentance' : 'good_deed', `Đạo hữu ${idx + 1}`));
+  await page.route(`**${inboxPath}*`, route => route.fulfill({ json: { enabled: true, items: many, nextCursor: null } }));
+
+  for (const vp of [{ name: 'mobile-portrait', width: 375, height: 667 }, { name: 'mobile-landscape', width: 667, height: 375 }]) {
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await page.goto('/tu-tap'); await settleClient(page);
+    await page.locator('.notification-bell-btn').click();
+    const popover = page.locator('.notification-popover');
+    await expect(popover).toBeVisible();
+    await page.screenshot({ path: info.outputPath(`notification-fit-${vp.name}.png`), animations: 'disabled' });
+    const metrics = await popover.evaluate((node) => {
+      const rect = node.getBoundingClientRect();
+      const centerBottom = document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 6);
+      return {
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+        vw: window.innerWidth,
+        vh: window.innerHeight,
+        horizontalOverflow: node.scrollWidth > node.clientWidth + 1,
+        coveredAtBottom: !(centerBottom && node.contains(centerBottom)),
+      };
+    });
+    expect(metrics.left).toBeGreaterThanOrEqual(0);
+    expect(metrics.right).toBeLessThanOrEqual(metrics.vw + 1);
+    expect(metrics.top).toBeGreaterThanOrEqual(0);
+    expect(metrics.bottom).toBeLessThanOrEqual(metrics.vh + 1);
+    expect(metrics.horizontalOverflow).toBe(false);
+    expect(metrics.coveredAtBottom).toBe(false);
+    await page.locator('.notification-popover .close-popover-btn').click();
+  }
 });

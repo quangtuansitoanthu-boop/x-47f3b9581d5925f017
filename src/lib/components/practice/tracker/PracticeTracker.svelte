@@ -295,7 +295,7 @@
   :global([data-theme="dark"]) .tracker-entry-icon { color:var(--practice-card-blue-end); }
   dialog.tt-modal-overlay,dialog.tt-overlay{box-sizing:border-box;width:100%;max-width:none;height:100%;max-height:none;margin:0;border:0;color:var(--text)}
   dialog::backdrop{background:transparent}
-  .tt-modal-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:max(16px,var(--app-safe-top,0px)) 12px max(16px,env(safe-area-inset-bottom,0px));background:#0007;backdrop-filter:blur(4px)}
+  .tt-modal-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:max(16px,var(--app-safe-top,0px)) 12px max(16px,env(safe-area-inset-bottom,0px));background:#0007;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
   .tt-modal-container{width:100%;max-width:var(--practice-dialog-width);height:var(--practice-dialog-height);max-height:100%;min-height:0;display:flex;flex-direction:column}
   .tt-tracker__card{height:100%;--tracker-accent:#4a5979;display:flex;flex-direction:column;min-height:0;max-height:calc(100dvh - max(16px,var(--app-safe-top,0px)) - max(16px,env(safe-area-inset-bottom,0px)));overflow:hidden;border:1px solid var(--border2);border-radius:22px;background:var(--bg);color:var(--text);font-family:var(--font-app);box-shadow:var(--shadow-xl)}
   :global([data-theme="dark"]) .tt-tracker__card{--tracker-accent:#bdc9e5}

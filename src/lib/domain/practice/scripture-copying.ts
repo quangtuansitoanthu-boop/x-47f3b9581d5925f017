@@ -3,35 +3,54 @@ export const COPYING_BOOKS = [
   { id: 'dia-tang', title: 'Kinh Địa Tạng Bồ Tát Bổn Nguyện', count: 13, unit: 'phẩm' },
   { id: 'phap-hoa', title: 'Kinh Diệu Pháp Liên Hoa', count: 28, unit: 'phẩm' },
   { id: 'lang-nghiem', title: 'Kinh Thủ Lăng Nghiêm', count: 10, unit: 'quyển' },
+  { id: 'duoc-su', title: 'KINH DƯỢC SƯ', count: 1, unit: 'quyển' },
 ] as const;
 export type CopyBookId = typeof COPYING_BOOKS[number]['id'];
-export interface CopyBook { id: string; title: string; articleId: string; version: string; chapters: CopyChapter[] }
+export interface CopyBook { id: string; title: string; articleId: string; version: string; chapters: CopyChapter[]; layouts?: number[][][][] }
 export interface CopyChapter { number: number; title: string; blocks: string[] }
 export interface CopyIssue { kind: 'wrong' | 'missing' | 'extra'; expected: string; actual: string; start: number; end: number }
 export const COPY_NOTICE = 'Bản chép được tự lưu trên thiết bị này. Chỉ khi bạn bấm “Lưu lên hệ thống”, phần đã chép mới được lưu vào tài khoản và yêu cầu đăng nhập. Gỡ ứng dụng hoặc xóa dữ liệu ứng dụng/dữ liệu trang web có thể làm mất phần chưa lưu lên hệ thống.';
 export function normalizeCopyText(text: string): string { return tokens(copySourceText(text)).map(token => token.key).join(' '); }
 export function isBlockedCopyInput(type: string): boolean { return /^insertFrom(Paste|Drop)/u.test(type); }
+function copyNoteDepth(character: string, depth: number): number {
+  if (character === '(' || character === '（') return depth + 1;
+  if (character === ')' || character === '）') return Math.max(0, depth - 1);
+  return depth;
+}
+
 /** Mask optional instructions without changing original textarea selection offsets. */
-function withoutCopyNotes(text: string): string {
+const COPY_DECORATION_PATTERN = /-{2,}o0o-{2,}/giu;
+
+/** Mask only balanced parenthesized notes while leaving decorative dividers intact. */
+export function maskParenthesizedNotes(text: string, replacement = ' '): string {
   let depth = 0;
   return text.split('').map(character => {
-    if (character === '(' || character === '（') { depth++; return ' '; }
-    if ((character === ')' || character === '）') && depth > 0) { depth--; return ' '; }
-    return depth > 0 ? ' ' : character;
+    const inside = depth > 0;
+    depth = copyNoteDepth(character, depth);
+    return inside || depth > 0 ? replacement : character;
   }).join('');
 }
+
+export function withoutCopyNotes(text: string, replacement = ' '): string {
+  return maskParenthesizedNotes(text, replacement).replace(COPY_DECORATION_PATTERN, match => replacement.repeat(match.length));
+}
+
+export function hasOpenCopyNote(text: string): boolean {
+  let depth = 0;
+  for (const character of text) depth = copyNoteDepth(character, depth);
+  return depth > 0;
+}
+
 function tokens(text: string) {
   return [...withoutCopyNotes(text).matchAll(/[\p{L}\p{M}\p{N}]+/gu)].map(m => ({ value: m[0].normalize('NFC'), key: m[0].normalize('NFC').toLowerCase(), start: m.index!, end: m.index! + m[0].length }));
 }
 /** Bounded token alignment avoids a missing word turning every later word red. */
 export function compareCopy(expected: string, actual: string, full = false): { complete: boolean; issues: CopyIssue[] } {
   expected = copySourceText(expected);
-  const complete = normalizeCopyText(expected) === normalizeCopyText(actual);
-  if (complete) return { complete, issues: [] };
   const a = tokens(expected), b = tokens(actual);
-  // A copying block is <=160 tokens. Reject pathological pasted/programmatic input
-  // without constructing an unbounded quadratic matrix.
-  if (a.length > 240 || b.length > 320) return { complete: false, issues: [{ kind: 'extra', expected: '', actual: 'Đoạn nhập quá dài', start: 0, end: actual.length }] };
+  if (a.length === b.length && a.every((token, index) => token.key === b[index].key)) return { complete: true, issues: [] };
+  // Match the completion scorer limit, including longer bundled source blocks.
+  if (a.length > 640 || b.length > 640) return { complete: false, issues: [{ kind: 'extra', expected: '', actual: 'Đoạn nhập quá dài', start: 0, end: actual.length }] };
   const width = b.length + 1;
   const matrix = new Uint16Array((a.length + 1) * width);
   for (let i = 0; i <= a.length; i++) matrix[i * width] = i;
@@ -44,7 +63,10 @@ export function compareCopy(expected: string, actual: string, full = false): { c
   // Partial typing compares to the best matching prefix; tail remains unwritten.
   if (!full) {
     i = 0;
-    for (let k = 1; k <= a.length; k++) if (matrix[k * width + j] < matrix[i * width + j]) i = k;
+    for (let k = 1; k <= a.length; k++) {
+      const cost = matrix[k * width + j], best = matrix[i * width + j];
+      if (cost < best || (cost === best && Math.abs(k - j) < Math.abs(i - j))) i = k;
+    }
   }
   const issues: CopyIssue[] = [];
   while (i || j) {
@@ -59,5 +81,5 @@ export function compareCopy(expected: string, actual: string, full = false): { c
       issues.push({ kind: 'extra', expected: '', actual: b[j - 1].value, start: b[j - 1].start, end: b[j - 1].end }); j--;
     }
   }
-  return { complete, issues: issues.reverse() };
+  return { complete: false, issues: issues.reverse() };
 }

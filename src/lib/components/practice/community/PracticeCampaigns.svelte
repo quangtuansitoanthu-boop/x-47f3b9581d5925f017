@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Check, LogOut, Target, UsersRound } from '@lucide/svelte';
   import type { PracticeCampaign } from '$lib/browser/practice-community';
+  import { localizeCampaignDescription, localizeCampaignTitle } from '$lib/i18n/practice-campaigns';
   import { getLocaleContext } from '$lib/stores/locale.svelte';
 
   interface Props {
@@ -49,12 +50,14 @@
   {#if campaigns.length}
     <div class="practice-campaigns__list">
       {#each campaigns as campaign (campaign.id)}
+        {@const displayTitle = localizeCampaignTitle(campaign.title, isEn, campaign.id)}
+        {@const displayDescription = localizeCampaignDescription(campaign.description, isEn, campaign.id)}
         <article>
           <div class="practice-campaigns__heading">
-            <div><span>{metricLabel(campaign.metric)}</span><h3 id={`practice-campaign-title-${campaign.id}`}>{campaign.title}</h3></div>
+            <div><span>{metricLabel(campaign.metric)}</span><h3 id={`practice-campaign-title-${campaign.id}`}>{displayTitle}</h3></div>
             {#if campaign.joined}<span class="practice-campaigns__joined"><Check aria-hidden="true" size={13} strokeWidth={2.4} /> {isEn ? 'Joined' : 'Đã tham gia'}</span>{/if}
           </div>
-          {#if campaign.description}<p>{campaign.description}</p>{/if}
+          {#if displayDescription}<p>{displayDescription}</p>{/if}
           <div class="practice-campaigns__progress">
             <div><strong>{formatValue(campaign, campaign.contributionValue)}</strong><span>{isEn ? 'of' : 'trên'} {formatValue(campaign, campaign.goalValue)}</span></div>
             <progress aria-labelledby={`practice-campaign-title-${campaign.id}`} aria-valuetext={`${formatValue(campaign, campaign.contributionValue)} ${isEn ? 'of' : 'trên'} ${formatValue(campaign, campaign.goalValue)} ${campaign.metric === 'duration_seconds' ? '' : metricLabel(campaign.metric)}`.trim()} value={Math.min(campaign.contributionValue, campaign.goalValue)} max={campaign.goalValue}>{Math.min(100, Math.round(campaign.contributionValue / campaign.goalValue * 100))}%</progress>
@@ -67,7 +70,7 @@
               type="button"
               disabled={busyCampaignId !== null}
               aria-describedby={errorCampaignId === campaign.id && errorMessage ? `campaign-error-${campaign.id}` : undefined}
-              aria-label={!authenticated ? (isEn ? `Log in to join campaign ${campaign.title}` : `Đăng nhập để tham gia chiến dịch ${campaign.title}`) : campaign.joined ? (isEn ? `Leave campaign ${campaign.title}` : `Rời chiến dịch ${campaign.title}`) : (isEn ? `Join campaign ${campaign.title}` : `Tham gia chiến dịch ${campaign.title}`)}
+              aria-label={!authenticated ? (isEn ? `Log in to join campaign ${displayTitle}` : `Đăng nhập để tham gia chiến dịch ${displayTitle}`) : campaign.joined ? (isEn ? `Leave campaign ${displayTitle}` : `Rời chiến dịch ${displayTitle}`) : (isEn ? `Join campaign ${displayTitle}` : `Tham gia chiến dịch ${displayTitle}`)}
               onclick={() => onMembership(campaign)}
             >
               {#if campaign.joined}<LogOut aria-hidden="true" size={15} strokeWidth={2} />{/if}

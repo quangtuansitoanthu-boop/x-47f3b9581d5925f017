@@ -10,7 +10,7 @@
   import { LEGACY_LOCAL_STORAGE_KEYS } from '$lib/browser/storage-contract';
   import { clearBrowserSession, clearLocalSession, refreshBrowserSession, getBrowserSessionSnapshot, SESSION_CHANGE_EVENT } from '$lib/stores/session.svelte';
   import { isNativeApp, nativePlatform } from '$lib/browser/native-platform';
-  import { loginWithGoogleNative, loginWithFacebookNative, loginWithAppleNative, logoutNativeAuth } from '$lib/browser/native-auth';
+  import { loginWithGoogleNative, loginWithAppleNative, logoutNativeAuth } from '$lib/browser/native-auth';
   import { beginNativeAuthMutation } from '$lib/browser/native-auth-transaction';
 
   import { getLocaleContext } from '$lib/stores/locale.svelte';
@@ -22,7 +22,7 @@
       user: null | {
         id?: string;
         displayName: string;
-        role: 'user' | 'ctv' | 'admin';
+        role: 'user' | 'admin';
         email?: string;
         avatarUrl?: string;
       };
@@ -75,9 +75,7 @@
   const roleLabel = $derived(
     session.user?.role === 'admin'
       ? t.profile.roleAdmin
-      : session.user?.role === 'ctv'
-        ? t.profile.roleCtv
-        : t.profile.roleMember
+      : t.profile.roleMember
   );
 
   function setContentModalSuspended(suspended: boolean): void {
@@ -186,7 +184,7 @@
         method: 'POST',
         signal: request.signal,
         headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken },
-        body: JSON.stringify({ preserveSessionCookie: true })
+        body: JSON.stringify({ preserveSessionCookie: !isNativeApp() })
       });
       if (!current() || request.signal.aborted) return;
       if (!response.ok) throw new Error('logout_failed');
@@ -328,7 +326,7 @@
         <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
       </button>
       <div class="login-brand">
-        <img src="/assets/branding/tu-tap-logo.png" alt="Tu tập cùng Quang Từ" width="56" height="56" />
+        <img src="/assets/branding/temple-icon-192.png" alt="Tu Tập Phật Pháp" width="56" height="56" />
         <h2 id="shared-login-title">{t.session.loginTitle}</h2>
         <p>{t.session.loginDesc}</p>
       </div>
@@ -355,29 +353,6 @@
         >
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.16v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.16C1.43 8.55 1 10.22 1 12s.43 3.45 1.16 4.93l3.68-2.84z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.16 7.07l3.68 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
           {t.session.loginWithGoogle}
-        </button>
-        <button
-          type="button"
-          class="facebook"
-          disabled={busy}
-          onclick={async (e) => {
-            if (busy) return;
-            error = '';
-            if (isNativeApp()) {
-              e.preventDefault();
-              busy = true;
-              try {
-                const res = await loginWithFacebookNative();
-                if (alive && res.error) error = res.error;
-              } catch { if (alive) error = SESSION_VERIFICATION_UNAVAILABLE[localeStore.current]; }
-              finally { if (alive) busy = false; }
-            } else {
-              window.location.href = `/api/auth/facebook?returnTo=${encodeURIComponent(location.pathname + location.search)}`;
-            }
-          }}
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13.5 22v-9h3l.45-3.5H13.5V7.27c0-1.01.28-1.7 1.73-1.7h1.85V2.44a24.8 24.8 0 0 0-2.7-.14c-2.67 0-4.5 1.63-4.5 4.62V9.5h-3V13h3v9h3.62Z"/></svg>
-          {t.session.loginWithFacebook || 'Đăng nhập bằng Facebook'}
         </button>
         {#if isNativeApp() && nativePlatform() === 'ios'}
           <button
@@ -436,8 +411,8 @@
         <a class="account-progress-link" href="/tien-do-tu-tap" onclick={closeModal}>{t.session.viewVerifiedProgress || 'Xem tiến độ tu tập đã xác minh'}</a>
       </section>
 
-      {#if session.user.role === 'admin' || session.user.role === 'ctv'}
-        <a class="account-admin-link" href={session.user.role === 'admin' ? '/admin' : '/admin/books'}>{t.session.openAdminArea}</a>
+      {#if session.user.role === 'admin'}
+        <a class="account-admin-link" href="/admin">{t.session.openAdminArea}</a>
       {/if}
       <button class="account-logout" type="button" onclick={(event) => showLogoutConfirm(event.currentTarget)}>{t.profile.logout}</button>
     </div>
@@ -463,7 +438,7 @@
 {/if}
 
 <style>
-  :global(.qts-nav:has(.login-overlay)),:global(.tt-topbar:has(.login-overlay)){z-index:1100;backdrop-filter:none;-webkit-backdrop-filter:none}:global(.admin-topbar:has(.login-overlay)){z-index:11010;backdrop-filter:none;-webkit-backdrop-filter:none}.session-status,.session-login{display:inline-flex;min-height:38px;align-items:center;gap:6px;padding:0 14px;border:1.5px solid var(--border);border-radius:20px;background:var(--card);color:var(--text2);cursor:pointer;font:inherit;font-size: var(--font-size-label);font-weight:600;transition:.18s}.session-login{height:auto;min-height:0;padding:8px 16px;background:transparent;line-height:normal;text-decoration:none}.session-status:hover,.session-login:hover{border-color:var(--gold);background:var(--gold-muted);color:var(--brown)}.session-status:focus-visible,.session-login:focus-visible{outline:2px solid var(--gold);outline-offset:2px}.session-avatar{display:grid;width:22px;height:22px;overflow:hidden;place-items:center;border-radius:50%;background:var(--bg2)}.session-avatar img{width:100%;height:100%;object-fit:cover}.login-overlay{position:fixed;z-index:1000;inset:0;display:grid;place-items:center;padding:24px;background:rgba(30,20,10,.65);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}.login-dialog{position:relative;width:min(400px,100%);max-height:calc(100dvh - 48px);overflow:auto;padding:36px 32px;border:1px solid var(--dialog-surface-border,var(--border));border-radius:18px;background:var(--dialog-surface-background,var(--card));box-shadow:var(--dialog-surface-shadow,var(--shadow-xl));text-align:center;overscroll-behavior:contain;animation:modalUp .28s cubic-bezier(.34,1.2,.64,1)}.login-dialog:focus{outline:none}.login-dialog>.close{position:absolute;top:14px;right:14px;display:flex;width:32px;height:32px;align-items:center;justify-content:center;border:0;border-radius:50%;background:var(--bg2);color:var(--muted);cursor:pointer;transition:background .15s,color .15s}.login-dialog>.close:hover{background:var(--bg3);color:var(--text)}.login-brand{display:flex;align-items:center;flex-direction:column;gap:10px;margin-bottom:26px}.login-brand img{width:56px;height:56px;border-radius:14px;object-fit:cover}.login-brand h2{margin:0;color:var(--text);font-size: var(--font-size-section-title)}.login-brand p{margin:0;color:var(--muted);font-size: var(--font-size-body)}.oauth-options{display:grid;gap:10px}.google,.facebook{display:flex;width:100%;min-height:44px;align-items:center;justify-content:center;gap:10px;border:1px solid #ccc;border-radius:8px;font:inherit;font-size: var(--font-size-label);font-weight:600;text-decoration:none;transition:border-color .15s,background .15s}.google{background:#fff;color:#333}.google:hover{border-color:var(--gold);background:var(--gold-light)}.facebook{border-color:#1877f2;background:#1877f2;color:#fff}.facebook:hover{border-color:#1466d2;background:#1466d2}.error{margin:0 0 10px;color:var(--red);font-size: var(--font-size-meta)}.login-dialog :is(button,a):focus-visible{outline:2px solid var(--gold);outline-offset:2px}.account-dialog{padding:30px}.account-avatar{display:grid;width:80px;height:80px;margin:0 auto 15px;overflow:hidden;place-items:center;border-radius:50%;background:#e0e0e0;color:#777;font-size:32px}.account-avatar img{width:100%;height:100%;object-fit:cover}.account-dialog h2{margin:0 0 5px;color:var(--text);font-size:22px}.account-email{margin:0 0 8px;color:var(--muted);font-size:14px}.account-role{display:inline-flex;margin-bottom:20px;padding:4px 10px;border-radius:999px;background:var(--gold-light);color:var(--brown);font-size: var(--font-size-meta);font-weight:700}.account-activity{margin-bottom:20px;padding:15px;border-radius:8px;background:var(--bg);text-align:left;font-size: var(--font-size-body);line-height:1.6}.account-activity h3{margin:0 0 12px;padding-bottom:6px;border-bottom:1px solid var(--border);color:var(--gold);font-size: var(--font-size-card-title)}.account-activity p{margin:0 0 8px;color:var(--text2)}.account-progress-link{display:flex;min-height:44px;align-items:center;justify-content:center;margin-top:10px;border:1px solid var(--gold);border-radius:8px;background:var(--gold-light);color:var(--brown);font-size: var(--font-size-label);font-weight:700;text-decoration:none}.account-progress-link:hover{background:var(--gold-muted);transform:translateY(-1px)}.account-progress-link:active{transform:translateY(1px)}.account-admin-link,.account-logout{display:flex;width:100%;min-height:44px;align-items:center;justify-content:center;border-radius:8px;font:inherit;font-size: var(--font-size-label);font-weight:700;cursor:pointer}.account-admin-link{margin-bottom:10px;border:1px solid var(--border);background:var(--card);color:var(--text);text-decoration:none}.account-admin-link:hover{border-color:var(--gold);background:var(--gold-light)}.account-logout{border:1px solid #dc3545;background:transparent;color:#dc3545}.account-logout:hover{background:#fff0f0}.logout-dialog{width:min(380px,100%);padding:30px}.logout-icon{display:grid;width:60px;height:60px;margin:0 auto 15px;place-items:center;border-radius:50%;background:#fff0f0;color:#dc3545}.logout-dialog h2{margin:0 0 10px;color:var(--text);font-size: var(--font-size-section-title)}.logout-dialog>p:not(.error){margin:0 0 25px;color:var(--muted);font-size:15px}.logout-actions{display:flex;gap:12px}.logout-actions button{min-height:42px;flex:1;border:0;border-radius:8px;font:inherit;font-size: var(--font-size-label);font-weight:700;cursor:pointer}.logout-actions .cancel{background:#f0f0f0;color:#333}.logout-actions .confirm{background:#dc3545;color:#fff}.logout-actions button:disabled{cursor:wait;opacity:.65}@keyframes modalUp{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}@keyframes slideUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}@media(max-width:768px){.login-overlay{align-items:end;padding:0}.login-dialog{width:100%;max-width:100%;max-height:92dvh;padding:28px 22px max(env(safe-area-inset-bottom,24px),28px);border-radius:22px 22px 0 0;animation:slideUp .28s cubic-bezier(.34,1.2,.64,1)}.account-dialog,.logout-dialog{padding-top:32px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}.login-dialog{animation:none}.session-status,.session-login,.account-progress-link{transition:none}.account-progress-link:hover,.account-progress-link:active{transform:none}}
+  :global(.qts-nav:has(.login-overlay)),:global(.tt-topbar:has(.login-overlay)){z-index:1100;backdrop-filter:none;-webkit-backdrop-filter:none}:global(.admin-topbar:has(.login-overlay)){z-index:11010;backdrop-filter:none;-webkit-backdrop-filter:none}.session-status,.session-login{display:inline-flex;min-height:38px;align-items:center;gap:6px;padding:0 14px;border:1.5px solid var(--border);border-radius:20px;background:var(--card);color:var(--text2);cursor:pointer;font:inherit;font-size: var(--font-size-label);font-weight:600;transition:.18s}.session-login{height:auto;min-height:0;padding:8px 16px;background:transparent;line-height:normal;text-decoration:none}.session-status:hover,.session-login:hover{border-color:var(--gold);background:var(--gold-muted);color:var(--brown)}.session-status:focus-visible,.session-login:focus-visible{outline:2px solid var(--gold);outline-offset:2px}.session-avatar{display:grid;width:22px;height:22px;overflow:hidden;place-items:center;border-radius:50%;background:var(--bg2)}.session-avatar img{width:100%;height:100%;object-fit:cover}.login-overlay{position:fixed;z-index:1000;inset:0;display:grid;place-items:center;padding:24px;background:rgba(30,20,10,.65);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}.login-dialog{position:relative;width:min(400px,100%);max-height:calc(100dvh - 48px);overflow:auto;padding:36px 32px;border:1px solid var(--dialog-surface-border,var(--border));border-radius:18px;background:var(--dialog-surface-background,var(--card));box-shadow:var(--dialog-surface-shadow,var(--shadow-xl));text-align:center;overscroll-behavior:contain;animation:modalUp .28s cubic-bezier(.34,1.2,.64,1)}.login-dialog:focus{outline:none}.login-dialog>.close{position:absolute;top:14px;right:14px;display:flex;width:32px;height:32px;align-items:center;justify-content:center;border:0;border-radius:50%;background:var(--bg2);color:var(--muted);cursor:pointer;transition:background .15s,color .15s}.login-dialog>.close:hover{background:var(--bg3);color:var(--text)}.login-brand{display:flex;align-items:center;flex-direction:column;gap:10px;margin-bottom:26px}.login-brand img{width:56px;height:56px;border-radius:14px;object-fit:cover}.login-brand h2{margin:0;color:var(--text);font-size: var(--font-size-section-title)}.login-brand p{margin:0;color:var(--muted);font-size: var(--font-size-body)}.oauth-options{display:grid;gap:10px}.google{display:flex;width:100%;min-height:44px;align-items:center;justify-content:center;gap:10px;border:1px solid #ccc;border-radius:8px;font:inherit;font-size: var(--font-size-label);font-weight:600;text-decoration:none;transition:border-color .15s,background .15s}.google{background:#fff;color:#333}.google:hover{border-color:var(--gold);background:var(--gold-light)}.error{margin:0 0 10px;color:var(--red);font-size: var(--font-size-meta)}.login-dialog :is(button,a):focus-visible{outline:2px solid var(--gold);outline-offset:2px}.account-dialog{padding:30px}.account-avatar{display:grid;width:80px;height:80px;margin:0 auto 15px;overflow:hidden;place-items:center;border-radius:50%;background:#e0e0e0;color:#777;font-size:32px}.account-avatar img{width:100%;height:100%;object-fit:cover}.account-dialog h2{margin:0 0 5px;color:var(--text);font-size:22px}.account-email{margin:0 0 8px;color:var(--muted);font-size:14px}.account-role{display:inline-flex;margin-bottom:20px;padding:4px 10px;border-radius:999px;background:var(--gold-light);color:var(--brown);font-size: var(--font-size-meta);font-weight:700}.account-activity{margin-bottom:20px;padding:15px;border-radius:8px;background:var(--bg);text-align:left;font-size: var(--font-size-body);line-height:1.6}.account-activity h3{margin:0 0 12px;padding-bottom:6px;border-bottom:1px solid var(--border);color:var(--gold);font-size: var(--font-size-card-title)}.account-activity p{margin:0 0 8px;color:var(--text2)}.account-progress-link{display:flex;min-height:44px;align-items:center;justify-content:center;margin-top:10px;border:1px solid var(--gold);border-radius:8px;background:var(--gold-light);color:var(--brown);font-size: var(--font-size-label);font-weight:700;text-decoration:none}.account-progress-link:hover{background:var(--gold-muted);transform:translateY(-1px)}.account-progress-link:active{transform:translateY(1px)}.account-admin-link,.account-logout{display:flex;width:100%;min-height:44px;align-items:center;justify-content:center;border-radius:8px;font:inherit;font-size: var(--font-size-label);font-weight:700;cursor:pointer}.account-admin-link{margin-bottom:10px;border:1px solid var(--border);background:var(--card);color:var(--text);text-decoration:none}.account-admin-link:hover{border-color:var(--gold);background:var(--gold-light)}.account-logout{border:1px solid #dc3545;background:transparent;color:#dc3545}.account-logout:hover{background:#fff0f0}.logout-dialog{width:min(380px,100%);padding:30px}.logout-icon{display:grid;width:60px;height:60px;margin:0 auto 15px;place-items:center;border-radius:50%;background:#fff0f0;color:#dc3545}.logout-dialog h2{margin:0 0 10px;color:var(--text);font-size: var(--font-size-section-title)}.logout-dialog>p:not(.error){margin:0 0 25px;color:var(--muted);font-size:15px}.logout-actions{display:flex;gap:12px}.logout-actions button{min-height:42px;flex:1;border:0;border-radius:8px;font:inherit;font-size: var(--font-size-label);font-weight:700;cursor:pointer}.logout-actions .cancel{background:#f0f0f0;color:#333}.logout-actions .confirm{background:#dc3545;color:#fff}.logout-actions button:disabled{cursor:wait;opacity:.65}@keyframes modalUp{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}@keyframes slideUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}@media(max-width:768px){.login-overlay{align-items:end;padding:0}.login-dialog{width:100%;max-width:100%;max-height:92dvh;padding:28px 22px max(env(safe-area-inset-bottom,24px),28px);border-radius:22px 22px 0 0;animation:slideUp .28s cubic-bezier(.34,1.2,.64,1)}.account-dialog,.logout-dialog{padding-top:32px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}.login-dialog{animation:none}.session-status,.session-login,.account-progress-link{transition:none}.account-progress-link:hover,.account-progress-link:active{transform:none}}
 .apple{display:flex;width:100%;min-height:44px;align-items:center;justify-content:center;gap:10px;border:1px solid #000;border-radius:8px;background:#000;color:#fff;font:inherit;font-size: var(--font-size-label);font-weight:600;cursor:pointer}.apple:hover{background:#222}
 .session-avatar-initials{display:grid;width:100%;height:100%;place-items:center;background:var(--gold);color:#fff;font-size:11px;font-weight:700}
 .account-avatar-initials{display:grid;width:100%;height:100%;place-items:center;background:linear-gradient(135deg,var(--gold) 0%,#b8832a 100%);color:#fff;font-size:32px;font-weight:700}

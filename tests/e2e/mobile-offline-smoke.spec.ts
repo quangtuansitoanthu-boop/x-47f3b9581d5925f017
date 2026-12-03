@@ -1,6 +1,32 @@
 import { expect, test } from '@playwright/test';
+import { deferStartupNotification } from './runtime-helpers';
+
+for (const [route, catalog] of [['/phap-thoai', 'talks'], ['/kinh-sach', 'books'], ['/tu-tap', 'practice']] as const) {
+  test(`${catalog} search clears from a full touch target and returns focus to the input`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true });
+    try {
+      const page = await context.newPage();
+      await page.addInitScript(() => localStorage.setItem('tutam_locale', 'vi'));
+      await page.goto(route);
+      if (catalog === 'practice') await page.locator('.tt-mode-card--tri-chu').click();
+      const search = page.getByRole('searchbox');
+      await search.fill('Kinh');
+      const clear = page.getByRole('button', { name: 'Xóa tìm kiếm', exact: true });
+      await expect(clear).toBeVisible();
+      const size = await clear.evaluate((button: HTMLElement) => Math.min(button.offsetWidth, button.offsetHeight));
+      expect(size).toBeGreaterThanOrEqual(44);
+      await clear.tap({ position: { x: 4, y: 22 } });
+      await expect(search).toHaveValue('');
+      await expect(search).toBeFocused();
+      await expect(clear).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
+}
 
 test('bundled native catalog paths and navigation survive unavailable APIs in the browser harness', async ({ page }) => {
+  await deferStartupNotification(page);
   await page.setViewportSize({ width: 390, height: 844 });
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -48,4 +74,14 @@ test('personal calendar dialog traps and restores focus and closes with Escape',
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
+});
+
+test('oversized Facebook video preserves the old web URL through the media CDN', async ({ request }) => {
+  const path = '/videos/fb-video-1703661284-13.mp4';
+  const response = await request.get(path, {
+    headers: { Range: 'bytes=0-127' },
+    maxRedirects: 0,
+  });
+  expect(response.status()).toBe(302);
+  expect(response.headers().location).toBe('https://media.quangtu.vn' + path);
 });

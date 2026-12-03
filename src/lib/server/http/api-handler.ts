@@ -1,6 +1,6 @@
 import { corsPreflight, withCors } from './cors';
 import type { CloudflareEnvLike, CloudflareRequestContext } from '../cloudflare-context';
-import { OAuthError, beginGoogleAuthorization, completeGoogleAuthorization } from '../auth/google-oauth';
+import { OAuthError, beginGoogleAuthorization, completeGoogleAuthorization, googleOAuthOrigin } from '../auth/google-oauth';
 import { beginFacebookAuthorization, completeFacebookAuthorization } from '../auth/facebook-oauth';
 import { redeemFacebookHandoff, validFacebookChallenge } from '../auth/facebook-browser-handoff';
 import { can } from '../auth/rbac';
@@ -111,6 +111,7 @@ async function dispatch(event: EventLike, env: NonNullable<ReturnType<typeof get
     let payload: unknown;
     if (action === 'catalog') payload = await service.catalog(url);
     else if (action === 'estimate') payload = await service.estimate(contentUpdateIds(url.searchParams.get('ids')));
+    else if (action === 'chapter-index') payload = await service.chapterIndex(contentUpdateIds(url.searchParams.get('ids'), 200));
     else if (action === 'article') {
       const ids = contentUpdateIds(url.searchParams.get('id'));
       const after = url.searchParams.has('after') ? Number(url.searchParams.get('after')) : null;
@@ -129,7 +130,7 @@ async function dispatch(event: EventLike, env: NonNullable<ReturnType<typeof get
     return json(adapterSessionShape(session));
   }
   if (path === '/api/auth/google' && request.method === 'GET') {
-    const canonicalStartUrl = canonicalOAuthStartUrl(request, env);
+    const canonicalStartUrl = canonicalOAuthStartUrl(request, env, googleOAuthOrigin(request, env));
     if (canonicalStartUrl) return redirect(canonicalStartUrl);
     const rateLimitFailure = await enforceOAuthStartRateLimit(request, env, requestId);
     if (rateLimitFailure) return rateLimitFailure;
@@ -157,7 +158,7 @@ async function dispatch(event: EventLike, env: NonNullable<ReturnType<typeof get
     const headers = new Headers();
     headers.append('Set-Cookie', result.sessionCookie);
     headers.append('Set-Cookie', result.transactionCookie);
-    return redirect(new URL(result.returnPath, env.APP_ORIGIN || request.url).toString(), headers);
+    return redirect(new URL(result.returnPath, googleOAuthOrigin(request, env)).toString(), headers);
   }
   if (path === '/api/auth/facebook/native' && request.method === 'GET') {
     const canonicalStartUrl = canonicalOAuthStartUrl(request, env);
@@ -297,6 +298,17 @@ async function dispatch(event: EventLike, env: NonNullable<ReturnType<typeof get
     return json(await createAdminAnalyticsService(context).getAnalytics(url.searchParams.get('range')));
   }
 
+  if (path === '/api/admin/community/moderation/mindful/approve-all'
+    || path === '/api/admin/community/moderation/mindful/approve-all/prepare') {
+    requireCapability(session, 'admin:dashboard');
+    if (request.method !== 'POST') return methodNotAllowed(['POST'], requestId);
+    const denied = enforceSameOriginMutation(request, env, session, requestId);
+    if (denied) return denied;
+    const service = createAdminCommunityModerationService(context);
+    const body = await readJson(request, 8_000);
+    return json(path.endsWith('/prepare') ? await service.prepareApproveAll(body) : await service.approveAll(body));
+  }
+
   const moderationMatch = path.match(/^\/api\/admin\/community\/moderation(?:\/([^/]+)\/([^/]+))?$/u);
   if (moderationMatch) {
     requireCapability(session, 'admin:dashboard');
@@ -305,6 +317,8 @@ async function dispatch(event: EventLike, env: NonNullable<ReturnType<typeof get
       if (request.method !== 'GET') return methodNotAllowed(['GET'], requestId);
       return json(await service.list(url.searchParams.get('kind'), {
         after: url.searchParams.get('after'), limit: url.searchParams.has('limit') ? Number(url.searchParams.get('limit')) : undefined,
+        state: url.searchParams.has('state') ? url.searchParams.get('state') : undefined,
+        postKind: url.searchParams.has('postKind') ? url.searchParams.get('postKind') : undefined,
       }));
     }
     if (request.method !== 'PATCH') return methodNotAllowed(['PATCH'], requestId);
@@ -486,8 +500,12 @@ async function dispatch(event: EventLike, env: NonNullable<ReturnType<typeof get
   }
 
   if (path === '/api/phap-bao/claim' && request.method === 'POST') {
-    const denied = enforcePublicWriteOrigin(request, env, requestId);
+    const denied = enforcePublicWriteOrigin(request, env, requestId, session, true);
     if (denied) return denied;
+    const claimKey = await sha256(`${env.RATE_LIMIT_SALT || ''}:phap-bao-claim:${session?.appUserId || clientAddressHashInput(request)}`);
+    if (!await checkRateLimit((env as unknown as Record<string, unknown>).COMMENT_RATE_LIMITER as { limit: (input: { key: string }) => Promise<{ success?: boolean }> } | undefined, claimKey)) {
+      return apiError(429, 'rate_limited', 'Thử lại sau ít phút.', requestId);
+    }
     const body = await readJson(request, 10_000);
     if (session?.appUserId) {
       const record = await recordPhapBaoClaim(env, session.appUserId, body);
@@ -595,7 +613,7 @@ async function dispatch(event: EventLike, env: NonNullable<ReturnType<typeof get
 
   if (path === '/api/app/stats') {
     if (request.method !== 'GET') return methodNotAllowed(['GET'], requestId);
-    return handleAppStatsRequest(env);
+    return handleAppStatsRequest(env, requestId);
   }
 
   if (path === '/api/thanh-tinh/stats') {
@@ -609,6 +627,10 @@ async function dispatch(event: EventLike, env: NonNullable<ReturnType<typeof get
     if (request.method !== 'POST') return methodNotAllowed(['POST'], requestId);
     const denied = enforcePublicWriteOrigin(request, env, requestId, session);
     if (denied) return denied;
+    const pledgeLimitKey = await sha256(`${env.RATE_LIMIT_SALT || ''}:thanh-tinh-pledge:${session?.appUserId || clientAddressHashInput(request)}`);
+    if (!await checkRateLimit((env as unknown as Record<string, unknown>).COMMENT_RATE_LIMITER as { limit: (input: { key: string }) => Promise<{ success?: boolean }> } | undefined, pledgeLimitKey)) {
+      return apiError(429, 'rate_limited', 'Thử lại sau ít phút.', requestId);
+    }
     const body = await readJson(request, 20_000).catch(() => ({} as Record<string, unknown>));
     const bodyClientId = typeof body?.clientId === 'string' && body.clientId.trim().length >= 8
       ? body.clientId.trim().slice(0, 100)
@@ -632,6 +654,10 @@ async function dispatch(event: EventLike, env: NonNullable<ReturnType<typeof get
     if (request.method !== 'POST') return methodNotAllowed(['POST'], requestId);
     const denied = enforcePublicWriteOrigin(request, env, requestId, session);
     if (denied) return denied;
+    const syncLimitKey = await sha256(`${env.RATE_LIMIT_SALT || ''}:thanh-tinh-sync:${session?.appUserId || clientAddressHashInput(request)}`);
+    if (!await checkRateLimit((env as unknown as Record<string, unknown>).COMMENT_RATE_LIMITER as { limit: (input: { key: string }) => Promise<{ success?: boolean }> } | undefined, syncLimitKey)) {
+      return apiError(429, 'rate_limited', 'Thử lại sau ít phút.', requestId);
+    }
     const body = await readJson(request, 20_000).catch(() => ({} as Record<string, unknown>));
     const bodyClientId = typeof body?.clientId === 'string' && body.clientId.trim().length >= 8
       ? body.clientId.trim().slice(0, 100)
@@ -661,13 +687,15 @@ async function dispatch(event: EventLike, env: NonNullable<ReturnType<typeof get
     requireAppUser(session);
     const service = createCopyingService(env, session.appUserId);
     if (request.method === 'GET') {
+      const privateHeaders = { 'Cache-Control': 'no-store' };
+      if (url.searchParams.get('latest') === '1') return json({ copy: await service.latest() }, 200, privateHeaders);
       const sutra = url.searchParams.get('sutra') ?? '';
       const chapter = Number(url.searchParams.get('chapter'));
       const run = url.searchParams.get('run');
-      if (run) return json({ copy: await service.read(sutra, chapter, run) });
+      if (run) return json({ copy: await service.read(sutra, chapter, run) }, 200, privateHeaders);
       const copies = await service.list(sutra, chapter, url.searchParams.get('cursor') ?? '');
       const last = copies.at(-1);
-      return json({ copies, nextCursor: copies.length === 20 && last ? `${last.savedAt}~${last.runId}` : null });
+      return json({ copies, nextCursor: copies.length === 20 && last ? `${last.savedAt}~${last.runId}` : null }, 200, privateHeaders);
     }
     if (request.method === 'PUT') {
       const denied = enforceSameOriginMutation(request, env, session, requestId);
@@ -687,16 +715,20 @@ async function dispatch(event: EventLike, env: NonNullable<ReturnType<typeof get
     }
     if (request.method === 'POST') {
       const origin = request.headers.get('origin');
-      // Old mobile releases send JSON through native HTTP without Origin/CSRF.
-      // Keep that non-browser path while new clients always send a real token.
-      // Browser cross-site and simple form requests cannot use this fallback.
+      const secFetchSite = request.headers.get('sec-fetch-site')?.toLowerCase();
+      // Old mobile/web releases send same-origin JSON without X-CSRF-Token.
+      // Keep that backward-compatible JSON path strictly gated on allowed Origin
+      // and non-cross-site/non-same-site Sec-Fetch-Site while new clients send CSRF.
       if (request.headers.has('x-csrf-token')) {
         const denied = enforceSameOriginMutation(request, env, session, requestId);
         if (denied) return denied;
-      } else if ((origin && !isAllowedOrigin(origin, request, env)) ||
-          request.headers.get('sec-fetch-site') === 'cross-site' ||
-          (!origin && request.headers.has('sec-fetch-site'))) {
-        return apiError(403, 'invalid_origin', 'Nguồn yêu cầu không hợp lệ.', requestId);
+      } else {
+        if (origin && !isAllowedOrigin(origin, request, env)) {
+          return apiError(403, 'invalid_origin', 'Nguồn yêu cầu không hợp lệ.', requestId);
+        }
+        if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
+          return apiError(403, 'cross_site_request', 'Yêu cầu khác nguồn bị từ chối.', requestId);
+        }
       }
       const body = await readJson(request, 100_000);
       return json(await writePersonalEvents(env, session.appUserId, body), 200, { 'Cache-Control': 'no-store' });
@@ -1125,7 +1157,7 @@ async function dispatch(event: EventLike, env: NonNullable<ReturnType<typeof get
       },
     });
   }
-  if (mediaMatch && request.method === 'GET') {
+  if (mediaMatch && (request.method === 'GET' || request.method === 'HEAD')) {
     const resp = await createMediaService(context).getMedia(mediaMatch[1], request);
     resp.headers.set('Access-Control-Allow-Origin', '*');
     resp.headers.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
@@ -1153,9 +1185,9 @@ function cloudflareLocation(request: Request): { city: string; countryCode: stri
 
 type AuthRateLimiterEnv = NonNullable<ReturnType<typeof getApiLocals>['env']>;
 
-function canonicalOAuthStartUrl(request: Request, env: AuthRateLimiterEnv): string | null {
+function canonicalOAuthStartUrl(request: Request, env: AuthRateLimiterEnv, origin = env.APP_ORIGIN || request.url): string | null {
   const requestUrl = new URL(request.url);
-  const configuredOrigin = new URL(env.APP_ORIGIN || request.url).origin;
+  const configuredOrigin = new URL(origin).origin;
   if (requestUrl.origin === configuredOrigin) return null;
   return new URL(`${requestUrl.pathname}${requestUrl.search}`, configuredOrigin).toString();
 }
@@ -1482,48 +1514,51 @@ function requireCapability(session: InternalSession | null, capability: string):
   if (!can(session, capability)) throw new ServerInputError(403, 'forbidden', 'Không đủ quyền.');
 }
 
-let appStatsMemoryCache: {
-  data: { total: number; base: number; real: number };
+interface AppStatsData { total: number; base: number; real: number }
+const appStatsMemoryCache = new WeakMap<CloudflareEnvLike['DB'], {
+  data: AppStatsData;
   expiresAt: number;
-} | null = null;
+}>();
+const appStatsPending = new WeakMap<CloudflareEnvLike['DB'], Promise<AppStatsData>>();
 
 const BASE_INSTALL_COUNT = 1230;
 
-async function handleAppStatsRequest(env: CloudflareEnvLike): Promise<Response> {
+export async function handleAppStatsRequest(env: CloudflareEnvLike, requestId: string = crypto.randomUUID()): Promise<Response> {
   const now = Date.now();
-  if (appStatsMemoryCache && now < appStatsMemoryCache.expiresAt) {
-    return json(appStatsMemoryCache.data, 200, {
-      'Cache-Control': 'public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400',
+  const cached = appStatsMemoryCache.get(env.DB);
+  if (cached && now < cached.expiresAt) {
+    return json(cached.data, 200, {
+      'Cache-Control': 'private, max-age=1800',
+      Vary: 'Origin',
     });
   }
 
-  let realCount = 0;
-  if (env?.DB) {
-    try {
-      const [userRow, visitorRow] = await Promise.all([
-        env.DB.prepare('SELECT COUNT(*) AS total FROM app_users').first<{ total?: number }>(),
-        env.DB.prepare('SELECT COUNT(DISTINCT visitor_id_hash) AS total FROM visitor_daily_presence').first<{ total?: number }>(),
-      ]);
-      const users = Number(userRow?.total || 0);
-      const visitors = Number(visitorRow?.total || 0);
-      realCount = Math.max(users, visitors);
-    } catch {
-      realCount = 0;
-    }
+  let pending = appStatsPending.get(env.DB);
+  if (!pending) {
+    pending = (async () => {
+      const row = await env.DB.prepare('SELECT user_count, visitor_count FROM app_public_stats WHERE id = 1')
+        .first<{ user_count: number; visitor_count: number }>();
+      if (!row || !Number.isSafeInteger(row.user_count) || row.user_count < 0
+        || !Number.isSafeInteger(row.visitor_count) || row.visitor_count < 0) {
+        throw new Error('app_stats_counter_unavailable');
+      }
+      const realCount = Math.max(row.user_count, row.visitor_count);
+      const data = { total: BASE_INSTALL_COUNT + realCount, base: BASE_INSTALL_COUNT, real: realCount };
+      appStatsMemoryCache.set(env.DB, { data, expiresAt: now + 30 * 60 * 1000 });
+      return data;
+    })();
+    appStatsPending.set(env.DB, pending);
   }
 
-  const data = {
-    total: BASE_INSTALL_COUNT + realCount,
-    base: BASE_INSTALL_COUNT,
-    real: realCount,
-  };
-
-  appStatsMemoryCache = {
-    data,
-    expiresAt: now + 30 * 60 * 1000,
-  };
-
-  return json(data, 200, {
-    'Cache-Control': 'public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400',
-  });
+  try {
+    return json(await pending, 200, {
+      'Cache-Control': 'private, max-age=1800',
+      Vary: 'Origin',
+    });
+  } catch {
+    // Thiếu migration không được kéo COUNT/full scan trở lại luồng đọc công khai.
+    return apiError(503, 'app_stats_unavailable', 'Thống kê ứng dụng chưa sẵn sàng.', requestId);
+  } finally {
+    if (appStatsPending.get(env.DB) === pending) appStatsPending.delete(env.DB);
+  }
 }

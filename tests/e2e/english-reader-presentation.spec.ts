@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { deferStartupNotification } from './runtime-helpers';
 import englishManifest from '../../src/lib/data/english-pack-manifest.json' with { type: 'json' };
+import videoManifest from '../../src/lib/data/quang-tu-facebook-videos.json' with { type: 'json' };
 const ENGLISH_TRANSLATION_NOTICE = 'AI is used to prepare English translations, which may contain errors. Please refer to the Vietnamese original when needed.';
 
 const bookId = 'tuyen-tap-phap-facebook-quang-tu';
@@ -53,6 +55,7 @@ for (const width of [375, 1440]) {
       expect(original.byteLength).toBe(metadata.bytes);
       expect(createHash('sha256').update(original).digest('hex')).toBe(metadata.sha256);
       await page.setViewportSize({ width, height: width === 375 ? 844 : 900 });
+      await deferStartupNotification(page);
       await page.addInitScript(({ dark, bookId }) => {
         if (!localStorage.getItem('tutam_locale')) localStorage.setItem('tutam_locale', 'en');
         localStorage.setItem('tutam_dark_mode', dark ? '1' : '0');
@@ -88,7 +91,19 @@ for (const width of [375, 1440]) {
       await reader.locator('.reader-back').click();
       await search.fill(chapters[498].tieu_de);
       await reader.locator('.toc-item').click();
-      await expect(reader.locator('.reader-content video source')).toHaveAttribute('src', /fb-video-1590804654-1\.mp4$/);
+      const video = videoManifest.videos.find(entry => entry.chapterIndex === 498)!;
+      expect(video.sha256).toMatch(/^[a-f0-9]{64}$/u);
+      const endpoints = [video.src,
+        `https://quangtu-web.quangtu-ansitoanthu.workers.dev/api/public-media/videos/${video.filename}`];
+      await expect.poll(async () => {
+        const source = await reader.locator('.reader-content video source').getAttribute('src');
+        if (!source) return null;
+        const url = new URL(source);
+        return { allowedEndpoint: endpoints.includes(url.origin + url.pathname),
+          filename: url.pathname.split('/').pop(), revision: url.searchParams.get('v'),
+          query: url.search, hash: url.hash, credentials: url.username + url.password };
+      }).toEqual({ allowedEndpoint: true, filename: video.filename, revision: video.sha256,
+        query: `?v=${video.sha256}`, hash: '', credentials: '' });
       expect(await page.evaluate(async key => {
         const saved = await (await caches.open('tutam-english-chapters-v2')).match(key);
         const hash = await crypto.subtle.digest('SHA-256', await saved!.arrayBuffer());

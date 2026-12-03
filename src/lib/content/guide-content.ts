@@ -61,88 +61,137 @@ export const guideInstallTarget: GuideSearchTarget = {
 
 export const softwareGuideSections: GuideSection[] = [
   {
-    id: 'dung-web',
-    icon: '📱',
-    title: 'Hướng dẫn sử dụng ứng dụng',
-    shortTitle: 'Dùng App',
-    keywords: ['trang chủ', 'tìm kiếm', 'dark mode', 'chế độ tối', 'epub', 'công phu'],
-    editorialStatus: 'verified-software',
-    introduction: [
-      'Ứng dụng được thiết kế tối ưu, hiển thị đẹp và mượt mà trên điện thoại, có chế độ sáng/tối bảo vệ mắt.',
+    "id": "dung-web",
+    "icon": "📱",
+    "title": "Hướng dẫn chung",
+    "shortTitle": "Hướng dẫn chung",
+    "keywords": [
+      "trang chủ",
+      "kinh sách",
+      "tu tập",
+      "pháp thoại",
+      "cá nhân",
+      "offline",
+      "ngoại tuyến",
+      "công phu",
+      "đại tạng kinh",
+      "nghi thức",
+      "sách nhân quả",
+      "dark mode",
+      "chế độ tối",
+      "widget",
+      "chuông mõ"
     ],
-    topics: [
+    "editorialStatus": "verified-software",
+    "introduction": [
+      "Dùng năm mục Trang chủ, Kinh sách, Tu tập, Pháp thoại và Cá nhân để tìm đúng chức năng. Các bước bên dưới mô tả giao diện hiện tại; một số nút chỉ xuất hiện khi nội dung hoặc tài khoản có hỗ trợ."
+    ],
+    "topics": [
       {
-        id: 'trang-chu-va-tim-kiem',
-        title: 'Trang Chủ — Kho bài viết & sách hay',
-        keywords: ['tìm bài', 'danh mục', 'nhân quả', 'kinh phật', 'epub'],
-        blocks: [
-          {
-            "type": "steps",
-            "items": [
-              {
-                "title": "Chọn nội dung",
-                "text": "Trang chủ hiển thị nội dung và gợi ý; vào Kinh sách để tìm sách theo tên hoặc danh mục, vào Tu tập để chọn kinh, chú và nghi thức."
-              },
-              {
-                "title": "Đọc và đọc tiếp",
-                "text": "Mở bài để xem các công cụ phù hợp với sách văn bản hoặc PDF. Dùng Đang đọc dở để tiếp tục từ vị trí được lưu; đổi giao diện sáng/tối bằng nút giao diện."
-              },
-              {
-                "title": "Kiểm tra nội dung mới",
-                "text": "Ở cuối Trang chủ, bấm Cập nhật nội dung khi muốn kiểm tra sách, kinh, nghi thức và album mới hoặc đã sửa. Xem dung lượng trước khi xác nhận tải."
-              }
-            ]
-          }
-        ],
-      },
-      {
-        id: 'tu-tap-tren-web',
-        title: 'Trang Tu Tập — Khóa tụng & công phu hằng ngày',
-        keywords: ['bắt đầu công phu', 'lễ phật', 'thiền định', 'lần hạt', 'fab', 'nút nổi', 'mõ', 'nhạc thiền', 'tự động cuộn'],
-        blocks: [
-          {
-            "type": "steps",
-            "items": [
-              {
-                "title": "Chọn công cụ hoặc bài tụng",
-                "text": "Vào Tu tập để chọn thiền, tràng hạt, Lễ Phật, Giữ giới thanh tịnh, Tiết dục bảo thân, Chép kinh hoặc danh mục kinh, chú và nghi thức. Các mục đang hỗ trợ được hiển thị trên màn hình."
-              },
-              {
-                "title": "Xem trước và bắt đầu",
-                "text": "Chọn bài, mở mục lục nếu có và đọc hướng dẫn trước khi Vào chế độ tu tập hoặc Bắt đầu Công phu. Dùng Công cụ để chỉnh chữ, cuộn và âm thanh theo các nút được cung cấp."
-              },
-              {
-                "title": "Kết thúc thời khóa",
-                "text": "Dùng nút kết thúc/quay lại và kiểm tra hộp thoại xác nhận. Chỉ ghi nhận số biến, số lạy hoặc thời gian đúng với phần đã thực hành."
-              }
-            ]
-          }
-        ],
-      },
-      {
-        "id": "giao-dien-va-chuyen-dong",
-        "title": "Giao diện, ngôn ngữ và hiệu ứng chuyển động",
+        "id": "trang-chu-va-tim-kiem",
+        "title": "Trang chủ và tìm kinh sách",
         "keywords": [
-          "hiệu ứng chuyển động",
-          "gợn nước",
-          "giảm chuyển động",
-          "cỡ chữ"
+          "trang chủ",
+          "kinh sách",
+          "tìm kiếm",
+          "đọc tiếp",
+          "mục lục",
+          "đại tạng kinh",
+          "kinh điển",
+          "nhân quả",
+          "tổ sư",
+          "chương hồi",
+          "Trang chủ và tìm kinh sách",
+          "Home and the reading library"
         ],
         "blocks": [
           {
             "type": "steps",
             "items": [
               {
-                "title": "Mở tùy chọn hiển thị",
-                "text": "Vào Cá nhân > Cài đặt app, mở Giao diện & ngôn ngữ để đổi giao diện, ngôn ngữ, cỡ chữ và Hiệu ứng chuyển động."
+                "title": "Đi từ thanh điều hướng",
+                "text": "Dùng Trang chủ, Kinh sách, Tu tập, Pháp thoại và Cá nhân để chuyển khu vực. Trang chủ có lịch âm dương, lời nhắc trong ngày, ngày lễ cá nhân và lối vào lịch ăn chay."
               },
               {
-                "title": "Bật hoặc tắt hiệu ứng",
-                "text": "Hiệu ứng chuyển động mặc định bật. Tắt để dừng gợn nước ở tràng hạt và thiền; bộ đếm, đồng hồ và âm thanh vẫn dùng các điều khiển riêng. Lựa chọn được lưu trên thiết bị."
+                "title": "Tìm và mở sách",
+                "text": "Vào Kinh sách, nhập tên vào ô tìm kiếm hoặc mở Lọc. Chọn sách, mở mục lục rồi chọn chương. Thư viện của bạn giúp tìm lại sách đang đọc và nội dung đã lưu."
               },
               {
-                "title": "Tôn trọng cài đặt thiết bị",
-                "text": "Nếu hệ thống bật Giảm chuyển động, hiệu ứng vẫn dừng dù công tắc trong app đang bật."
+                "title": "Tiếp tục đọc",
+                "text": "Mở sách đang đọc hoặc dấu trang để trở về chương và vị trí đã lưu. Danh mục có thể khác nhau giữa iOS, Android và web; một số nội dung chỉ có tiếng Việt."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tu-tap-tren-web",
+        "title": "Tìm công cụ trong trang Tu tập",
+        "keywords": [
+          "bắt đầu công phu",
+          "lễ phật",
+          "thiền định",
+          "lần hạt",
+          "khóa tụng",
+          "chép kinh",
+          "chép danh hiệu",
+          "mõ",
+          "nhạc thiền",
+          "tự động cuộn",
+          "hồi hướng",
+          "Tìm công cụ trong trang Tu tập",
+          "Find a practice tool"
+        ],
+        "blocks": [
+          {
+            "type": "steps",
+            "items": [
+              {
+                "title": "Chọn việc muốn thực hành",
+                "text": "Trong Tu tập, phần Đồng Hành Tu Tập có Tiếp tục công phu, Lịch ăn chay đủ dinh dưỡng, Thời khóa tu tập, Công phu của tôi, Quán chiếu và lối vào cộng đồng."
+              },
+              {
+                "title": "Mở Chế Độ Hành Trì",
+                "text": "Cuộn xuống để chọn thiền, lần tràng hạt, lễ Phật, chép kinh, chép danh hiệu, giữ giới, Bát quan trai, tiết dục, tụng kinh, trì chú hoặc nghi thức. Đọc hướng dẫn của công cụ trước khi bắt đầu."
+              },
+              {
+                "title": "Chọn bài cụ thể",
+                "text": "Ở Tụng, đọc kinh, Trì chú hoặc Nghi thức khác, chọn bài và phẩm cần thực hành. Đọc phần lưu ý nếu bài có hiển thị; không phải mọi nội dung đều có audio hoặc bản dịch."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "giao-dien-va-chuyen-dong",
+        "title": "Giao diện, ngôn ngữ và cỡ chữ",
+        "keywords": [
+          "giao diện",
+          "dark mode",
+          "chế độ tối",
+          "cỡ chữ",
+          "phông chữ",
+          "hiệu ứng chuyển động",
+          "giảm chuyển động",
+          "thị lực",
+          "Giao diện, ngôn ngữ và cỡ chữ",
+          "Appearance, language and text size"
+        ],
+        "blocks": [
+          {
+            "type": "steps",
+            "items": [
+              {
+                "title": "Mở cài đặt",
+                "text": "Vào Cá nhân → Cài đặt ứng dụng → Giao diện & ngôn ngữ. Chọn nền Tự động, Trắng, Be nhạt, Xám, Tím nhạt hoặc Tối; dùng cỡ chữ giao diện để điều chỉnh các màn và nút."
+              },
+              {
+                "title": "Đổi ngôn ngữ",
+                "text": "Chọn Tiếng Việt hoặc English. Khi chuyển sang tiếng Anh, chờ gói sách tiếng Anh tải xong; nếu bị gián đoạn, kiểm tra mạng và dung lượng rồi bấm Retry. Ngôn ngữ giao diện không bảo đảm mọi bản ghi âm, bìa sách hay công thức đều đã dịch."
+              },
+              {
+                "title": "Phân biệt hai cỡ chữ",
+                "text": "Cỡ chữ giao diện khác với cỡ chữ nội dung đọc. Mở Đọc kinh sách hoặc công cụ trong trình đọc để chỉnh phông, cỡ chữ và nền giấy. Hiệu ứng chuyển động có thể tắt; tùy chọn giảm chuyển động của hệ thống vẫn được tôn trọng."
               }
             ]
           }
@@ -150,350 +199,486 @@ export const softwareGuideSections: GuideSection[] = [
       },
       {
         "id": "widget-man-hinh-chinh",
-        "title": "Widget màn hình chính",
+        "title": "Thêm widget lên màn hình chính",
         "keywords": [
           "widget",
-          "lịch",
+          "tiện ích",
+          "màn hình chính",
+          "lịch âm",
+          "thập trai",
+          "ngày chay",
           "pháp thoại",
           "tu tập",
-          "màn hình chính"
+          "android",
+          "ios",
+          "Thêm widget lên màn hình chính",
+          "Add a home-screen widget"
         ],
         "blocks": [
           {
             "type": "steps",
             "items": [
               {
-                "title": "Thêm widget",
-                "text": "Trên Android hoặc iOS, mở phần thêm widget của màn hình chính, tìm ứng dụng rồi chọn cỡ phù hợp. Các loại được sắp theo thứ tự Lịch, Pháp thoại, Tu tập; cách trình bày danh sách còn tùy launcher hoặc hệ điều hành."
+                "title": "Chọn widget",
+                "text": "Trên Android, nhấn giữ vùng trống ở màn hình chính rồi mở Widget. Trên iPhone/iPad, mở chế độ sửa màn hình chính và bảng thêm tiện ích. Tìm Tu Tập Phật Pháp, chọn Lịch, Tu tập hoặc Pháp thoại và kích cỡ được hệ điều hành hỗ trợ."
               },
               {
-                "title": "Chạm đúng nội dung",
-                "text": "Widget Lịch mở lịch/ngày tương ứng; Pháp thoại dùng trình phát chung của app để mở hoặc tiếp tục bài; Tu tập mở công cụ hoặc nội dung được hiển thị. Chạm mở công cụ không tự ghi nhận hoàn thành công phu."
+                "title": "Mở đúng nội dung",
+                "text": "Chạm nội dung hoặc hành động trên widget để vào phần tương ứng trong app. Widget sử dụng dữ liệu đã có; khi chưa có dữ liệu, mở app để thiết lập hoặc thực hành. Chạm mở công cụ không tự ghi nhận hoàn thành."
               },
               {
-                "title": "Khi nội dung chưa sẵn sàng",
-                "text": "Mở app để chọn bài, cập nhật dữ liệu hoặc hoàn tất tải offline. Phát audio cần mạng nếu chưa tải. Thời điểm hệ thống làm mới widget có thể trễ; widget không bảo đảm cập nhật đúng từng phút."
+                "title": "Hiểu thời điểm cập nhật",
+                "text": "Hệ điều hành quyết định lịch làm mới. Widget có thể chưa phản ánh ngay thay đổi khi app đóng; không dùng widget thay cho báo thức hoặc bằng chứng dữ liệu đã đồng bộ."
               }
             ]
           }
         ]
       },
       {
-        id: 'dong-bo-nut-quay-lai-android',
-        title: 'Nút Quay lại (Back) của Android & Trình duyệt',
-        keywords: ['quay lai', 'nut back', 'android', 'vuot canh', 'thoat sach', 'muc luc', 'tro ve', 'cu chi'],
-        blocks: [
-          {
-            type: 'paragraph',
-            text: 'Ứng dụng hỗ trợ đầy đủ phím Back vật lý và cử chỉ vuốt cạnh màn hình trên điện thoại Android, hoạt động tương đương nút Quay lại (‹--) trên giao diện ứng dụng giúp bạn thao tác liền mạch mà không bị thoát ứng dụng:',
-          },
-          {
-            type: 'cards',
-            items: [
-              {
-                title: 'Khi đọc sách & PDF',
-                text: 'Nếu đang đọc một chương sách: Bấm Back sẽ đưa bạn quay về Mục lục sách. Nếu đang ở Mục lục: Bấm Back sẽ đóng sách quay lại danh sách Thư viện. Nếu đang mở bảng Công cụ hoặc phóng to ảnh: Bấm Back sẽ hạ bảng công cụ / đóng ảnh trước.',
-              },
-              {
-                title: 'Khi thực hành Tu tập',
-                text: 'Đang xem trước bài kinh: Bấm Back quay về Mục lục chương hoặc danh mục Tu tập. Đang trong khóa tụng: Bấm Back sẽ hiện hộp thoại xác nhận thoát để không mất tiến độ. Đang lần chuỗi hạt ảo: dùng Quay lại hoặc Kết thúc phiên, kiểm tra xác nhận và trạng thái lưu trước khi rời màn hình. Đang trong chế độ Lễ Phật: Bấm Back hoặc nút Thoát sẽ hiện hộp thoại xác nhận số lạy để ghi nhận công đức trước khi rời đi.',
-              },
-              {
-                title: 'Khi nghe Pháp thoại',
-                text: 'Khi đang mở xem danh sách bài giảng trong một Album: Bấm nút Back sẽ quay trở lại danh sách các Album bài giảng.',
-              },
-            ],
-          },
-        ],
-      },
-      {
-        id: 'doc-offline-khong-can-mang',
-        title: 'Đọc Ngoại Tuyến (Offline) — Không cần Internet',
-        keywords: ['offline', 'ngoại tuyến', 'không có mạng', 'mất mạng', 'chế độ máy bay'],
-        blocks: [
-          {
-            "type": "steps",
-            "items": [
-              {
-                "title": "Nội dung có sẵn và nội dung cần tải",
-                "text": "Bản app mới đóng sẵn các nội dung văn bản được hỗ trợ, gồm KINH DUY MA CẬT SỞ THUYẾT (14 phẩm) và KINH NIỆM PHẬT BA LA MẬT (7 phẩm). Sách PDF và album có thể mới gồm bìa, giới thiệu và mục lục; tệp PDF, audio hoặc video cần tải riêng. Nội dung bổ sung phải tải hoàn tất trên thiết bị."
-              },
-              {
-                "title": "Kiểm tra trước khi đi offline",
-                "text": "Mở nội dung cần đọc hoặc nghe, kiểm tra đã tải xong rồi thử khi tắt mạng. Ảnh minh họa hoặc một số tài liệu có thể cần tải thêm."
-              },
-              {
-                "title": "Dữ liệu lưu trên máy",
-                "text": "Vị trí đọc và các mục được hỗ trợ lưu trên thiết bị. Xóa dữ liệu app, gỡ app hoặc xóa bộ nhớ trình duyệt có thể làm mất bản offline; đăng nhập không tự chuyển các tệp đã tải sang máy khác."
-              },
-              {
-                "title": "Bản tiếng Anh",
-                "text": "Khi chuyển sang tiếng Anh, theo dõi tiến trình tải gói sách. Chờ hoàn tất trước khi đọc offline; nếu dừng hoặc lỗi, dùng nút thử lại khi có mạng và đủ dung lượng."
-              }
-            ]
-          }
-        ],
-      },
-      {
-        "id": "cap-nhat-noi-dung",
-        "title": "Cập nhật nội dung thủ công",
+        "id": "dong-bo-nut-quay-lai-android",
+        "title": "Quay lại và đóng bảng đang mở",
         "keywords": [
-          "cập nhật nội dung",
-          "sách mới",
-          "dung lượng tải"
+          "nút quay lại",
+          "nút back",
+          "cử chỉ vuốt",
+          "android",
+          "ios",
+          "bảo vệ công phu",
+          "chốt sổ",
+          "thoát an toàn",
+          "Quay lại và đóng bảng đang mở",
+          "Back navigation and closing panels"
         ],
         "blocks": [
           {
             "type": "steps",
             "items": [
               {
-                "title": "Kiểm tra khi cần",
-                "text": "Kéo xuống cuối Trang chủ và bấm Cập nhật nội dung. App kiểm tra khi bạn bấm; mở trang hướng dẫn không tự kiểm tra hay tải nội dung."
+                "title": "Đóng lớp đang mở trước",
+                "text": "Dùng nút đóng hoặc Quay lại để đóng bảng chọn, hộp công cụ hay hộp thoại trước khi rời màn. Trên Android, nút Back cũng được dùng trong luồng này; trên iOS dùng nút quay lại trong ứng dụng."
               },
               {
-                "title": "Xem dung lượng và xác nhận",
-                "text": "Xem dung lượng MB ước tính rồi chọn Tải nội dung. Sách thường, kinh và nghi thức tải đầy đủ; PDF và album Pháp thoại chỉ tải bìa cùng danh sách. Tải tệp PDF trong màn hình đọc, tải audio trong album."
+                "title": "Kết thúc phiên có chủ ý",
+                "text": "Trong lần hạt, thiền, lễ Phật hoặc thời khóa, phân biệt tạm dừng với kết thúc. Đọc hộp xác nhận và tình trạng lưu; nếu báo lỗi lưu, xử lý trước khi xóa dữ liệu hoặc gỡ app."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "doc-offline-khong-can-mang",
+        "title": "Nội dung nào dùng được khi ngoại tuyến?",
+        "keywords": [
+          "offline",
+          "ngoại tuyến",
+          "không cần mạng",
+          "không có internet",
+          "đóng gói sẵn",
+          "tải pdf",
+          "tải audio",
+          "chế độ máy bay",
+          "Nội dung nào dùng được khi ngoại tuyến?",
+          "What works offline?"
+        ],
+        "blocks": [
+          {
+            "type": "steps",
+            "items": [
+              {
+                "title": "Sách và nghi thức đóng sẵn",
+                "text": "Các bài có trong gói app có thể mở mà không cần mạng. Danh mục phụ thuộc nền tảng và phiên bản; không phải mọi sách, ảnh, PDF, bản dịch hoặc video đều được đóng sẵn."
               },
               {
-                "title": "Thử lại khi chưa hoàn tất",
-                "text": "Mục lỗi vẫn giữ bản đã lưu trước đó. Bấm Kiểm tra lại để thử mục còn thiếu; mục đã tải xong và không đổi phiên bản sẽ được bỏ qua."
+                "title": "Tải trước phần cần dùng",
+                "text": "Khi còn mạng, dùng nút tải của tài liệu hoặc album được hỗ trợ, chờ hoàn tất rồi mở lại để kiểm tra. PDF, audio và video chưa tải xong vẫn cần mạng. Gói tiếng Anh tải riêng, trừ các nghi thức được đóng sẵn."
               },
               {
-                "title": "Phân biệt nội dung và phiên bản app",
-                "text": "Nút này cập nhật nội dung được hỗ trợ, không thay mã ứng dụng. Giao diện hoặc công cụ mới có thể cần cập nhật ứng dụng qua cửa hàng hoặc gói cài phù hợp với thiết bị."
+                "title": "Giữ dữ liệu trên máy",
+                "text": "Không xóa dữ liệu ứng dụng để xử lý lỗi tải. Bản chép, ghi chú hoặc công phu chưa đồng bộ có thể chỉ nằm trên thiết bị; gỡ app hoặc xóa dữ liệu trình duyệt có thể làm mất chúng."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "cap-nhat-noi-dung",
+        "title": "Kiểm tra và tải cập nhật nội dung",
+        "keywords": [
+          "cập nhật nội dung",
+          "sách mới",
+          "hiệu đính",
+          "bản in mới",
+          "đồng bộ kinh sách",
+          "dung lượng tải",
+          "Kiểm tra và tải cập nhật nội dung",
+          "Check and download content updates"
+        ],
+        "blocks": [
+          {
+            "type": "steps",
+            "items": [
+              {
+                "title": "Mở từ Trang chủ",
+                "text": "Tìm Cập nhật nội dung ở Trang chủ rồi bấm để kiểm tra. Cần kết nối mạng; ứng dụng cho xem nội dung và dung lượng trước khi tải."
+              },
+              {
+                "title": "Theo dõi tải",
+                "text": "Chọn cập nhật cần dùng và chờ thông báo hoàn tất. Nếu mạng gián đoạn hoặc thiếu bộ nhớ, khôi phục điều kiện rồi thử lại. Đừng coi việc đã bấm tải là đã có nội dung ngoại tuyến."
+              },
+              {
+                "title": "Phân biệt nội dung với phiên bản app",
+                "text": "Cập nhật nội dung không thay thế bản cập nhật trên App Store hoặc Google Play. Các chức năng và sửa lỗi mới cần cài phiên bản ứng dụng tương ứng."
               }
             ]
           }
         ]
       }
-    ],
+    ]
   },
   {
-    id: 'doc-sach',
-    icon: '📖',
-    title: 'Đọc sách, PDF và trích dẫn',
-    shortTitle: 'Đọc Sách',
-    keywords: ['pdf', 'hai trang', 'thumbnail', 'mục lục', 'sepia', 'highlight', 'ghi chú', 'tts', 'offline'],
-    editorialStatus: 'verified-software',
-    introduction: [
-      'Giao diện đọc sách thông minh: tự nhớ trang đã đọc, phóng to chữ, nghe đọc tự động và ghi nhớ những câu tâm đắc.',
+    "id": "doc-sach",
+    "icon": "📖",
+    "title": "Đọc sách, PDF và trích dẫn",
+    "shortTitle": "Đọc Sách",
+    "keywords": [
+      "pdf",
+      "hai trang",
+      "thumbnail",
+      "mục lục",
+      "sepia",
+      "highlight",
+      "ghi chú",
+      "tts",
+      "offline",
+      "cỡ chữ",
+      "phông chữ",
+      "nền giấy",
+      "dấu trang",
+      "epub",
+      "trích dẫn"
     ],
-    topics: [
+    "editorialStatus": "verified-software",
+    "introduction": [
+      "Phân biệt sách văn bản, PDF và bản ghi âm để dùng đúng công cụ. Nội dung đóng sẵn mở ngoại tuyến được; các tệp chưa có trên máy cần tải trước."
+    ],
+    "topics": [
       {
-        id: 'doc-pdf',
-        title: 'Đọc sách văn bản và tài liệu PDF',
-        keywords: ['two page', 'hai trang song song', 'outline', 'thumbnail', 'zoom', 'vừa màn hình', 'sepia'],
-        blocks: [
-          {
-            type: 'cards',
-            items: [
-              { title: 'Chế độ một hoặc hai trang', text: 'Trên máy tính hay máy tính bảng, bật chế độ 2 trang để đọc như lật cuốn sách thật; trên điện thoại sẽ tự động hiển thị 1 trang gọn đẹp.' },
-              { title: 'Mục lục & Chuyển bài nhanh', text: 'Nhấn vào Mục lục để chọn nhanh các phẩm/chương, hoặc dùng 2 nút mũi tên ‹ Bài trước / Bài tiếp › ở đầu trang.' },
-              { title: 'Tự động ẩn thanh công cụ', text: 'Khi bạn lướt cuộn đọc (cả sách thường lẫn sách PDF trên điện thoại), thanh trên cùng sẽ tự động trượt ẩn đi giúp chữ tràn viền đọc thoáng mắt; chỉ cần vuốt nhẹ ngược lên là thanh menu hiện lại ngay.' },
-              { title: 'Đánh dấu trang & Danh sách đánh dấu (PDF)', text: 'Thanh nổi dưới đáy trang PDF cho phép bấm 🔖 để đánh dấu trang hiện tại hoặc mở danh sách các trang đã đánh dấu để nhảy nhanh tới trang cần đọc. Chữ và danh sách hiển thị sáng rõ, tương phản cao trên cả nền sáng lẫn nền tối (Dark Mode).' },
-              { title: 'Đổi cỡ chữ & màu nền', text: 'Có thể tăng giảm kích cỡ chữ A- / A+, chọn nền Be nhạt chống mỏi mắt hoặc nền Đen ban đêm cực kỳ êm dịu.' },
-            ],
-          },
+        "id": "doc-pdf",
+        "title": "Mở sách văn bản và PDF",
+        "keywords": [
+          "two page",
+          "hai trang song song",
+          "outline",
+          "thumbnail",
+          "zoom",
+          "vừa màn hình",
+          "sepia",
+          "pdf",
+          "mục lục",
+          "thanh công cụ",
+          "dấu trang",
+          "đọc sách",
+          "Mở sách văn bản và PDF",
+          "Open text books and PDFs"
         ],
-      },
-      {
-        id: 'chi-tiet-thanh-cong-cu-doc',
-        title: 'Hướng dẫn trọn bộ các nút trong bảng “⚙ Công cụ”',
-        keywords: ['công cụ đọc', 'cỡ chữ', 'phông chữ', 'chữ đậm', 'khoảng cách dòng', 'nền giấy', 'đánh dấu', 'nghe bài', 'chia sẻ', 'tải về', 'cuộn tự động'],
-        blocks: [
-          {
-            type: 'steps',
-            items: [
-              { title: '1. Cỡ chữ (A− / A+)', text: 'Bấm A− để thu nhỏ chữ hoặc A+ để phóng to chữ đến kích thước mắt bạn nhìn rõ nhất (từ 13px đến 45px).' },
-              { title: '2. Phông chữ', text: 'Chọn kiểu phông yêu thích: Bookerly (phông sách kinh điển), Merriweather, Literata hoặc San Francisco.' },
-              { title: '3. Trình bày (Chữ đậm B & Khoảng cách dòng)', text: 'Nhấn nút B để bật/tắt chữ đậm toàn bài giúp nét chữ dày dặn hơn; chọn 1.6×, 1.9× hoặc 2.2× để giãn khoảng cách dòng thưa hoặc khít.' },
-              { title: '4. Nền giấy đọc sách', text: 'Gồm 4 màu nền tùy chọn: Trắng (sáng rõ), Be nhạt (nền kem ấm mắt, chống mỏi khi đọc lâu), Xám (trang nhã) và Tối (đen dịu cho ban đêm).' },
-              { title: '5. Lưu lại (Dấu trang 🔖)', text: 'Bấm để đánh dấu vị trí trang đang đọc dở. Dải ruy băng vàng sẽ hiện ở góc trên, lần sau mở ra bạn chỉ cần bấm vào dải ruy băng để nhảy ngay tới đoạn đó.' },
-              { title: '6. Nghe bài (🔊 Giọng đọc TTS)', text: 'Bấm 🔊 để máy tự động đọc toàn bài cho bạn nghe. Có thể chọn Giọng Nữ, Giọng Nam và tăng giảm tốc độ đọc (0.8× chậm rãi, 1.0× chuẩn, 1.2× nhanh).' },
-              { title: '7. Chia sẻ (📤)', text: 'Bấm nút Chia sẻ để sao chép đường dẫn (link) bài đọc gửi cho người thân, đạo hữu hoặc chia sẻ trực tiếp lên Zalo, Facebook.' },
-              { title: '8. Tải về (Tải file sách EPUB)', text: 'Với các bộ sách nhiều tập, nút Tải về cho phép xuất trọn bộ thành file sách điện tử (.epub) để bạn đưa vào máy đọc sách Kindle, Kobo hoặc ứng dụng Books trên điện thoại.' },
-              { title: '9. Cuộn tự động (⬇️)', text: 'Bấm Cuộn để trang sách tự trôi từ từ theo tầm mắt mà bạn không cần chạm tay vào màn hình. Có thể chọn tốc độ: Rất chậm, Chậm, Vừa hoặc Nhanh.' },
-              { title: '10. Đóng (✕) & Quay lại', text: 'Nhấn dấu ✕, nút Quay lại (‹--) ở góc trên hoặc dùng phím Back / vuốt cạnh màn hình trên điện thoại để quay về Mục lục hoặc danh sách bài viết.' },
-            ],
-          },
-        ],
-      },
-      {
-        id: 'ghi-chu-va-trich-dan',
-        title: 'Tô sáng câu hay & mục Trích dẫn của tôi',
-        keywords: ['highlight', 'annotation', 'ghi chú cá nhân', 'my quotes', 'trích dẫn của tôi', 'bôi đen'],
-        blocks: [
+        "blocks": [
           {
             "type": "steps",
             "items": [
               {
-                "title": "Lưu đoạn tâm đắc",
-                "text": "Bôi chọn văn bản rồi dùng Lưu trích dẫn hoặc Ghi chú khi xuất hiện. PDF cần có lớp văn bản để chọn; ảnh quét không phải lúc nào cũng chọn được chữ."
+                "title": "Sách văn bản",
+                "text": "Chọn sách trong Kinh sách, mở mục lục rồi chọn chương. Dùng Công cụ để chỉnh cách đọc. Khi quay lại từ sách đang đọc hoặc dấu trang, app khôi phục vị trí đã lưu khi dữ liệu còn sẵn."
               },
               {
-                "title": "Xem và giữ bản lưu",
-                "text": "Mở Trích dẫn của tôi để xem lại, sửa ghi chú hoặc dùng các tùy chọn được hiển thị. Đăng nhập và kiểm tra đồng bộ trước khi đổi máy; dữ liệu chỉ trên thiết bị hoặc chưa đồng bộ vẫn có thể mất nếu xóa app."
+                "title": "Tài liệu PDF",
+                "text": "Mở tài liệu có nhãn PDF và chờ tải. Dùng điều khiển trang, thu/phóng phù hợp; cỡ chữ và phông của sách văn bản không làm thay đổi chữ in trong trang PDF."
               }
             ]
           }
-        ],
+        ]
       },
       {
-        id: 'pdf-nghe-va-offline',
-        title: 'Nghe đọc tự động (TTS) & Đọc khi không có mạng',
-        keywords: ['tts', 'đọc thành tiếng', 'nghe trang này', 'indexeddb', 'mất mạng', 'lưu offline', '80 mb'],
-        blocks: [
+        "id": "chi-tiet-thanh-cong-cu-doc",
+        "title": "Tùy chỉnh công cụ đọc",
+        "keywords": [
+          "công cụ đọc",
+          "cỡ chữ",
+          "phông chữ",
+          "chữ đậm",
+          "khoảng cách dòng",
+          "nền giấy",
+          "đánh dấu",
+          "nghe bài",
+          "chia sẻ",
+          "tải về",
+          "cuộn tự động",
+          "tts",
+          "epub",
+          "bookerly",
+          "merriweather",
+          "literata",
+          "san francisco",
+          "Tùy chỉnh công cụ đọc",
+          "Use the reading tools"
+        ],
+        "blocks": [
           {
             "type": "steps",
             "items": [
               {
-                "title": "Nghe đọc bằng TTS",
-                "text": "Bấm Nghe bài nếu nội dung hỗ trợ đọc thành tiếng. Giọng và chất lượng phụ thuộc giọng đọc đã cài trên thiết bị; có thể cần tải giọng trong cài đặt hệ thống. PDF ảnh quét có thể không có văn bản để đọc."
+                "title": "Chữ và nền",
+                "text": "Mở Công cụ đọc để chỉnh A−/A+, phông, chữ đậm, giãn dòng và nền giấy theo những lựa chọn đang hiện. Các tùy chọn này dành cho nội dung văn bản; PDF dùng điều khiển riêng."
               },
               {
-                "title": "Lưu PDF offline",
-                "text": "Mở sách PDF rồi chọn Lưu đọc Offline. Đợi tải xong trước khi tắt mạng. Cập nhật danh sách sách chỉ tải bìa và thông tin PDF, không tải toàn bộ tệp."
+                "title": "Điều hướng và lưu vị trí",
+                "text": "Dùng mục lục để đổi chương; dùng dấu trang và danh sách dấu trang để đánh dấu, mở lại vị trí. Trong màn thực hành kinh/chú có menu nổi, ↑ Đầu và ↓ Cuối đưa về đầu hoặc cuối nội dung đang mở."
               },
               {
-                "title": "Nội dung và công cụ khác nhau",
-                "text": "Sách văn bản có điều chỉnh chữ và cuộn tự động; PDF có các công cụ trang, phóng to và đánh dấu riêng. Chỉ sử dụng các nút được hiển thị cho tài liệu đang mở."
+                "title": "Nghe, cuộn và chia sẻ",
+                "text": "Dùng Đọc thành tiếng hoặc cuộn tự động nếu nội dung có hỗ trợ. Giọng đọc phụ thuộc thiết bị, ngôn ngữ và dữ liệu văn bản, không thay cho bản thu pháp thoại. Chia sẻ liên kết hoặc xuất EPUB khi nút tương ứng có sẵn."
               }
             ]
           }
-        ],
+        ]
       },
-    ],
+      {
+        "id": "ghi-chu-va-trich-dan",
+        "title": "Ghi chú và trích dẫn đã lưu",
+        "keywords": [
+          "highlight",
+          "annotation",
+          "ghi chú cá nhân",
+          "my quotes",
+          "trích dẫn của tôi",
+          "trích dẫn đã lưu",
+          "bôi đen",
+          "tô sáng",
+          "lời phật dạy",
+          "Ghi chú và trích dẫn đã lưu",
+          "Notes and saved quotes"
+        ],
+        "blocks": [
+          {
+            "type": "steps",
+            "items": [
+              {
+                "title": "Chọn đoạn muốn lưu",
+                "text": "Trong sách văn bản hỗ trợ chọn chữ, chọn một đoạn rồi dùng hành động tô sáng, ghi chú hoặc lưu trích dẫn đang hiện. Kiểm tra lại nội dung và nơi lưu trước khi rời màn."
+              },
+              {
+                "title": "Tìm lại và chia sẻ",
+                "text": "Vào Cá nhân → Trích dẫn đã lưu để mở lại. Với chức năng tạo ảnh trích dẫn, xem ảnh trước khi lưu hoặc chia sẻ. Lưu trên thiết bị và đồng bộ tài khoản là hai trạng thái khác nhau; xem thông báo thực tế của app."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "pdf-nghe-va-offline",
+        "title": "Tải PDF và dùng đọc thành tiếng",
+        "keywords": [
+          "tts",
+          "đọc thành tiếng",
+          "nghe trang này",
+          "indexeddb",
+          "mất mạng",
+          "lưu offline",
+          "80 mb",
+          "pdf offline",
+          "tài liệu scan",
+          "không cần mạng",
+          "Tải PDF và dùng đọc thành tiếng",
+          "PDF downloads and text-to-speech"
+        ],
+        "blocks": [
+          {
+            "type": "steps",
+            "items": [
+              {
+                "title": "Tải bản ngoại tuyến",
+                "text": "Ở tài liệu PDF có hỗ trợ, bấm tải và chờ hoàn tất. Mở lại khi không có mạng để kiểm tra. Nếu tệp bị gián đoạn, dùng thử lại thay vì xóa dữ liệu ứng dụng."
+              },
+              {
+                "title": "Hiểu giới hạn giọng đọc",
+                "text": "Đọc thành tiếng cần nội dung chữ và giọng phù hợp trên thiết bị. PDF dạng ảnh quét có thể không có chữ để đọc; không phải mọi tài liệu đều nghe được. Audio pháp thoại cần phát hoặc tải từ phần Pháp thoại."
+              }
+            ]
+          }
+        ]
+      }
+    ]
   },
   {
-    id: 'cong-cu-tu-tap',
-    icon: '📿',
-    title: 'Công cụ và tiến độ tu tập',
-    shortTitle: 'Tu Tập',
-    keywords: ['lễ phật', 'sám hối', 'lạy phật', 'chiêm bái', 'chư phật', 'đếm lạy', '108 lạy', 'tràng hạt', 'rosary', 'tọa thiền', 'timer', 'mục tiêu', 'gợi ý', 'heatmap', 'cộng tu'],
-    editorialStatus: 'verified-software',
-    introduction: [
-      'Bộ công cụ hỗ trợ công phu chuyên sâu: chế độ lễ Phật sám hối chiêm bái chư Phật, chuỗi tràng hạt ảo niệm Phật, hẹn giờ tọa thiền chuông tĩnh tâm, lịch Thập trai và bảng theo dõi tiến độ hằng ngày.',
+    "id": "cong-cu-tu-tap",
+    "icon": "📿",
+    "title": "Công cụ và tiến độ tu tập",
+    "shortTitle": "Tu Tập",
+    "keywords": [
+      "lễ phật",
+      "sám hối",
+      "lạy phật",
+      "chiêm bái",
+      "chư phật",
+      "đếm lạy",
+      "108 lạy",
+      "tràng hạt",
+      "rosary",
+      "tọa thiền",
+      "timer",
+      "mục tiêu",
+      "gợi ý",
+      "heatmap",
+      "cộng tu"
     ],
-    topics: [
+    "editorialStatus": "verified-software",
+    "introduction": [
+      "Chọn công cụ phù hợp, đọc hướng dẫn và ghi nhận đúng phần đã thực hành. Thời khóa kết hợp nhiều hoạt động; món chay hỗ trợ thực đơn và chuẩn bị bữa ăn."
+    ],
+    "topics": [
       {
-        id: 'che-do-le-phat',
-        title: 'Chế độ Lễ Phật & Sám Hối (Chiêm bái & Đếm lạy thông minh)',
-        keywords: [
-          'lễ phật',
-          'sám hối',
-          'lạy phật',
-          'đếm lạy',
-          'chiêm bái',
-          'chư phật',
-          'bồ tát',
-          'chuông lễ phật',
-          'mõ gõ',
-          'nhạc thiền',
-          'wake lock',
-          'sổ công phu',
-          '108 lạy',
-          '21 lạy',
-          'tam quy',
+        "id": "che-do-le-phat",
+        "title": "Chế độ Lễ Phật & Sám Hối (Chiêm bái & Đếm lạy thông minh)",
+        "keywords": [
+          "lễ phật",
+          "sám hối",
+          "lạy phật",
+          "đếm lạy",
+          "chiêm bái",
+          "chư phật",
+          "bồ tát",
+          "chuông lễ phật",
+          "mõ gõ",
+          "nhạc thiền",
+          "wake lock",
+          "sổ công phu",
+          "108 lạy",
+          "21 lạy",
+          "tam quy",
+          "thích ca",
+          "a di đà",
+          "quán thế âm",
+          "địa tạng",
+          "dược sư",
+          "chuẩn đề",
+          "đại thế chí",
+          "hộ pháp vi đà"
         ],
-        blocks: [
+        "blocks": [
+          {
+            "type": "callout",
+            "tone": "note",
+            "title": "Ý nghĩa thù thắng của Lễ Phật Sám Hối",
+            "text": "Kinh điển Phật giáo dạy rằng đảnh lễ Tam Bảo là pháp môn đệ nhất để hàng phục bản ngã, tiêu trừ túc nghiệp nhiều đời, phát khởi tâm chí thành khiêm hạ và tích lũy vô lượng phước đức. Chế độ Lễ Phật & Sám Hối trên ứng dụng Tu Tập Phật Pháp trợ duyên quý đạo hữu đối trước tôn tượng chư Phật và Bồ Tát trang nghiêm để nhiếp trọn ba nghiệp Thân - Khẩu - Ý thanh tịnh, chí thành sám hối dù ở tư gia, phòng trọ, chốn tha hương hay nơi chưa tiện thiết lập bàn thờ trang nghiêm."
+          },
           {
             "type": "steps",
             "items": [
               {
                 "title": "Chọn tôn tượng và mục tiêu",
-                "text": "Mở Lễ Phật & Sám Hối trong Tu tập. Vuốt hoặc dùng mũi tên để chọn một trong 14 tôn tượng; mở phần thông tin để đọc hồ sơ gồm 6 mục, có sự tích cảm ứng. Nội dung hồ sơ hiện bằng tiếng Việt. Chọn mục tiêu và âm thanh phù hợp; mục tiêu không phải số lạy đã thực hiện."
+                "text": "Vào Tu tập → Lễ Phật & Sám Hối. Quý đạo hữu nhẹ nhàng vuốt chọn hoặc bấm mũi tên để chiêm bái 14 tôn tượng Phật và Bồ Tát trang nghiêm cúng dường đạo tràng: Đức Bổn Sư Thích Ca Mâu Ni Phật, Phật A Di Đà, Bồ Tát Quán Thế Âm, Bồ Tát Địa Tạng Vương, Phật Dược Sư Lưu Ly Quang, Phật Mẫu Chuẩn Đề, Bồ Tát Đại Thế Chí, Hộ Pháp Vi Đà Tôn Thiên... Chạm vào biểu tượng thông tin để mở hồ sơ 6 mục tìm hiểu sự tích và đại nguyện cứu độ chúng sinh thù thắng của từng đấng Từ Phụ."
+              },
+              {
+                "title": "Thiết lập mục tiêu số lạy theo thời khóa",
+                "text": "Tùy theo hoàn cảnh và đạo lực, quý Phật tử có thể phát nguyện các mốc công phu định sẵn: 3 lạy (chí tâm nương tựa Tam quy: Phật - Pháp - Tăng), 21 lạy (tiêu trừ nghiệp chướng, tật bệnh), 49 lạy (kỳ an, kỳ siêu cửu huyền thất tổ), hoặc 108 lạy sám hối đại thừa hồng danh dứt trừ 108 phiền não trần lao; hoặc chọn chế độ Tự do để tùy duyên đảnh lễ theo sức khỏe và nhịp thở."
+              },
+              {
+                "title": "Hòa cùng tiếng Chuông ngân, Mõ đệm & Nhạc thiền",
+                "text": "Trợ duyên cho đạo tràng thanh tịnh, ứng dụng hỗ trợ tiếng chuông gia trì ngân vang, tiếng mõ đệm nhịp nhàng và các khúc nhạc thiền thiêng liêng trầm bổng. Quý Phật tử hãy chọn âm thanh phù hợp và điều chỉnh âm lượng vừa đủ nghe để thân tâm lắng dịu trước khi chính thức bước vào thời khóa."
               },
               {
                 "title": "Bắt đầu và đếm lạy",
-                "text": "Bấm Bắt đầu Lễ Phật. Sau mỗi lạy, bấm nút “Chạm để đảnh lễ một lạy” ở cuối màn hình. Mỗi lần bấm tăng một lạy, kèm chuông hoặc mõ nếu đã bật. App không tự nhận biết động tác lạy."
+                "text": "Khởi tâm chí thành cung kính, bấm BẮT ĐẦU ĐẢNH LỄ. Sau mỗi lạy cúi đầu sát đất xả bỏ ngã mạn, chạm nhẹ vào nút “Chạm để đảnh lễ một lạy” ở cuối màn hình. Mỗi lần bấm tăng một lạy, kèm âm chuông mõ trầm hùng dẫn dắt chánh niệm. Tính năng giữ sáng màn hình hoạt động tự động nhưng phụ thuộc hỗ trợ và trạng thái thiết bị của quý vị."
               },
               {
                 "title": "Kiểm tra trước khi lưu",
-                "text": "Bấm Hoàn tất để xem số đã đếm. Có thể chỉnh số thực tế, chọn Tiếp tục lễ Phật để quay lại mà giữ số đếm, hoặc Thoát không lưu."
+                "text": "Khi hoàn nguyện thời khóa, bấm Hoàn tất để xem lại tổng số lạy đã thành tâm phụng hiến. Quý đạo hữu có thể điều chỉnh lại số lạy thực tế nếu có sơ sót, chọn Tiếp tục lễ Phật để lạy thêm mà vẫn giữ nguyên số đếm, hoặc Thoát không lưu nếu chỉ muốn thử nghiệm."
               },
               {
-                "title": "Ghi vào sổ công phu",
-                "text": "Xác nhận ghi nhận để lưu số lạy và tôn tượng vào Sổ công phu. Thời khóa mới bắt đầu từ 0. Việc giữ sáng màn hình phụ thuộc hỗ trợ và trạng thái thiết bị."
+                "title": "Ghi vào Sổ công phu",
+                "text": "Bấm xác nhận hoàn thành để ghi nhận trọn vẹn số lạy, thời gian và tôn tượng chiêm bái vào Sổ công phu cá nhân. Thời khóa khép lại trong niềm hỷ lạc thanh tịnh, từng giọt mồ hôi sám hối biến thành hoa sen thơm ngát dâng lên Tam Bảo mười phương."
               }
             ]
           },
           {
             "type": "link",
             "href": "/tu-tap?mode=le-phat",
-            "label": "Mở Lễ Phật & Sám Hối",
-            "text": "Chọn tôn tượng, mục tiêu và âm thanh cho thời khóa.",
+            "label": "Mở Chế độ Lễ Phật & Sám Hối ngay",
+            "text": "Bắt đầu thời khóa chiêm bái tôn tượng Phật, cài đặt số lạy và tiếng chuông mõ để đảnh lễ sám hối thanh tịnh thân tâm.",
             "buttonLabel": "Vào Lễ Phật"
+          },
+          {
+            "type": "paragraph",
+            "text": "Trong thời khóa, khi kết thúc bước Lễ Phật, app tiếp tục sang bước sau kể cả chưa đủ mục tiêu; chỉ giữ số lạy thực tế. Kiểm tra tình trạng lưu trước khi rời phiên."
           }
-        ],
+        ]
       },
       {
         "id": "trang-hat-ao",
-        "title": "Tràng Hạt Ảo — Thủ công & Nhịp mõ tự động",
+        "title": "Lần tràng hạt: đếm tay và nhịp tự động",
         "keywords": [
           "digital rosary",
           "vuốt hạt",
           "rung",
           "haptic",
+          "18 hạt",
+          "27 hạt",
+          "54 hạt",
           "108 hạt",
-          "nhịp mõ tự động",
-          "30 nhịp",
-          "40 nhịp",
-          "60 nhịp",
-          "80 nhịp"
+          "tràng hạt ảo",
+          "lần hạt",
+          "chuỗi hạt",
+          "gõ mõ tự động",
+          "bất niệm tự niệm",
+          "xả niệm",
+          "Lần tràng hạt: đếm tay và nhịp tự động",
+          "Rosary beads: manual and automatic counting"
         ],
         "blocks": [
           {
             "type": "steps",
             "items": [
               {
-                "title": "Chọn cách lần hạt",
-                "text": "Mở Chuỗi hạt, chọn danh hiệu, số hạt và mục tiêu bằng bộ chọn hiện có. Thủ công: chạm hoặc vuốt sau mỗi câu niệm. Tự động gõ mõ: chọn số hạt của phiên rồi bấm Bắt đầu; không cần chạm để chuyển từng hạt."
+                "title": "Mở phiên",
+                "text": "Vào Tu tập → Lần tràng hạt, đọc giới thiệu rồi bấm Bắt đầu. Trong Tùy chọn, chọn danh hiệu hoặc câu niệm, số hạt, mục tiêu và âm thanh theo các lựa chọn đang có."
               },
               {
-                "title": "Chọn nhịp mõ",
-                "text": "Rất chậm: 2 giây một nhịp (30 nhịp/phút); Chậm: 1,5 giây (40 nhịp/phút); Vừa: 1 giây (60 nhịp/phút); Tinh tấn: 0,75 giây (80 nhịp/phút). Chọn nhịp phù hợp với hơi thở và câu niệm của mình."
+                "title": "Đếm thủ công",
+                "text": "Chạm hoặc vuốt chuỗi hạt, hoặc bấm Niệm một hạt. Trên máy có bàn phím, dùng phím được chỉ dẫn. Kiểm tra số đang lần, số hạt trong chuỗi và số chuỗi hoàn tất."
               },
               {
-                "title": "Tạm dừng và hoàn thành",
-                "text": "Mỗi tiếng mõ tương ứng một biến. Chọn Số biến trong phiên với các mức đến 10.800 biến. Bấm Tạm dừng để nghỉ, Tiếp tục để hành trì tiếp. Khi đủ số biến đã đặt, nhịp mõ kết thúc, có ba tiếng chuông xả niệm rồi chuyển sang phần kết thúc và hồi hướng. Không bấm lặp để cộng thêm số đếm."
+                "title": "Dùng nhịp tự động",
+                "text": "Mở tùy chọn nhịp tự động, đặt nhịp rồi bật khi cần. Phân biệt tạm dừng nhịp, dừng nhịp, đặt lại và kết thúc phiên; đọc xác nhận trước khi đặt lại số đếm. Kết thúc theo số thực tế, không tự coi đủ mục tiêu."
               }
             ]
-          },
-          {
-            "type": "paragraph",
-            "text": "Chế độ nâng cao tự động gõ mõ, quý phật tử nhiếp tâm sâu sắc vào câu niệm phật, câu chú hoặc danh hiệu bổn tôn của quý vị vào tiềm thức để dễ bước vào cảnh giới \"Bất niệm tự niệm\""
-          },
-          {
-            "type": "paragraph",
-            "text": "Lắng nghe từng tiếng mõ và trở về câu niệm khi tâm tán loạn. Âm thanh nền và rung phụ thuộc khả năng của thiết bị, trình duyệt và việc hệ điều hành ngắt audio; nhịp chỉ đếm theo âm thanh thực sự được phát, không cộng bù theo thời gian đã tạm dừng."
           }
         ]
       },
       {
         "id": "so-quan-chieu-ca-nhan",
-        "title": "Sổ Quán Chiếu — Nhìn lại Thân, Khẩu, Ý",
+        "title": "Quán chiếu và ghi chép riêng tư",
         "keywords": [
           "sổ soi tâm",
           "sổ quán chiếu",
           "nhật ký riêng tư",
           "việc thiện lành",
-          "biệt danh"
+          "biệt danh",
+          "thân khẩu ý",
+          "nhìn lại mình",
+          "sám hối lỗi lầm",
+          "Quán chiếu và ghi chép riêng tư",
+          "Daily reflection and private writing"
         ],
         "blocks": [
           {
             "type": "steps",
             "items": [
               {
-                "title": "Dành vài phút cuối ngày",
-                "text": "Trong Sổ quán chiếu, ghi riêng điều cần sám hối và việc thiện lành đã làm. Nhìn lại Thân, Khẩu, Ý với tâm chân thành và ghi nhận điều mình muốn chuyển hóa."
+                "title": "Mở quán chiếu",
+                "text": "Trong Tu tập, chọn Quán chiếu việc thiện ác trong ngày. Đọc hướng dẫn rồi nhìn lại việc đã làm, điều cần sửa và điều muốn thực hành tiếp."
               },
               {
-                "title": "Lưu riêng tư trên máy",
-                "text": "Lưu riêng tư là lựa chọn mặc định. Nội dung nhật ký riêng không được đưa vào đồng bộ server. Việc lưu phụ thuộc bộ nhớ thiết bị; nếu ứng dụng báo lỗi lưu, hãy giữ nội dung và thử lại trước khi rời màn hình."
-              },
-              {
-                "title": "Đặt biệt danh trước khi chia sẻ",
-                "text": "Biệt danh cộng đồng có thể chỉnh sửa. Bảng tin chỉ hiển thị biệt danh; không dùng tên tài khoản, email hoặc avatar cá nhân. Chỉ phần sám hối hoặc việc thiện anh/chị chọn và xác nhận chia sẻ mới được gửi lên cộng đồng."
+                "title": "Chọn đúng nơi lưu",
+                "text": "Lưu riêng tư và chia sẻ cộng đồng là những lựa chọn khác nhau. Chỉ dùng nút chia sẻ khi muốn công khai phần nội dung đó. Không ghi thông tin nhạy cảm của người khác; nhật ký riêng không mặc nhiên được đăng lên cộng đồng."
               }
             ]
           }
@@ -501,65 +686,69 @@ export const softwareGuideSections: GuideSection[] = [
       },
       {
         "id": "cong-dong-sam-hoi-tuy-hy",
-        "title": "Cộng Đồng — Sám hối & Tùy hỷ công đức",
+        "title": "Cộng đồng và quyền riêng tư",
         "keywords": [
           "cộng đồng",
           "phát lồ",
           "tùy hỷ",
           "cầu nguyện",
           "động viên",
-          "bài của tôi"
+          "bài của tôi",
+          "sám hối cộng đồng",
+          "tùy hỷ thiện lành",
+          "phước đức ngang bằng",
+          "Cộng đồng và quyền riêng tư",
+          "Community and privacy"
         ],
         "blocks": [
           {
             "type": "steps",
             "items": [
               {
-                "title": "Chọn đúng bảng tin",
-                "text": "Phát Lồ Sám Hối hiển thị lời sám hối; Tùy Hỷ Thiện Lành hiển thị việc thiện được chia sẻ. Bài của tôi giúp xem bài mình đã gửi và những lời động viên, tùy hỷ đã nhận. Bấm xem thêm để mở trang kế tiếp."
+                "title": "Chọn tham gia",
+                "text": "Mở Tham gia cộng đồng hoặc Cùng nhau tinh tấn để xem mục tiêu chung. Đọc điều kiện, chọn tham gia và dùng công cụ tương ứng. Chỉ phiên hợp lệ mới được tính theo điều kiện của từng mục tiêu."
               },
               {
-                "title": "Gửi một lời nguyện mẫu",
-                "text": "Chọn lời cầu nguyện hoặc lời tán thán trong bộ chọn rồi xác nhận gửi. Không có bình luận tự do. Mỗi tài khoản chỉ gửi lời động viên hoặc tùy hỷ một lần trên mỗi bài, kể cả khi đổi biệt danh hoặc dùng thiết bị khác. Nút Đã gửi/Đã tùy hỷ cho biết tương tác đã được ghi nhận."
-              },
-              {
-                "title": "Chia sẻ và gỡ bài",
-                "text": "Đọc kỹ lời dẫn trong hộp thoại trước khi chia sẻ. Bài đăng là nội dung công khai; tránh tự ghi thông tin riêng của mình hoặc người khác. Trong Bài của tôi, có thể xác nhận gỡ bài của chính mình. Bài đã gửi không làm nhật ký riêng còn lại trở thành công khai."
+                "title": "Quản lý hiển thị",
+                "text": "Kiểm tra lựa chọn chia sẻ, bảng xếp hạng và trạng thái đang tu tập trong phần quyền riêng tư. Bình luận hoặc hồ sơ đang chờ duyệt chưa chắc đã công khai. Có thể báo cáo hoặc chặn qua menu của nội dung hoặc thành viên."
               }
             ]
-          },
-          {
-            "type": "paragraph",
-            "text": "Hoan hỷ tán thán việc thiện của người khác được hưởng trọn phần phước đức to lớn ngang bằng."
           }
         ]
       },
       {
         "id": "khoa-le-hang-ngay",
-        "title": "Khóa Lễ Hằng Ngày — Hành trì liền mạch",
+        "title": "Tạo và thực hành thời khóa",
         "keywords": [
           "khóa lễ",
           "thời khóa",
           "lễ phật",
           "tọa thiền",
           "niệm phật",
-          "hồi hướng tùy chỉnh"
+          "hồi hướng tùy chỉnh",
+          "thời khóa sáng tối",
+          "chú đại bi",
+          "lăng nghiêm",
+          "địa tạng",
+          "cầu an cầu siêu",
+          "Tạo và thực hành thời khóa",
+          "Create and follow a practice routine"
         ],
         "blocks": [
           {
             "type": "steps",
             "items": [
               {
-                "title": "Tạo thời khóa riêng",
-                "text": "Tại màn Tu tập chính, mở Thời khóa gợi ý → Thời khóa của tôi để tạo Thời Khóa Sáng, Thời Khóa Tối hoặc đặt tên theo ý mình. Thêm, bỏ và sắp xếp các bước Lễ Phật, Tọa thiền, Niệm Phật và Hồi hướng; đặt số lạy, thời gian, câu niệm và số biến phù hợp."
+                "title": "Tạo thời khóa",
+                "text": "Vào Tu tập → Thời khóa tu tập → Tạo thời khóa mới. Đặt tên rồi dùng Thêm bước; cần ít nhất hai bước. Có thể thêm phát nguyện sám hối, thiền, lần hạt, lễ Phật, hai công cụ chép, giữ giới, Bát quan trai, tiết dục, kinh, chú, nghi thức và hồi hướng."
               },
               {
-                "title": "Chọn và sửa bài hồi hướng",
-                "text": "Các mẫu lấy từ chính nội dung đã đóng trong ứng dụng: NGHI THỨC TRÌ TỤNG CHÚ ĐẠI BI, NGHI THỨC TRÌ TỤNG THẦN CHÚ THỦ LĂNG NGHIÊM và KINH ĐỊA TẠNG BỒ TÁT BỔN NGUYỆN. Anh/chị có thể sửa bản riêng, thêm danh tánh người thân hoặc tự viết; bản kinh gốc được giữ nguyên."
+                "title": "Chỉnh từng bước",
+                "text": "Mở bước để chọn nội dung và mục tiêu phù hợp. Dùng nút lên/xuống để đổi thứ tự, hoặc bỏ bước. Với kinh/chú/nghi thức và bản chép, chọn đúng nội dung muốn dùng rồi lưu thời khóa."
               },
               {
-                "title": "Theo dõi từng bước",
-                "text": "Bắt đầu thời khóa để vào các công cụ hành trì theo thứ tự. Theo dõi số bước, tạm dừng khi cần hoặc chủ động chuyển bước. Đọc xong phần hồi hướng rồi xác nhận hoàn thành; bước bị bỏ qua không được xem như đã thực hành đủ mục tiêu."
+                "title": "Thực hành theo thứ tự",
+                "text": "Mở thời khóa đã lưu và bắt đầu. Tạm dừng khi cần; khi kết thúc một bước, app tiếp tục sang bước sau dù chưa đạt mục tiêu. Dữ liệu giữ số lượng, thời gian thực tế; không tự tăng thành đủ mục tiêu. Kiểm tra thông báo lưu trước khi rời phiên."
               }
             ]
           }
@@ -567,253 +756,486 @@ export const softwareGuideSections: GuideSection[] = [
       },
       {
         "id": "dong-bo-ca-nhan-48-gio",
-        "title": "Lưu cá nhân & Đồng bộ sau 48 giờ",
+        "title": "Hiểu trạng thái lưu và đồng bộ công phu",
         "keywords": [
           "48 giờ",
           "48 tiếng",
           "đồng bộ cá nhân",
           "lời hồi hướng",
           "tiết kiệm dữ liệu",
-          "khôi phục thời khóa"
+          "khôi phục thời khóa",
+          "đồng bộ đám mây",
+          "đổi thiết bị",
+          "bảo tồn dữ liệu",
+          "Hiểu trạng thái lưu và đồng bộ công phu",
+          "Understand practice saving and synchronization"
         ],
         "blocks": [
           {
-            "type": "paragraph",
-            "text": "Thời khóa, lời hồi hướng tùy chỉnh và biệt danh được lưu ngay trên thiết bị. Nội dung cá nhân có đồng bộ chỉ gửi khi có thay đổi chưa gửi và đã đủ 48 giờ từ lần đồng bộ thành công trước; lần đầu tính từ thay đổi đầu tiên. Không thay đổi thì không gửi request đồng bộ."
-          },
-          {
-            "type": "paragraph",
-            "text": "Nếu ứng dụng đang đóng hoặc ngoại tuyến, việc gửi chờ đến lúc ứng dụng hoạt động trở lại và có mạng. Lỗi mạng không xóa bản trên máy. Nhật ký chọn lưu riêng vẫn chỉ ở thiết bị; đăng bài cộng đồng và gửi lời nguyện là thao tác chủ động nên được gửi ngay, không chờ 48 giờ."
-          },
-          {
-            "type": "callout",
-            "tone": "note",
-            "title": "Khi đổi thiết bị",
-            "text": "Bản mới sửa trong vòng 48 giờ có thể chưa có trên server. Dùng chức năng khôi phục một cách chủ động và kiểm tra nội dung trước khi chọn bản cần giữ; ứng dụng không tự ghi đè bản chưa đồng bộ khi có xung đột."
+            "type": "steps",
+            "items": [
+              {
+                "title": "Lưu trên thiết bị",
+                "text": "App giữ dữ liệu thực hành theo từng công cụ. Xem Công phu của tôi hoặc tiến độ để kiểm tra. Bản chép, nhật ký riêng, tệp tải về và công phu không dùng cùng một cơ chế lưu."
+              },
+              {
+                "title": "Đồng bộ tài khoản",
+                "text": "Đăng nhập cùng tài khoản và có mạng để đồng bộ phần dữ liệu được hỗ trợ. Có dữ liệu được gom hoặc chờ gửi; không coi mốc 48 giờ là cam kết mọi dữ liệu đã lên máy chủ. Kiểm tra trạng thái và thử lại nếu app báo lỗi."
+              },
+              {
+                "title": "Trước khi đổi máy",
+                "text": "Bản chép cần dùng Lưu lên hệ thống nếu muốn lưu vào tài khoản. Không xóa dữ liệu máy cũ trước khi kiểm tra phần cần giữ đã lưu thành công; tệp ngoại tuyến và nhật ký riêng có thể không được khôi phục trên máy mới."
+              }
+            ]
           }
         ]
       },
       {
-        id: 'toa-thien-hen-gio',
-        title: 'Tọa thiền & Hẹn giờ chuông tĩnh tâm',
-        keywords: ['meditation timer', '15 phút', '30 phút', '45 phút', '60 phút', 'chuông', 'đệm 30 giây'],
-        blocks: [
-          {
-            "type": "steps",
-            "items": [
-              {
-                "title": "Thiết lập thời thiền",
-                "text": "Chọn 15, 30, 45, 60 phút hoặc thời lượng tùy chỉnh. Chọn âm thanh, nhịp mõ và các tùy chọn đang có trước khi bắt đầu."
-              },
-              {
-                "title": "Chuẩn bị và theo dõi",
-                "text": "App có thời gian chuẩn bị 30 giây trước giai đoạn thiền. Theo dõi đồng hồ, tạm dừng hoặc tiếp tục bằng các nút trên màn hình."
-              },
-              {
-                "title": "Cảm biến và kết thúc",
-                "text": "Cảm biến chuyển động là tùy chọn, phụ thuộc quyền và thiết bị; không bật vẫn có thể thiền theo thời gian. Kiểm tra phần thời gian được ghi nhận khi kết thúc; ứng dụng không đo mức độ định tâm."
-              }
-            ]
-          }
-        ],
-      },
-      {
-        id: 'goi-y-va-tien-do',
-        title: 'Lịch Thập Trai, Tiến độ & Bản đồ nhiệt (Heatmap)',
-        keywords: ['lịch âm', 'ngày vía', 'thập trai', 'recommendations', 'mục tiêu ngày', 'heatmap', 'huy hiệu'],
-        blocks: [
-          {
-            type: 'cards',
-            items: [
-              { title: 'Nhắc lịch Thập Trai & Ngày Vía', text: 'Trang Tu Tập tích hợp lịch âm, tự động hiển thị biểu ngữ nhắc nhở vào các ngày trai giới (mồng 1, 8, 14, 15, 23, 30...) và ngày vía chư Phật, Bồ Tát.' },
-              { title: 'Bản đồ nhiệt & Chuỗi ngày', text: 'Ghi nhận trực quan mức độ chuyên cần qua chuỗi ngày liên tục (streak) và bản đồ nhiệt (heatmap), giúp bạn có thêm động lực tinh tấn mỗi ngày.' },
-              { title: 'Chiến dịch Cộng tu', text: 'Bạn có thể ghi danh tham gia cùng đại chúng trong các đợt phát nguyện niệm Phật, trì chú để hồi hướng công đức chung.' },
-              { title: 'Tạo thiệp Hồi hướng công đức', text: 'Sau mỗi khóa lễ hoặc cuối ngày, bạn có thể xuất một tấm thiệp hồi hướng trang nghiêm với đầy đủ số biến kinh/chú đã hoàn thành để lưu niệm hoặc chia sẻ.' },
-            ],
-          },
-        ],
-      },
-      {
-        id: 'che-do-thanh-tinh',
-        title: 'Tiết dục bảo thân',
-        keywords: ['tiết dục bảo thân', 'thanh tịnh tâm', 'thanh tịnh', 'niệm phật', 'trì chú', 'tiếng mõ', 'chuông bát nhã', 'nhân quả', 'ấn quang'],
-        blocks: [
-          {
-            "type": "steps",
-            "items": [
-              {
-                "title": "Chọn nội dung thực hành",
-                "text": "Mở Tiết dục bảo thân, xem tiến độ và chọn công cụ đang hỗ trợ theo nhu cầu. Đọc hướng dẫn và dùng các nút điểm danh, nghe chú, tạm dừng hoặc kết thúc được hiển thị."
-              },
-              {
-                "title": "Phát nguyện và cộng tu",
-                "text": "Nếu tham gia phát nguyện cùng đại chúng, xem nội dung, thời hạn và mục tiêu trước khi xác nhận. Kiểm tra trạng thái cá nhân và tùy chọn chia sẻ đang có; không coi số liệu cộng đồng là bản sao của dữ liệu offline trên máy."
-              }
-            ]
-          }
-        ],
-      },
-      {
-        id: 'cai-dat-nhac-nho-tu-tap',
-        title: 'Cài đặt Nhắc nhở Tu tập & Thọ Khang Bảo Giám',
-        keywords: [
-          'nhắc nhở',
-          'thọ khang bảo giám',
-          'kiêng hành dâm',
-          'thập trai',
-          'ngày vía',
-          'thời khóa',
-          'công phu sáng',
-          'công phu tối',
-          'cài đặt app',
-        ],
-        blocks: [
-          {
-            "type": "steps",
-            "items": [
-              {
-                "title": "Mở nhắc nhở",
-                "text": "Vào Cá nhân > Cài đặt app > Nhắc nhở tu tập. Bật các nhóm nhắc ngày âm lịch hoặc thời khóa bạn cần, chọn giờ và ngày lặp phù hợp."
-              },
-              {
-                "title": "Nội dung từng thời khóa",
-                "text": "Nhập tên công phu cho các lịch sáng, tối hoặc lịch tự thêm; kiểm tra giờ và trạng thái sau khi lưu. Trên iOS, cho phép thông báo khi app đề nghị nếu muốn nhận nhắc nhở; có thể kiểm tra lại trong Cài đặt hệ thống > Thông báo."
-              },
-              {
-                "title": "Quyền thông báo Android",
-                "text": "Chỉ cấp quyền thông báo khi muốn dùng nhắc nhở. Nếu app đề nghị quyền Báo thức và lời nhắc, bật trong cài đặt hệ thống để hạn chế báo trễ khi máy ngủ."
-              },
-              {
-                "title": "Sau khi cài hoặc buộc dừng",
-                "text": "Mở app ít nhất một lần sau khi cài/cập nhật để khôi phục lịch. Sau Buộc dừng, cần mở lại app; chế độ tiết kiệm pin hoặc hạn chế chạy nền của máy cũng có thể làm chậm thông báo."
-              }
-            ]
-          }
-        ],
-      },
-      {
-        "id": "chep-kinh-tren-app",
-        "title": "Chép kinh trên app",
+        "id": "toa-thien-hen-gio",
+        "title": "Thiền có hướng dẫn và chế độ Tập trung",
         "keywords": [
-          "chép kinh",
-          "gõ kinh",
-          "bản nháp"
+          "meditation timer",
+          "15 phút",
+          "30 phút",
+          "45 phút",
+          "60 phút",
+          "chuông",
+          "đệm 30 giây",
+          "tọa thiền",
+          "chuông bát nhã",
+          "xả thiền",
+          "điều thân điều tức",
+          "Thiền có hướng dẫn và chế độ Tập trung",
+          "Guided meditation and Focus mode"
         ],
         "blocks": [
           {
             "type": "steps",
             "items": [
               {
-                "title": "Chọn kinh và chuẩn bị",
-                "text": "Mở Chép kinh trong Tu tập, chọn kinh và phẩm/chương đang hỗ trợ, đọc hướng dẫn chuẩn bị rồi bắt đầu. Nếu có yêu cầu đăng nhập, làm theo thông báo trên màn hình."
+                "title": "Thiết lập trước khi bắt đầu",
+                "text": "Vào Tu tập → Thiền định. Chọn thời lượng ở Thời gian; xem các thẻ Nhạc thiền, Âm thanh và Ảnh nền để chọn theo nhu cầu. Cảm biến chuyển động là tùy chọn, không bắt buộc để ghi nhận phiên thiền."
               },
               {
-                "title": "Tự gõ từng đoạn",
-                "text": "Gõ lại đoạn mẫu bằng bàn phím, kể cả dấu tiếng Việt. Bật Chữ mờ để hiện chữ mẫu ngay trong ô chép; tắt để đối chiếu khung Kinh mẫu. Khi khung mẫu mở, vị trí tham chiếu theo phần đang gõ; có thể thu gọn hoặc mở lại bằng Hiện kinh mẫu. Tài khoản thông thường không được dán hoặc kéo thả; chỉ dẫn trong ngoặc đơn không bắt buộc chép."
+                "title": "Bắt đầu phiên",
+                "text": "Bấm Bắt đầu thiền; màn thiết lập cho biết thời gian chuẩn bị và chuông mở/kết phiên. Kiểm tra âm lượng, chế độ im lặng và quyền của thiết bị nếu không nghe được. Theo dõi thời gian trong phiên, không coi chuông là báo thức chắc chắn khi hệ điều hành hạn chế app."
               },
               {
-                "title": "Kiểm tra và đọc tiếp",
-                "text": "Dùng Rà soát đoạn này để kiểm tra và sửa chữ. Đoạn đạt yêu cầu có thể chuyển tiếp; kiểm tra thông báo khi hoàn thành. Bản nháp tự lưu trên thiết bị; chỉ gửi lên tài khoản khi bấm Lưu lên hệ thống và nhận xác nhận thành công. Kiểm tra lưu trước khi đổi máy hoặc xóa dữ liệu."
+                "title": "Vào và thoát Tập trung",
+                "text": "Trong phiên, bấm Tập trung để chỉ xem hoa sen và lời hướng dẫn hít thở. Bấm Thoát tập trung phía trên hoặc dùng thao tác quay lại được hỗ trợ để trở về điều khiển; đồng hồ phiên vẫn tiếp tục. Tạm dừng và kết thúc là thao tác riêng."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "goi-y-va-tien-do",
+        "title": "Lịch, công phu và danh hiệu tu tập",
+        "keywords": [
+          "lịch âm",
+          "ngày vía",
+          "thập trai",
+          "recommendations",
+          "mục tiêu ngày",
+          "heatmap",
+          "huy hiệu",
+          "bản đồ nhiệt",
+          "chuỗi ngày tinh tấn",
+          "chiến dịch cộng tu",
+          "thiệp hồi hướng",
+          "Lịch, công phu và danh hiệu tu tập",
+          "Calendar, practice records and titles"
+        ],
+        "blocks": [
+          {
+            "type": "steps",
+            "items": [
+              {
+                "title": "Xem lịch",
+                "text": "Trang chủ hiển thị ngày âm/dương, dải tuần và nút Xem lịch tháng. Chọn ngày để đọc thông tin tương ứng; các lời nhắc hôm nay không phải xác nhận bạn đã thực hành."
+              },
+              {
+                "title": "Xem công phu",
+                "text": "Mở Công phu của tôi hoặc Cá nhân → Tiến độ tu tập để xem theo ngày, tuần, tháng, năm và chi tiết tên công phu, số lượng, đơn vị. Dùng ghi nhận thủ công cho phần thực hành ngoài app nếu chức năng đó đang có."
+              },
+              {
+                "title": "Huy hiệu và danh hiệu",
+                "text": "Trang chủ và Tài khoản hiển thị huy hiệu/danh hiệu theo dữ liệu tu tập của tài khoản. Tài khoản có nhãn Danh hiệu tu tập. Trạng thái chưa có dữ liệu khác với đã đạt một bậc; khi đồng bộ chưa xong, kiểm tra lại kết nối và tài khoản."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "che-do-thanh-tinh",
+        "title": "Tiết dục bảo thân và nhật ký riêng",
+        "keywords": [
+          "tiết dục bảo thân",
+          "thanh tịnh tâm",
+          "thanh tịnh",
+          "niệm phật",
+          "trì chú",
+          "tiếng mõ",
+          "chuông bát nhã",
+          "nhân quả",
+          "ấn quang",
+          "thọ khang bảo giám",
+          "điểm danh thanh tịnh",
+          "chuyển hóa dục niệm",
+          "Tiết dục bảo thân và nhật ký riêng",
+          "Restraint practice and private journal"
+        ],
+        "blocks": [
+          {
+            "type": "steps",
+            "items": [
+              {
+                "title": "Mở công cụ",
+                "text": "Vào Tu tập → Tiết dục bảo thân, đọc hướng dẫn rồi chọn việc muốn theo dõi. Công cụ hỗ trợ tự nhìn lại và duy trì thói quen; không thay thế tư vấn chuyên môn khi bạn cần hỗ trợ sức khỏe."
+              },
+              {
+                "title": "Hiểu nơi lưu",
+                "text": "Theo dõi chuỗi ngày, các lần vượt qua thôi thúc và ghi chép theo nút đang hiện. Nhật ký riêng lưu trên thiết bị, không mặc nhiên đồng bộ như số liệu tiến độ. Kiểm tra tùy chọn chia sẻ trước khi gửi bất kỳ nội dung nào."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "cai-dat-nhac-nho-tu-tap",
+        "title": "Cài lời nhắc và ngày lễ cá nhân",
+        "keywords": [
+          "nhắc nhở",
+          "thọ khang bảo giám",
+          "kiêng hành dâm",
+          "thập trai",
+          "ngày vía",
+          "thời khóa",
+          "công phu sáng",
+          "công phu tối",
+          "cài đặt app",
+          "thông báo",
+          "android",
+          "ios",
+          "Cài lời nhắc và ngày lễ cá nhân",
+          "Set reminders and personal observances"
+        ],
+        "blocks": [
+          {
+            "type": "steps",
+            "items": [
+              {
+                "title": "Mở cài đặt nhắc",
+                "text": "Vào Cá nhân → Cài đặt ứng dụng. Mở Lịch âm & giới hạnh để chọn Thập Trai, Thọ Khang Bảo Giám và ngày vía; chọn giờ, nhắc trước và trong ngày theo các tùy chọn có sẵn."
+              },
+              {
+                "title": "Thêm ngày riêng",
+                "text": "Dùng Ngày lễ cá nhân ở Trang chủ hoặc Cài đặt để nhập tên ngày, chọn âm lịch/dương lịch và cách nhắc. Kiểm tra ngày quy đổi theo năm hiện tại, nhất là ngày âm hoặc tháng nhuận."
+              },
+              {
+                "title": "Kiểm tra quyền hệ thống",
+                "text": "Chỉ cấp quyền khi cần dùng thông báo. iOS kiểm tra trong Cài đặt hệ thống → Thông báo; Android có thể cần thêm quyền Báo thức và lời nhắc khi app yêu cầu. Tiết kiệm pin, chế độ tập trung và cài đặt hệ thống có thể làm trễ hoặc ẩn thông báo; không bảo đảm chuông đúng phút trong mọi trường hợp."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "chep-kinh-tren-app",
+        "title": "Chép kinh: chọn nguồn, tự gõ và lưu",
+        "keywords": [
+          "chép kinh",
+          "gõ kinh",
+          "bản nháp",
+          "định lực",
+          "chánh niệm",
+          "kinh mẫu",
+          "chữ mờ",
+          "lưu lên hệ thống",
+          "Chép kinh: chọn nguồn, tự gõ và lưu",
+          "Sutra copying: choose, type and save"
+        ],
+        "blocks": [
+          {
+            "type": "steps",
+            "items": [
+              {
+                "title": "Chọn bộ kinh",
+                "text": "Vào Tu tập → Chép kinh. Chọn Kinh Địa Tạng Bồ Tát Bổn Nguyện, Kinh Diệu Pháp Liên Hoa hoặc Kinh Thủ Lăng Nghiêm, rồi chọn phẩm/quyển. Bấm Xem hướng dẫn và tiếp tục, đọc hướng dẫn rồi bấm Tôi đã đọc, tiếp tục chép."
+              },
+              {
+                "title": "Dùng kinh mẫu",
+                "text": "Chọn đoạn ở Kinh mẫu; dùng đoạn trước/sau, tùy chọn cỡ chữ hoặc thu gọn phần điều khiển. Kinh mẫu theo vị trí đang gõ ở chế độ được hỗ trợ. Bật Chữ mờ nếu muốn nhìn mẫu trong vùng viết; tự gõ vào Bản chép của bạn."
+              },
+              {
+                "title": "Rà soát và lưu",
+                "text": "Bấm Rà soát để xem phần cần kiểm tra; rà soát là tham khảo, không tự sửa toàn bộ bản chép. Bản nháp tự lưu trên thiết bị. Muốn lưu vào tài khoản, đăng nhập rồi dùng Lưu lên hệ thống và kiểm tra kết quả. Gỡ app/xóa dữ liệu có thể làm mất phần chỉ lưu trên máy."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "an-chay-thuc-don-cong-thuc",
+        "keywords": [
+          "Ăn chay: thực đơn, công thức và đi chợ",
+          "Vegan meals, recipes and shopping"
+        ],
+        "title": "Ăn chay: thực đơn, công thức và đi chợ",
+        "blocks": [
+          {
+            "type": "steps",
+            "items": [
+              {
+                "title": "Mở và chọn thực đơn",
+                "text": "Từ Trang chủ hoặc Tu tập, mở Lịch ăn chay đủ dinh dưỡng. Ở Hôm nay, chỉnh số người và chọn ưu tiên Tất cả, Bắc, Trung hoặc Nam. Đổi vùng có thể đổi món gợi ý."
+              },
+              {
+                "title": "Xem công thức",
+                "text": "Bấm Xem cạnh món. Kiểm tra thời gian, nguyên liệu và Cách nấu; dùng nút số người để đổi lượng, A−/A+ để chỉnh chữ. Thời gian hấp, ủ, ngâm không nhất thiết tăng theo số người. Tên món và công thức có thể còn bằng tiếng Việt khi giao diện là English."
+              },
+              {
+                "title": "Lập danh sách đi chợ",
+                "text": "Mở Lịch tuần & Đi chợ để xem theo ngày và phần mua sắm; Nguyên liệu hôm nay tổng hợp phần của ngày đang xem. Menu món dùng để tìm món ngoài danh sách gợi ý. Kiểm tra lại nguyên liệu thực tế, dị ứng và khẩu phần của gia đình; dinh dưỡng là thông tin tham khảo."
+              },
+              {
+                "title": "Dùng ngoại tuyến",
+                "text": "Thực đơn và công thức đã đóng sẵn hoặc tải về dùng được khi mất mạng. Nội dung tuần mới cần kiểm tra và tải khi có kết nối. Không phải mọi công thức đều có ảnh hoặc video."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "chep-danh-hieu-tren-app",
+        "keywords": [
+          "Chép danh hiệu Phật, Bồ Tát",
+          "Copy Buddha and Bodhisattva names",
+          "chép danh hiệu",
+          "sacred names",
+          "sacred-name copying"
+        ],
+        "title": "Chép danh hiệu Phật, Bồ Tát",
+        "blocks": [
+          {
+            "type": "steps",
+            "items": [
+              {
+                "title": "Chọn danh hiệu",
+                "text": "Trong Tu tập, mở Chép danh hiệu Phật, Bồ Tát. Chọn danh hiệu và đọc hướng dẫn; nhập trong vùng chép theo mẫu, theo dõi số câu thực tế."
+              },
+              {
+                "title": "Lưu và quay lại thời khóa",
+                "text": "Kiểm tra trạng thái lưu bản chép và dùng chức năng lưu tài khoản nếu được hỗ trợ/yêu cầu. Khi mở từ thời khóa, dùng điều khiển quay lại của luồng đó để tiếp tục. Không xem mục tiêu 108 câu là số đã hoàn thành."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "giu-gioi-va-bat-quan-trai",
+        "keywords": [
+          "Giữ giới và Thọ Bát quan trai",
+          "Precept Practice and Eight Precepts"
+        ],
+        "title": "Giữ giới và Thọ Bát quan trai",
+        "blocks": [
+          {
+            "type": "steps",
+            "items": [
+              {
+                "title": "Giữ giới thanh tịnh",
+                "text": "Vào Tu tập → Giữ giới thanh tịnh để đọc và tự nhìn lại Ngũ giới, Thập thiện nghiệp. Dùng phần ghi nhận theo hướng dẫn đang hiện; đánh dấu là tự ghi nhận, không phải chứng nhận từ người hướng dẫn."
+              },
+              {
+                "title": "Bát quan trai",
+                "text": "Mở Thọ Bát quan trai giới, đọc hướng dẫn và nghi thức, kiểm tra thời gian rồi tự phát nguyện khi sẵn sàng. Theo dõi việc thực hành một ngày một đêm theo hướng dẫn; ứng dụng không thay thế sự hướng dẫn của chư Tăng hoặc người có trách nhiệm."
               }
             ]
           }
         ]
       }
-    ],
+    ]
   },
   {
-    id: 'phap-thoai',
-    icon: '🎧',
-    title: 'Pháp thoại và thư viện nghe',
-    shortTitle: 'Pháp Thoại',
-    keywords: ['audio', 'persistent player', 'nghe tiếp', 'yêu thích', 'nghe sau', 'giảng sư', 'thời lượng'],
-    editorialStatus: 'verified-software',
-    introduction: [
-      'Kho bài giảng âm thanh phong phú, hỗ trợ phát liên tục nền, tua nhanh/chậm và tải về nghe khi không có mạng internet.',
+    "id": "phap-thoai",
+    "icon": "🎧",
+    "title": "Pháp thoại và thư viện nghe",
+    "shortTitle": "Pháp Thoại",
+    "keywords": [
+      "audio",
+      "pháp thoại",
+      "thư viện nghe",
+      "persistent player",
+      "nghe tiếp",
+      "yêu thích",
+      "nghe sau",
+      "giảng sư",
+      "thời lượng",
+      "phát nền",
+      "background audio",
+      "ngoại tuyến",
+      "offline"
     ],
-    topics: [
+    "editorialStatus": "verified-software",
+    "introduction": [
+      "Tìm album, chọn bài và dùng trình phát đang có. Chỉ album hỗ trợ mới có video hoặc tải ngoại tuyến; ngôn ngữ tùy từng bản thu."
+    ],
+    "topics": [
       {
-        id: 'dieu-khien-phap-thoai',
-        title: 'Trình phát âm thanh & Điều khiển tiện lợi',
-        keywords: ['mini player', 'tua 10 giây', 'tua 30 giây', 'space', 'phím m', 'media session', 'màn hình khóa'],
-        blocks: [
+        "id": "dieu-khien-phap-thoai",
+        "title": "Nghe pháp thoại và xem video",
+        "keywords": [
+          "mini player",
+          "trình phát",
+          "phát nền",
+          "background audio",
+          "màn hình khóa",
+          "tai nghe bluetooth",
+          "media session",
+          "tua 10 giây",
+          "tua 30 giây",
+          "nhớ vị trí",
+          "nghe dở",
+          "Nghe pháp thoại và xem video",
+          "Listen to talks and watch video"
+        ],
+        "blocks": [
           {
             "type": "steps",
             "items": [
               {
-                "title": "Chọn bài và tiếp tục nghe",
-                "text": "Mở album rồi chọn bài để phát. Trình phát thu nhỏ cho phép điều khiển khi chuyển trang. Khi mở lại, app ghi nhớ vị trí; bấm Phát nếu cần tiếp tục, không mặc định tự phát khi khởi động."
+                "title": "Chọn album và bài",
+                "text": "Vào Pháp thoại, tìm album hoặc mở Tìm kiếm và bộ lọc; dùng Top 10 nếu muốn xem danh sách tương ứng. Mở album và chọn bài. Album có nhãn Video mới có phần hình được hỗ trợ."
               },
               {
-                "title": "Âm thanh và video",
-                "text": "Dùng các nút phát/tạm dừng, tua, tốc độ và chuyển bài đang hiển thị. Với album có video, chọn chế độ được cung cấp. Phát nền, màn hình khóa và nút tai nghe phụ thuộc nền tảng, loại nội dung và quyền của thiết bị."
+                "title": "Điều khiển bài đang phát",
+                "text": "Dùng phát/tạm dừng, thanh tua và lựa chọn bài ở trình phát. Hộp Nghe tiếp mở lại tiến độ đã lưu khi có sẵn. Trình phát nhỏ giúp quay lại bài đang nghe khi chuyển màn; không cần mở một bài thứ hai."
+              },
+              {
+                "title": "Xem toàn màn hình",
+                "text": "Với video hỗ trợ, mở toàn màn hình. Thanh điều khiển tự ẩn khi đang phát; chạm để hiện lại. Khi tạm dừng, đang tải hoặc thao tác, điều khiển tiếp tục hiện. Nếu tua chưa xong, chờ hình/tiếng tải lại; phát trực tuyến cần mạng."
               }
             ]
           }
-        ],
+        ]
       },
       {
-        id: 'luu-va-loc-phap-thoai',
-        title: 'Bộ sưu tập cá nhân & Tải nghe Offline',
-        keywords: ['favorites', 'yêu thích', 'listen later', 'nghe sau', 'recent', 'gần đây', 'speaker', 'giảng sư', 'duration'],
-        blocks: [
+        "id": "luu-va-loc-phap-thoai",
+        "title": "Tìm lại và tải pháp thoại ngoại tuyến",
+        "keywords": [
+          "favorites",
+          "yêu thích",
+          "listen later",
+          "nghe sau",
+          "dấu trang",
+          "recent",
+          "gần đây",
+          "speaker",
+          "giảng sư",
+          "chủ đề",
+          "duration",
+          "thời lượng",
+          "tải về",
+          "offline",
+          "Tìm lại và tải pháp thoại ngoại tuyến",
+          "Find and download talks for offline use"
+        ],
+        "blocks": [
           {
             "type": "steps",
             "items": [
               {
-                "title": "Tìm lại album",
-                "text": "Dùng tìm kiếm, Yêu thích, Nghe gần đây và biểu tượng dấu trang 🔖 cho Nghe sau để tìm lại nội dung. Các tùy chọn lọc tùy theo danh sách đang mở."
+                "title": "Tìm lại nội dung",
+                "text": "Dùng tìm kiếm, bộ lọc, sắp xếp và các mục gần đây/yêu thích đang có. Danh mục, tên và ngôn ngữ phụ thuộc album; phần tiếng Anh không làm bản thu tiếng Việt thành tiếng Anh."
               },
               {
-                "title": "Tải audio khi cần",
-                "text": "Trong album, chọn tải bài hoặc album theo các nút được hỗ trợ và đợi tải hoàn tất. Việc cập nhật bìa và danh sách album không tự tải audio hoặc video; mỗi thiết bị cần tải riêng nội dung muốn nghe offline."
+                "title": "Tải bài được hỗ trợ",
+                "text": "Bấm tải ở bài hoặc album có hỗ trợ, đăng nhập nếu được yêu cầu và chờ tải hoàn tất. Kiểm tra trạng thái rồi thử mở ngoại tuyến. Chưa tải xong, mất tệp hoặc thiếu dung lượng có thể khiến bài chưa nghe được khi mất mạng."
+              },
+              {
+                "title": "Nghe nền",
+                "text": "Phát nền và điều khiển màn hình khóa phụ thuộc nền tảng, loại nội dung và cấu hình thiết bị. Nội dung video hoặc nguồn nhúng có thể có giới hạn riêng; không phải mọi nguồn đều tải hoặc phát nền được."
+              },
+              {
+                "title": "Để nghe sau",
+                "text": "Dùng biểu tượng dấu trang 🔖 của album để thêm hoặc bỏ khỏi Nghe sau. Mở mục 🔖 Nghe sau để tìm lại các album đã chọn; đánh dấu nghe sau không tải tệp âm thanh về máy."
               }
             ]
           }
-        ],
-      },
-    ],
+        ]
+      }
+    ]
   },
   {
-    id: 'tai-khoan-dong-bo',
-    icon: '☁️',
-    title: 'Đăng nhập, đồng bộ và nhập bài Facebook',
-    shortTitle: 'Đồng Bộ',
-    keywords: ['google', 'cloud sync', 'đổi điện thoại', 'xóa trình duyệt', 'facebook', 'import', 'ledger'],
-    editorialStatus: 'verified-software',
-    introduction: [
-      'Đăng nhập giữ dữ liệu đủ điều kiện theo tài khoản; một số tệp offline vẫn chỉ nằm trên thiết bị.',
+    "id": "tai-khoan-dong-bo",
+    "icon": "☁️",
+    "title": "Đăng nhập, đồng bộ và bảo tồn công phu",
+    "shortTitle": "Đồng Bộ",
+    "keywords": [
+      "google",
+      "cloud sync",
+      "đổi điện thoại",
+      "xóa trình duyệt",
+      "facebook",
+      "import",
+      "ledger",
+      "bảo tồn công phu",
+      "apple"
     ],
-    topics: [
+    "editorialStatus": "verified-software",
+    "introduction": [
+      "Đăng nhập để dùng các phần tài khoản và đồng bộ được hỗ trợ. Luôn phân biệt dữ liệu trên máy, dữ liệu đã lưu vào tài khoản và nội dung công khai."
+    ],
+    "topics": [
       {
-        id: 'dang-nhap-va-dong-bo',
-        title: 'Đăng nhập và đồng bộ',
-        keywords: ['google login', 'facebook login', 'lịch sử tu tập', 'ghi chú', 'tiến độ đọc', 'đổi máy'],
-        blocks: [
+        "id": "dang-nhap-va-dong-bo",
+        "title": "Đăng nhập và giữ dữ liệu giữa các thiết bị",
+        "keywords": [
+          "google login",
+          "apple login",
+          "lịch sử tu tập",
+          "ghi chú",
+          "tiến độ đọc",
+          "đổi máy",
+          "đổi điện thoại",
+          "bảo tồn công phu",
+          "Đăng nhập và giữ dữ liệu giữa các thiết bị",
+          "Sign in and keep supported data across devices"
+        ],
+        "blocks": [
           {
             "type": "steps",
             "items": [
               {
-                "title": "Đăng nhập bằng Google hoặc Facebook",
-                "text": "Dùng tài khoản phù hợp để lưu và đồng bộ các dữ liệu được hỗ trợ như công phu, tiến độ đọc và trích dẫn. Trên app iOS còn có Đăng nhập bằng Apple. Các nhà cung cấp không tự liên kết chỉ vì trùng email."
+                "title": "Đăng nhập tùy nhu cầu",
+                "text": "Có thể đọc, nghe nội dung công khai và dùng nhiều công cụ khi chưa đăng nhập. Vào Cá nhân → Tài khoản để đăng nhập bằng nhà cung cấp đang hiện. App Android/iOS hiện dùng Google hoặc Apple theo nền tảng; không tìm nút Facebook nếu màn không có. Quý vị có thể đăng nhập bằng Google. Trên iOS, quý vị cũng có thể đăng nhập bằng Apple."
               },
               {
-                "title": "Trước khi đổi máy",
-                "text": "Mở mạng và kiểm tra trạng thái đồng bộ. Bản PDF, audio, gói offline và dữ liệu chưa đồng bộ vẫn có thể chỉ nằm trên máy; cần tải lại trên thiết bị mới. Không xóa dữ liệu để xử lý lỗi tải."
+                "title": "Dùng cùng tài khoản",
+                "text": "Khi đổi máy, chọn đúng nhà cung cấp và tài khoản đã dùng trước. Kiểm tra hồ sơ và trạng thái tải/đồng bộ. Đăng nhập không tự chứng minh mọi bản chép, nhật ký riêng hoặc tệp tải trên máy cũ đã được đưa lên tài khoản."
+              },
+              {
+                "title": "Khi cần đăng nhập lại",
+                "text": "Khôi phục mạng rồi thử lại theo thông báo. Không xóa dữ liệu ứng dụng trước khi lưu phần đang dở. Đăng xuất khác với xóa tài khoản; đọc xác nhận của từng thao tác."
               }
             ]
           }
-        ],
+        ]
       },
       {
         "id": "an-toan-cong-dong",
-        "title": "Báo cáo, chặn và bỏ chặn",
+        "title": "Báo cáo, chặn và quản lý nội dung cộng đồng",
         "keywords": [
           "báo cáo",
           "chặn",
           "bỏ chặn",
           "cộng đồng",
-          "kiểm duyệt"
+          "kiểm duyệt",
+          "đạo tràng thanh tịnh",
+          "bình luận",
+          "Báo cáo, chặn và quản lý nội dung cộng đồng",
+          "Report, block and manage community content"
         ],
         "blocks": [
           {
@@ -821,15 +1243,11 @@ export const softwareGuideSections: GuideSection[] = [
             "items": [
               {
                 "title": "Báo cáo nội dung",
-                "text": "Với bình luận hoặc hồ sơ cộng đồng có menu thao tác, chọn Báo cáo, chọn lý do và gửi. Cần đăng nhập và kết nối mạng; chỉ coi đã gửi khi app xác nhận thành công. Nội dung chờ duyệt có thể chưa xuất hiện công khai."
+                "text": "Mở menu của bình luận, phản hồi hoặc thành viên, chọn báo cáo và nêu lý do. Gửi đúng nội dung cần xem xét, không đăng thông tin cá nhân của người khác để minh họa."
               },
               {
-                "title": "Chặn và bỏ chặn",
-                "text": "Chọn Chặn người dùng ở menu được cung cấp để ẩn nội dung của người đó đối với tài khoản của bạn. Vào Cá nhân, mở danh sách Người đã chặn và xác nhận Bỏ chặn khi muốn xem lại; thao tác này không tự xóa bình luận của họ."
-              },
-              {
-                "title": "Phân biệt quyền quản trị",
-                "text": "Người dùng gửi báo cáo và quản lý danh sách chặn của mình. Hàng đợi kiểm duyệt và quyết định duyệt/ẩn dành cho quản trị viên; cộng tác viên không mặc nhiên có quyền này. Nếu dịch vụ báo lỗi, giữ nguyên thao tác và thử lại sau."
+                "title": "Chặn và kiểm tra quyền riêng tư",
+                "text": "Dùng Chặn để hạn chế thành viên trong các khu vực cộng đồng được hỗ trợ. Kiểm tra danh sách chặn và lựa chọn chia sẻ trong Cài đặt. Nội dung chờ duyệt hoặc bị từ chối có trạng thái riêng; không có nghĩa đã đăng công khai."
               }
             ]
           }
@@ -837,56 +1255,77 @@ export const softwareGuideSections: GuideSection[] = [
       },
       {
         "id": "xoa-tai-khoan",
-        "title": "Xóa tài khoản",
+        "title": "Đăng xuất và xóa tài khoản",
         "keywords": [
           "xóa tài khoản",
-          "Apple",
+          "apple",
           "mã xác nhận",
-          "dữ liệu"
+          "tự chủ dữ liệu",
+          "quyền riêng tư",
+          "bảo mật",
+          "Đăng xuất và xóa tài khoản",
+          "Sign out and delete an account"
         ],
         "blocks": [
           {
             "type": "steps",
             "items": [
               {
-                "title": "Xác nhận đúng tài khoản",
-                "text": "Đăng nhập tài khoản muốn xóa, vào Cá nhân > Xóa tài khoản. Đọc cảnh báo và nhập đúng mã xác nhận hiển thị; đây không phải thao tác đăng xuất thông thường."
+                "title": "Tìm thao tác tài khoản",
+                "text": "Vào Cá nhân → Tài khoản khi đã đăng nhập. Chọn Đăng xuất nếu chỉ muốn kết thúc phiên trên thiết bị. Chọn Xóa tài khoản chỉ khi muốn thực hiện việc xóa theo mô tả và xác nhận của app."
               },
               {
-                "title": "Hoàn tất yêu cầu",
-                "text": "Cần kết nối mạng. Tài khoản liên kết Apple có thể cần xác thực lại với Apple. Chờ xác nhận thành công; nếu báo lỗi hoặc hủy xác thực, không coi tài khoản đã được xóa."
-              },
-              {
-                "title": "Kiểm tra dữ liệu trên thiết bị",
-                "text": "Xóa tài khoản trên hệ thống không thay cho việc tự xóa bản tải xuống, bản xuất hoặc dữ liệu còn lưu ở thiết bị khác. Nếu không truy cập được tài khoản, dùng mục Liên hệ để được hỗ trợ xác minh; không gửi mật khẩu hoặc mã đăng nhập."
+                "title": "Đọc thông báo trước khi xác nhận",
+                "text": "Xóa tài khoản có thể làm mất dữ liệu gắn với tài khoản theo chính sách. Không coi đăng xuất, gỡ ứng dụng hoặc xóa một tệp tải là xóa tài khoản. Nếu có lỗi, kiểm tra trạng thái thay vì suy đoán thao tác đã xong."
               }
             ]
           }
         ]
       },
       {
-        id: 'ket-noi-facebook-quan-tri',
-        title: 'Kết nối và nhập bài Facebook dành cho quản trị viên',
-        keywords: ['facebook connect', 'meta app review', 'user_posts', 'nguồn nhập', 'nhật ký import', 'ledger', 'reconnect'],
-        blocks: [
-          {
-            type: 'steps',
-            items: [
-              { title: 'Kết nối đúng tài khoản', text: 'Trong Cài đặt quản trị, kết nối Facebook và xác nhận nguồn bài được cấu hình. Google và Facebook không tự liên kết chỉ dựa trên email.' },
-              { title: 'Theo dõi nhật ký nhập', text: 'Bảng ledger hiển thị bài đã thấy, đã nhập, lỗi, cần duyệt hoặc đã tách khỏi nguồn; bài nhập vẫn đi qua luồng biên tập hiện có.' },
-              { title: 'Kết nối lại khi cần', text: 'Khi quyền hết hạn hoặc bị thu hồi, trạng thái yêu cầu kết nối lại và lịch nhập dừng an toàn thay vì lấy dữ liệu bằng cách khác.' },
-            ],
-          },
-          { type: 'callout', tone: 'warning', title: 'Điều kiện kích hoạt của Meta', text: 'Đăng nhập Facebook và nhập bài tự động chỉ hoạt động đầy đủ sau khi ứng dụng Meta được cấp quyền cần thiết, gồm user_posts Advanced Access. Nếu chưa được duyệt, importer báo chưa có quyền và tuyệt đối không scrape.' },
+        "id": "ket-noi-facebook-quan-tri",
+        "title": "Kết nối Facebook dành cho quản trị",
+        "keywords": [
+          "facebook connect",
+          "facebook ledger",
+          "meta app review",
+          "user_posts",
+          "nguồn nhập",
+          "nhật ký import",
+          "ledger",
+          "sổ cái facebook",
+          "quang từ",
+          "khuyến thiện",
+          "Kết nối Facebook dành cho quản trị",
+          "Facebook connection for administrators"
         ],
-      },
-    ],
-  },
+        "blocks": [
+          {
+            "type": "steps",
+            "items": [
+              {
+                "title": "Phân biệt với đăng nhập",
+                "text": "Mục kết nối hoặc nhập bài Facebook là công cụ quản trị khi tài khoản có quyền phù hợp, không phải hướng dẫn đăng nhập Facebook cho app mobile. Tài khoản thông thường không cần thao tác này."
+              },
+              {
+                "title": "Dùng đúng giao diện được cấp quyền",
+                "text": "Chỉ làm theo các nút và quyền thực tế trong khu vực quản trị. Không dán token hay thông tin đăng nhập vào bình luận hoặc hỗ trợ cộng đồng; khi không thấy công cụ, liên hệ người quản trị."
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
 ];
 
 export const guideJumpLinks = [
   { id: 'cai-app', icon: '📱', label: 'Cài App' },
-  { id: 'dung-web', icon: '📱', label: 'Dùng App' },
+  { id: 'dung-web', icon: '📱', label: 'Hướng dẫn chung' },
+  { id: 'doc-sach', icon: '📖', label: 'Đọc Sách' },
+  { id: 'cong-cu-tu-tap', icon: '📿', label: 'Tu Tập' },
+  { id: 'phap-thoai', icon: '🎧', label: 'Pháp Thoại' },
+  { id: 'tai-khoan-dong-bo', icon: '☁️', label: 'Đồng Bộ' },
   { id: 'huong-dan-nguoi-moi', icon: '🌱', label: 'Người Mới' },
   { id: 'huong-dan-tung-kinh', icon: '📖', label: 'Tụng Kinh' },
   { id: 'huong-dan-tri-chu', icon: '📿', label: 'Trì Chú' },

@@ -25,44 +25,18 @@
   function choose(next: string) { if (onChange(next) !== false) open = false; }
   function add() { open = false; onAdd?.(); }
 
-  // Cùng modal stack để Back/Escape đóng bộ chọn trước màn lần hạt.
+  // Cuộn lựa chọn hiện tại vào tầm nhìn bên trong danh sách (không cuộn viewport/panel gây giật).
   function place(panel: HTMLElement) {
     if (!browser) return;
-    function update() {
-      const viewport = window.visualViewport;
-      const height = viewport?.height ?? window.innerHeight;
-      const top = viewport?.offsetTop ?? 0;
-      const width = viewport?.width ?? window.innerWidth;
-      const edge = parseFloat(getComputedStyle(panel).getPropertyValue('--space-page')) || 20;
-      const control = anchor ?? trigger;
-      if (!control) return;
-      const rect = control.getBoundingClientRect();
-      const panelWidth = Math.min(Math.max(rect.width, 320), 440, width - edge * 2);
-      const below = top + height - rect.bottom - edge;
-      const above = rect.top - top - edge;
-      const goBelow = below >= Math.min(panel.scrollHeight, 420) || below >= above;
-      panel.style.setProperty('--select-x', `${Math.max(edge, Math.min(rect.left, width - panelWidth - edge))}px`);
-      panel.style.setProperty('--select-y', `${goBelow ? rect.bottom + edge * .4 : Math.max(top + edge, rect.top - Math.min(panel.scrollHeight, above) - edge * .4)}px`);
-      panel.style.setProperty('--select-width', `${panelWidth}px`);
-      panel.style.setProperty('--select-available', `${Math.max(44, (goBelow ? below : above) - edge * .4)}px`);
-      panel.style.setProperty('--select-bottom', `${top + height}px`);
-      panel.style.setProperty('--select-viewport', `${height}px`);
-    }
-    update();
-    window.addEventListener('resize', update);
-    window.addEventListener('scroll', update, true);
-    window.visualViewport?.addEventListener('resize', update);
-    window.visualViewport?.addEventListener('scroll', update);
-    const observer = new ResizeObserver(update);
-    observer.observe(panel);
-    void tick().then(() => { if (panel.isConnected) panel.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' }); });
-    return { destroy() {
-      observer.disconnect();
-      window.removeEventListener('resize', update);
-      window.removeEventListener('scroll', update, true);
-      window.visualViewport?.removeEventListener('resize', update);
-      window.visualViewport?.removeEventListener('scroll', update);
-    } };
+    void tick().then(() => {
+      if (!panel.isConnected) return;
+      const list = panel.querySelector<HTMLElement>('.rosary-select__options');
+      const active = list?.querySelector<HTMLElement>('[aria-pressed="true"], [aria-current="page"], .active');
+      if (list && active) {
+        const top = active.offsetTop - list.clientHeight / 2 + active.offsetHeight / 2;
+        list.scrollTop = Math.max(0, top);
+      }
+    });
   }
   function navigate(event: KeyboardEvent) {
     // Không để phím trong bộ chọn lọt tới phím tắt đếm hạt của màn phía dưới.
@@ -120,19 +94,56 @@
   .rosary-select__trigger{display:flex;width:100%;min-height:44px;align-items:center;justify-content:space-between;gap:calc(var(--space-page)*.6);padding:calc(var(--space-page)*.6);border:1px solid var(--border);border-radius:var(--radius-control);background:var(--dialog-surface-background,var(--card));color:var(--text);font-family:var(--font-app);font-size:var(--font-size-label);font-weight:700;text-align:left}
   .rosary-select__trigger span{min-width:0;overflow-wrap:anywhere}.rosary-select__trigger :global(svg){flex-shrink:0}.bold{font-weight:700}
   .rosary-select__option:disabled{opacity:.5;cursor:not-allowed}
-  .rosary-select__dialog{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;color:var(--text);font-family:var(--font-app)}
-  .rosary-select__dialog::backdrop{background:transparent}
-  .rosary-select__panel{position:absolute;box-sizing:border-box;left:var(--select-x);top:var(--select-y);width:var(--select-width);max-height:var(--select-available);display:flex;flex-direction:column;overflow:hidden;background:var(--dialog-surface-background,var(--card));border:1px solid var(--dialog-surface-border,var(--border));border-radius:var(--radius-card);box-shadow:var(--dialog-surface-shadow,var(--shadow-xl));font-weight:700}
-  header{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--space-page)*.5);padding:calc(var(--space-page)*.6) calc(var(--space-page)*.8)}header h2{margin:0;font-size:var(--font-size-card-title);font-weight:700}header p{margin:calc(var(--space-page)*.2) 0 0;color:var(--text2);font-size:var(--font-size-meta)}
+  .rosary-select__dialog{
+    display:none;
+    position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;
+    margin:0;padding:0;border:0;background:transparent;color:var(--text);font-family:var(--font-app);
+    z-index:10000;overflow:hidden
+  }
+  .rosary-select__dialog[open]{
+    display:flex;flex-direction:column;justify-content:flex-end;align-items:center
+  }
+  .rosary-select__dialog::backdrop{
+    background:var(--practice-dialog-backdrop,rgba(0,0,0,0.45));
+    backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
+    animation:select-backdrop-enter .2s ease-out
+  }
+  .rosary-select__panel{
+    position:relative;box-sizing:border-box;left:auto;right:auto;bottom:0;
+    width:100%;max-width:min(100%,560px);margin-inline:auto;
+    max-height:min(85dvh,600px);
+    padding-bottom:max(env(safe-area-inset-bottom,0px),16px);
+    display:flex;flex-direction:column;overflow:hidden;
+    background:var(--dialog-surface-background,var(--card));
+    border:1px solid var(--border);border-bottom:0;
+    border-radius:var(--radius-feature,24px) var(--radius-feature,24px) 0 0;
+    box-shadow:0 -8px 32px rgba(0,0,0,0.22);font-weight:700;
+    will-change:transform
+  }
+  .rosary-select__dialog[open] .rosary-select__panel{
+    animation:select-sheet-enter .26s cubic-bezier(.16,1,.3,1) both
+  }
+  :global(html[data-native-app='true']) .rosary-select__panel{
+    --dialog-surface-background:var(--card);
+    --dialog-surface-filter:none;
+  }
+  header{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--space-page)*.5);padding:calc(var(--space-page)*.4) calc(var(--space-page)*.8) calc(var(--space-page)*.6)}header h2{margin:0;font-size:var(--font-size-card-title);font-weight:700}header p{margin:calc(var(--space-page)*.2) 0 0;color:var(--text2);font-size:var(--font-size-meta)}
   .rosary-select__close{display:grid;place-items:center;flex-shrink:0;width:44px;min-height:44px;border:0;background:transparent;color:var(--text2);border-radius:var(--radius-control)}
-  .rosary-select__handle{display:none}
-  .rosary-select__options{overflow-y:auto;overscroll-behavior:contain;min-height:0;max-height:340px;padding:0 calc(var(--space-page)*.4) calc(var(--space-page)*.4);scroll-padding:calc(var(--space-page)*.4)}
+  .rosary-select__handle{flex-shrink:0;width:calc(var(--space-page)*2);height:5px;margin:10px auto 4px;background:var(--border);border-radius:var(--radius-sm)}
+  .rosary-select__options{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;min-height:0;max-height:380px;padding:0 calc(var(--space-page)*.5) calc(var(--space-page)*.5);scroll-padding:calc(var(--space-page)*.5)}
   .rosary-select__options--custom{display:flex;flex-direction:column}
-  .rosary-select__option{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--space-page)*.7);width:100%;min-height:52px;padding:calc(var(--space-page)*.6);border:0;border-radius:var(--radius);background:transparent;color:var(--text);font-size:var(--font-size-body);line-height:1.6;text-align:left}
+  .rosary-select__option{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--space-page)*.7);width:100%;min-height:52px;padding:calc(var(--space-page)*.6);border:0;border-radius:var(--radius);background:transparent;color:var(--text);font-size:var(--font-size-body);line-height:1.6;text-align:left;transition:background .15s}
   .rosary-select__option span:first-child{min-width:0;overflow-wrap:anywhere}.rosary-select__option[aria-pressed=true]{background:var(--gold-light);color:var(--brown)}.rosary-select__check{display:flex;width:20px;flex-shrink:0;color:var(--brown)}
   .rosary-select__group{margin:0;padding:calc(var(--space-page)*.5) calc(var(--space-page)*.6);color:var(--text2);font-size:var(--font-size-meta)}
   footer{padding:calc(var(--space-page)*.5) calc(var(--space-page)*.8);border-top:1px solid var(--border2)}
   .rosary-select__add{display:flex;align-items:center;gap:calc(var(--space-page)*.4);min-height:44px;width:100%;padding:calc(var(--space-page)*.4);border:0;border-radius:var(--radius);background:transparent;color:var(--brown);font-size:var(--font-size-label);font-weight:700;text-align:left}
   header,footer{flex-shrink:0}@media(hover:hover){.rosary-select__option:hover,.rosary-select__add:hover{background:var(--gold-light)}}
-  @media(max-width:680px){.rosary-select-field.recitation{grid-column:1/-1}.rosary-select__dialog::backdrop{background:var(--practice-dialog-backdrop)}.rosary-select__panel{left:0;top:auto;bottom:calc(100% - var(--select-bottom));width:100%;max-height:calc(var(--select-viewport) - max(var(--space-page),var(--app-safe-top)));padding-bottom:env(safe-area-inset-bottom,0px);border:0;border-radius:var(--radius-feature) var(--radius-feature) 0 0}.rosary-select__handle{display:block;flex-shrink:0;width:calc(var(--space-page)*1.8);height:4px;margin:calc(var(--space-page)*.5) auto 0;background:var(--border);border-radius:var(--radius-sm)}header{padding-top:calc(var(--space-page)*.4)}.rosary-select__options{max-height:340px}}
+  @media(max-width:680px){.rosary-select-field.recitation{grid-column:1/-1}}
+  @keyframes select-sheet-enter{from{transform:translateY(100%)}to{transform:translateY(0)}}
+  @keyframes select-backdrop-enter{from{opacity:0}to{opacity:1}}
+  @media(prefers-reduced-motion:reduce){
+    .rosary-select__panel{transform:none}
+    .rosary-select__dialog[open] .rosary-select__panel{animation:none}
+    .rosary-select__dialog::backdrop{animation:none}
+  }
 </style>

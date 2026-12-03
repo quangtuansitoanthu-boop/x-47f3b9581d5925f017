@@ -78,12 +78,40 @@ INSERT INTO auth_sessions (id, user_id, token_hash, csrf_token_hash, created_at,
 VALUES ('e2e-member-session', 'e2e-member', '2OAOoA3EoKmRwGDCWLcvOXQon0zLvZ9xtRyQxZcVYPw',
   '0cUkjiW6mp9ervLlyL0kH2tpHkLS8Vqkhh4Q8WrEqRM', '2026-07-31T00:00:00.000Z', '2099-12-31T23:59:59.000Z');
 
+-- Notification read-sync scenarios own separate principals and real rate-limit buckets.
+INSERT INTO app_users (id, email, display_name, avatar_url, role, created_at, updated_at) VALUES
+  ('e2e-notification-devices', 'e2e-notification-devices@example.com', 'Notification devices E2E', '', 'user',
+   '2026-07-31T00:00:00.000Z', '2026-07-31T00:00:00.000Z'),
+  ('e2e-notification-reconnect', 'e2e-notification-reconnect@example.com', 'Notification reconnect E2E', '', 'user',
+   '2026-07-31T00:00:00.000Z', '2026-07-31T00:00:00.000Z');
+INSERT INTO auth_sessions (id, user_id, token_hash, csrf_token_hash, created_at, expires_at) VALUES
+  ('e2e-notification-devices-session', 'e2e-notification-devices',
+   'yfp_3UN13YpNq98E7NVdFDKBR-5WbMt5Rmr_rKBcn7U', '09eF7UozMcSIQv9aXtfKFyuYgv2JbZo3fiPpHgikwpw',
+   '2026-07-31T00:00:00.000Z', '2099-12-31T23:59:59.000Z'),
+  ('e2e-notification-reconnect-session', 'e2e-notification-reconnect',
+   '3mgl-vcfpAJJjUKVpAjUbVZnQQQssTF9_ZkYJwWFPFM', 'xq09_GyQQQ0LnDs9EJJ3XAoIVcP6L7RWuVSpGoinUYQ',
+   '2026-07-31T00:00:00.000Z', '2099-12-31T23:59:59.000Z');
+
 INSERT INTO app_users (
   id, email, display_name, avatar_url, role, created_at, updated_at
 ) VALUES (
   'e2e-google-admin', 'e2e-admin@example.com', 'Quản trị viên E2E', '', 'admin',
   '2026-07-31T00:00:00.000Z', '2026-07-31T00:00:00.000Z'
 );
+
+-- The moderation lifecycle and refusal/retry scenarios each own their two-post daily quota.
+INSERT INTO app_users (id, email, display_name, avatar_url, role, created_at, updated_at) VALUES
+  ('e2e-mindful-48h-lifecycle', 'e2e-mindful-48h-lifecycle@example.com', 'Moderation lifecycle E2E', '', 'user',
+   '2026-07-31T00:00:00.000Z', '2026-07-31T00:00:00.000Z'),
+  ('e2e-mindful-48h-retry', 'e2e-mindful-48h-retry@example.com', 'Moderation retry E2E', '', 'user',
+   '2026-07-31T00:00:00.000Z', '2026-07-31T00:00:00.000Z');
+INSERT INTO auth_sessions (id, user_id, token_hash, csrf_token_hash, created_at, expires_at) VALUES
+  ('e2e-mindful-48h-lifecycle-session', 'e2e-mindful-48h-lifecycle',
+   'AGr0KEQBhPKn-bbKH6g8GNatMmQG6C_NnYgm3mGqey0', 'dXYdOT9fblhsepCvNZf6GG_HO8n3JT6Wxaa2rcdwOl4',
+   '2026-07-31T00:00:00.000Z', '2099-12-31T23:59:59.000Z'),
+  ('e2e-mindful-48h-retry-session', 'e2e-mindful-48h-retry',
+   'Dd3mdroLGbCR2QIbqqj8jYshtDDBnnB27LAm92iWAsM', '2x11fc4F8G0oP9hy64A_MbY4nhfclS5cYk9GNcrc9x0',
+   '2026-07-31T00:00:00.000Z', '2099-12-31T23:59:59.000Z');
 
 INSERT INTO auth_identities (
   id, user_id, issuer, provider, provider_subject, created_at, updated_at, last_sign_in_at
@@ -199,3 +227,11 @@ INSERT INTO facebook_post_imports (
   ('e2e-fb-import-disconnect-edited', 'e2e-fb-confirmation-connection', 'local-disconnect-edited',
    'e2e-fb-disconnect-edited', 'EVERYONE', 'local-source', 'mEJ9ji40tqs-z11FJnrStC3Tl5x2jx6E4h1vNQESPss',
    1, 'review', '2026-07-27T00:00:00.000Z', '2026-07-27T00:00:00.000Z');
+
+-- Dữ liệu phân tích cục bộ độc lập với heartbeat đã tắt trong ứng dụng.
+INSERT INTO analytics_pageviews (
+  pageview_id_hash, visit_date, visitor_id_hash, session_id_hash, path, started_at, last_seen_at
+) VALUES (
+  'e2e-analytics-pageview', date('now', '+7 hours'), 'e2e-analytics-visitor', 'e2e-analytics-session',
+  '/kinh-sach', (unixepoch() - 10) * 1000, unixepoch() * 1000
+);

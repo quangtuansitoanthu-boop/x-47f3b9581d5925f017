@@ -289,6 +289,31 @@ describe('phase 3 auth lifecycle', () => {
     expect(new URLSearchParams(String(tokenRequest?.body)).get('redirect_uri')).toBe(redirectUri);
   });
 
+  it('keeps Worker OAuth state usable after a callback arrives at the wrong hostname', async () => {
+    const worker = 'https://quangtu-web.quangtu-ansitoanthu.workers.dev';
+    const env = { ...authEnv(), GOOGLE_WORKER_CLIENT_ID: 'worker-client', GOOGLE_WORKER_CLIENT_SECRET: 'worker-test-secret' };
+    const started = await beginGoogleAuthorization(
+      new Request(`${worker}/api/auth/google?returnTo=${encodeURIComponent(worker + '/tu-tap')}`),
+      env,
+    );
+    const authorizationUrl = new URL(started.url);
+    expect(authorizationUrl.searchParams.get('client_id')).toBe('worker-client');
+    const state = authorizationUrl.searchParams.get('state');
+    const callback = `/api/auth/google/callback?state=${encodeURIComponent(state)}&code=abc`;
+    const headers = { Cookie: started.transactionCookie.split(';', 1)[0] };
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 400 }));
+    await expect(completeGoogleAuthorization(new Request('https://quangtu.vn' + callback, { headers }), authEnv(), { fetchImpl }))
+      .rejects.toMatchObject({ code: 'oauth_state' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    await expect(loadOAuthState(authEnv(), state)).resolves.toMatchObject({ returnPath: '/tu-tap' });
+    await expect(completeGoogleAuthorization(new Request(worker + callback, { headers }), env, { fetchImpl }))
+      .rejects.toMatchObject({ code: 'oauth_exchange' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(new URLSearchParams(String(fetchImpl.mock.calls[0][1]?.body)).get('redirect_uri')).toBe(worker + '/api/auth/google/callback');
+    expect(new URLSearchParams(String(fetchImpl.mock.calls[0][1]?.body)).get('client_id')).toBe('worker-client');
+    expect(new URLSearchParams(String(fetchImpl.mock.calls[0][1]?.body)).get('client_secret')).toBe('worker-test-secret');
+  });
+
   it.each([
     ['another provider', { provider: 'facebook', purpose: 'login', redirectUri: 'https://quangtu.vn/api/auth/google/callback' }],
     ['another purpose', { provider: 'google', purpose: 'connector', redirectUri: 'https://quangtu.vn/api/auth/google/callback' }],

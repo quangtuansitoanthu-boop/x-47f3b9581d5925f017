@@ -24,31 +24,52 @@ export function removeVietnameseDiacritics(str: string | null | undefined): stri
  * 2. Khớp không dấu (accent-insensitive).
  * 3. Khớp đa từ khóa (nếu gõ nhiều từ cách nhau, tất cả các từ đều phải có mặt).
  */
-const searchDocuments = new Map<string, { lower: string; normalized: string }>();
+type SearchTarget = string | Array<string | null | undefined> | null | undefined;
+type SearchDocument = { lower: string; normalized: string; hasText: boolean; shortWords?: Set<string> };
+
+const searchDocuments = new Map<string, SearchDocument>();
 const searchQueries = new Map<string, { lower: string; normalized: string; tokens: string[] }>();
 
-export function matchesVietnameseSearch(
-  target: string | Array<string | null | undefined> | null | undefined,
-  query: string
-): boolean {
+function searchTargetText(target: SearchTarget): string {
+  return Array.isArray(target) ? target.filter(Boolean).join(' ') : String(target || '');
+}
+
+export function prepareVietnameseSearchDocument(
+  target: SearchTarget,
+  options?: { matchShortWords: boolean },
+): SearchDocument {
+  const text = searchTargetText(target);
+  const normalized = removeVietnameseDiacritics(text);
+  const shortWords = options?.matchShortWords
+    ? new Set(normalized.split(/[^\p{L}\p{N}]+/u).filter(word => word.length > 0 && word.length <= 2))
+    : undefined;
+  return { lower: text.toLowerCase(), normalized, hasText: Boolean(text.trim()), shortWords };
+}
+
+export function matchesVietnameseSearch(target: SearchTarget, query: string): boolean {
   const rawQuery = (query || '').trim();
   if (!rawQuery) return true;
 
-  const targetText = Array.isArray(target)
-    ? target.filter(Boolean).join(' ')
-    : String(target || '');
+  const targetText = searchTargetText(target);
 
   if (!targetText.trim()) return false;
 
   // 1. Kiểm tra khớp chuỗi trực tiếp (có dấu)
   let document = searchDocuments.get(targetText);
   if (!document) {
-    document = { lower: targetText.toLowerCase(), normalized: removeVietnameseDiacritics(targetText) };
+    document = prepareVietnameseSearchDocument(targetText);
     if (targetText.length <= 2048) {
       if (searchDocuments.size >= 256) searchDocuments.delete(searchDocuments.keys().next().value!);
       searchDocuments.set(targetText, document);
     }
   }
+  return matchesPreparedVietnameseSearch(document, rawQuery);
+}
+
+export function matchesPreparedVietnameseSearch(document: SearchDocument, query: string): boolean {
+  const rawQuery = (query || '').trim();
+  if (!rawQuery) return true;
+  if (!document.hasText) return false;
   let prepared = searchQueries.get(rawQuery);
   if (!prepared) {
     const normalized = removeVietnameseDiacritics(rawQuery);
@@ -70,7 +91,9 @@ export function matchesVietnameseSearch(
   // 3. Khớp từng từ (tất cả các từ trong query đều xuất hiện trong target)
   const queryTokens = prepared.tokens;
   if (queryTokens.length > 1) {
-    return queryTokens.every((token) => targetNoMark.includes(token));
+    return queryTokens.every((token) => document.shortWords && token.length <= 2
+      ? document.shortWords.has(token)
+      : targetNoMark.includes(token));
   }
 
   return false;

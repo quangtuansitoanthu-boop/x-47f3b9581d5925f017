@@ -317,67 +317,73 @@
 
 <style>
   .precept-confirmation :global(.practice-confirm__dialog p) { color: var(--text2); font-size: 1em; text-align: justify; }
-  .eight-panel { display: grid; gap: var(--radius-card); }
+  .eight-panel { display: grid; gap: var(--radius-card); color: var(--text); font-family: var(--font-app); }
   .eight-observing { max-width: calc(var(--space-page) * 23); margin-inline: auto; padding-top: var(--radius-card); gap: var(--space-page); }
   .eight-countdown-heading { display: grid; gap: var(--radius-sm); text-align: center; }
-  .eight-countdown-heading h2 { font-size: clamp(1.25rem, 5vw, 1.6rem); font-weight: 600; letter-spacing: -.025em; }
+  .eight-countdown-heading h2 { font-size: clamp(1.3rem, 5vw, 1.7rem); font-weight: 700; letter-spacing: -.02em; color: var(--brown-dark); }
   .eight-countdown-heading h2:focus { outline: none; }
-  .eight-eyebrow { text-align: center; text-transform: uppercase; letter-spacing: .15em; font-size:var(--font-size-meta); color: var(--text2); }
-  .eight-countdown-status { display: flex; align-items: center; justify-content: center; gap: var(--radius-sm); color: var(--text2); font-size:var(--font-size-meta); }
-  .eight-countdown-status span { width: var(--radius-sm); height: var(--radius-sm); border-radius: 50%; background: var(--gold); }
-  .eight-countdown-dial { position: relative; width: min(100%, calc(var(--space-page) * 14.2)); aspect-ratio: 1; margin: var(--radius-sm) auto; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle, var(--gold-light), transparent 70%); }
-  .eight-countdown-ring { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from -90deg, var(--gold) var(--eight-progress), var(--border2) 0); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); }
-  .eight-countdown-face { display: grid; justify-items: center; width: 100%; padding: var(--radius-control); }
-  .eight-countdown-time { font-size: clamp(2.25rem, 12vw, 3rem); font-weight: 400; line-height: 1.2; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
-  .eight-countdown-units { display: grid; grid-template-columns: repeat(3, 1fr); width: min(100%, calc(var(--space-page) * 11)); margin-top: var(--radius-sm); font-size:var(--font-size-meta); color: var(--text2); text-align: center; }
-  .eight-countdown-caption { margin-top: var(--space-page); color: var(--text2); text-transform: uppercase; letter-spacing: .12em; font-size:var(--font-size-meta); }
-  dl.eight-countdown-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; border: 0; border-radius: 0; padding: 0; background: transparent; text-align: center; font-size:var(--font-size-meta); }
-  .eight-countdown-dates > div { display: grid; align-content: start; gap: var(--radius-sm); padding-inline: var(--radius-sm); }
+  .eight-eyebrow { text-align: center; text-transform: uppercase; letter-spacing: .15em; font-size: var(--font-size-meta); color: var(--brown); font-weight: 600; }
+  .eight-countdown-status { display: flex; align-items: center; justify-content: center; gap: var(--radius-sm); color: var(--text2); font-size: var(--font-size-meta); font-weight: 500; }
+  .eight-countdown-status span { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 6px var(--gold); animation: pulse-status 2.5s ease-in-out infinite; }
+  @keyframes pulse-status { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.55; transform: scale(1.15); } }
+  @media (prefers-reduced-motion: reduce) { .eight-countdown-status span { animation: none; } }
+  .eight-countdown-dial { position: relative; width: min(100%, calc(var(--space-page) * 14.2)); aspect-ratio: 1; margin: var(--radius-sm) auto; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle at 32% 24%, var(--card) 0%, var(--gold-light) 55%, var(--gold-muted) 100%); border: 1.5px solid color-mix(in srgb, var(--card) 85%, var(--border)); box-shadow: inset 0 4px 10px color-mix(in srgb, var(--card) 88%, transparent), inset 0 -8px 16px color-mix(in srgb, var(--gold) 18%, transparent), 0 18px 36px -10px color-mix(in srgb, var(--gold) 30%, transparent), var(--shadow); }
+  .eight-countdown-dial::after { content: ''; position: absolute; top: 10px; left: 26px; right: 26px; height: 40%; border-radius: 50% 50% 45% 45% / 62% 62% 28% 28%; background: linear-gradient(180deg, color-mix(in srgb, var(--card) 62%, transparent), transparent); pointer-events: none; }
+  :global([data-theme='dark']) .eight-countdown-dial { background: radial-gradient(circle at 32% 24%, var(--bg3) 0%, var(--bg2) 58%, var(--bg) 100%); border-color: rgba(255, 255, 255, 0.16); box-shadow: inset 0 3px 8px rgba(255, 235, 195, 0.14), inset 0 -10px 18px rgba(0, 0, 0, 0.6), 0 18px 36px -8px rgba(0, 0, 0, 0.65); }
+  .eight-countdown-ring { position: absolute; inset: 4px; border-radius: 50%; background: conic-gradient(from -90deg, var(--gold2), var(--gold) var(--eight-progress), var(--border2) 0); mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); }
+  .eight-countdown-face { position: relative; z-index: 2; display: grid; justify-items: center; width: 100%; padding: var(--radius-control); }
+  .eight-countdown-time { font-size: clamp(2.25rem, 12vw, 3rem); font-weight: 700; line-height: 1.2; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--brown-dark); }
+  .eight-countdown-units { display: grid; grid-template-columns: repeat(3, 1fr); width: min(100%, calc(var(--space-page) * 11)); margin-top: var(--radius-sm); font-size: var(--font-size-meta); color: var(--text2); text-align: center; }
+  .eight-countdown-caption { margin-top: var(--space-page); color: var(--brown); text-transform: uppercase; letter-spacing: .12em; font-size: var(--font-size-meta); font-weight: 700; }
+  dl.eight-countdown-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; border: 1px solid var(--border); border-radius: var(--radius-card); padding: calc(var(--space-page) * 0.75) var(--space-page); background: linear-gradient(155deg, var(--card), var(--bg2)); box-shadow: inset 0 1.5px 0 color-mix(in srgb, var(--card) 90%, transparent), inset 0 -3px 0 rgba(60, 40, 10, 0.1), var(--shadow); text-align: center; font-size: var(--font-size-meta); }
+  .eight-countdown-dates > div { display: grid; align-content: start; gap: var(--radius-xs); padding-inline: var(--radius-sm); }
   .eight-countdown-dates > div + div { border-left: 1px solid var(--border); }
-  .eight-countdown-dates dt { font-size:var(--font-size-meta); color: var(--text2); }
-  .eight-countdown-message { max-width: calc(var(--space-page) * 17); margin-inline: auto; text-align: center; font-family: var(--font-reader); font-style: italic; font-size: .9375rem; font-weight: 400; color: var(--text2); }
-  button.eight-countdown-review { display: flex; align-items: center; justify-content: center; gap: var(--radius-sm); font-size:var(--font-size-label); }
-  .activities.eight-countdown-activities { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--radius-sm); }
-  .eight-countdown-activities button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--radius-sm); min-width: 0; padding: var(--radius-sm); border: 0; background: transparent; color: var(--text2); font-size:var(--font-size-label); }
+  .eight-countdown-dates dt { font-size: var(--font-size-meta); color: var(--text2); font-weight: 600; }
+  .eight-countdown-dates dd { font-weight: 700; color: var(--brown-dark); }
+  .eight-countdown-message { max-width: calc(var(--space-page) * 19); margin-inline: auto; text-align: center; font-family: var(--font-app); font-size: 0.95em; font-weight: 500; color: var(--brown-dark); line-height: 1.6; padding: calc(var(--space-page) * 0.6) var(--space-page); background: linear-gradient(145deg, var(--gold-light), var(--gold-muted)); border: 1px solid color-mix(in srgb, var(--gold) 30%, var(--border)); border-radius: var(--radius-control); box-shadow: inset 0 1.5px 0 color-mix(in srgb, var(--card) 85%, transparent), var(--shadow-sm); }
+  button.eight-countdown-review { display: flex; align-items: center; justify-content: center; gap: var(--radius-sm); font-size: var(--font-size-label); height: 48px; border-radius: var(--radius-control); }
+  .activities.eight-countdown-activities { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--space-page) * 0.5); }
+  .eight-countdown-activities button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 52px; padding: calc(var(--space-page) * 0.6) var(--radius-sm); border: 1px solid var(--border); border-radius: var(--radius-control); background: linear-gradient(155deg, var(--card), var(--bg2)); color: var(--brown); font-size: var(--font-size-label); font-weight: 700; box-shadow: inset 0 1.5px 0 color-mix(in srgb, var(--card) 88%, transparent), inset 0 -2.5px 0 rgba(60, 40, 10, 0.1), var(--shadow-sm); transition: transform var(--motion-press) var(--ease-standard), border-color 0.15s ease; }
+  .eight-countdown-activities button:active { background: var(--gold-light); border-color: var(--gold); transform: translateY(1.5px) scale(0.98); }
   .eight-admin-release { display: grid; gap: var(--radius-sm); border-top: 1px solid var(--border); padding-top: var(--radius-control); }
-  .eight-admin-release button { justify-self: start; padding: var(--radius-sm) var(--radius-control); background: transparent; font-size:var(--font-size-label); }
-  .eight-admin-release p, .eight-countdown-storage { color: var(--text2); font-size:var(--font-size-meta); line-height: 1.6; }
-  .note.eight-countdown-storage { text-align: center; font-size:var(--font-size-meta); }
-  .eight-stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--radius-sm); margin: 0; padding: 0 0 var(--radius-control); list-style: none; counter-reset: stage; border-bottom: 1px solid var(--border); color: var(--muted); font-size: .875em; line-height: 1.7; }
-  .eight-stages li { display: grid; justify-items: center; align-content: start; gap: var(--radius-sm); text-align: center; counter-increment: stage; }
-  .eight-stages li::before { content: counter(stage); display: grid; place-items: center; width: calc(var(--radius-card) * 2); height: calc(var(--radius-card) * 2); border-radius: 50%; background: var(--bg2); color: var(--text2); font-weight: 700; }
-  .eight-stages [aria-current='step']::before { background: var(--gold); color: var(--on-gold); }
-  .eight-stages [aria-current='step'] { color: var(--text); font-weight: 700; }
+  .eight-admin-release button { justify-self: start; padding: var(--radius-sm) var(--radius-control); background: transparent; font-size: var(--font-size-label); }
+  .eight-admin-release p, .eight-countdown-storage { color: var(--text2); font-size: var(--font-size-meta); line-height: 1.6; }
+  .note.eight-countdown-storage { text-align: center; font-size: var(--font-size-meta); }
+  .eight-stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--radius-sm); margin: 0; padding: calc(var(--space-page) * 0.4) 0 calc(var(--space-page) * 0.8); list-style: none; counter-reset: stage; border-bottom: 1px solid var(--border); color: var(--muted); font-size: .875em; line-height: 1.7; }
+  .eight-stages li { display: grid; justify-items: center; align-content: start; gap: var(--radius-sm); text-align: center; counter-increment: stage; font-weight: 500; }
+  .eight-stages li::before { content: counter(stage); display: grid; place-items: center; width: calc(var(--radius-card) * 1.8); height: calc(var(--radius-card) * 1.8); border-radius: 50%; background: var(--bg2); border: 1px solid var(--border); color: var(--text2); font-weight: 700; font-size: 0.95em; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04); }
+  .eight-stages [aria-current='step']::before { background: var(--gold); color: var(--on-gold); border-color: var(--gold); box-shadow: 0 2px 6px color-mix(in srgb, var(--gold) 40%, transparent); }
+  .eight-stages [aria-current='step'] { color: var(--brown-dark); font-weight: 700; }
   .eight-benefits { display: grid; gap: var(--radius-card); font-family: var(--font-reader); }
-  .eight-reading-sheet { min-width: 0; padding: var(--radius-control); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); }
-  .eight-guide-group { padding: 0; overflow: hidden; }
-  .eight-guide-group > summary { padding: var(--radius-control) var(--space-page); background: var(--gold-light); color: var(--brown-dark); font-weight: 700; }
-  .eight-guide-group[open] > summary { border-bottom: 1px solid var(--border); color: var(--brown-dark); }
-  .eight-group-content { margin-inline-start: var(--space-page); padding: calc(var(--space-page) / 2) var(--radius-control); border-inline-start: 2px solid var(--border); }
+  .eight-reading-sheet { min-width: 0; padding: calc(var(--space-page) * 1.1); border: 1px solid var(--border2); border-radius: var(--radius-card); background: var(--card); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02); }
+  .eight-guide-group { padding: 0; overflow: hidden; border: 1px solid var(--border2); border-radius: var(--radius-card); background: var(--card); }
+  .eight-guide-group > summary { padding: calc(var(--space-page) * 0.75) var(--space-page); background: var(--gold-light); color: var(--brown-dark); font-weight: 700; font-size: 1.05em; }
+  .eight-guide-group[open] > summary { border-bottom: 1px solid var(--border); }
+  .eight-group-content { margin-inline-start: var(--space-page); padding: calc(var(--space-page) * 0.75) var(--radius-control); border-inline-start: 2px solid var(--gold-muted); }
   .eight-guide-sections { display: grid; gap: var(--radius-control); font-family: var(--font-reader); }
   .eight-guide-sections > details { padding: 0; border: 0; border-radius: 0; background: transparent; }
-  .eight-guide-sections > details + details { border-top: 1px solid var(--border); padding-top: var(--radius-sm); }
-  .eight-guide-sections > details > summary { margin-bottom: var(--radius-sm); }
+  .eight-guide-sections > details + details { border-top: 1px solid var(--border2); padding-top: var(--radius-sm); }
+  .eight-guide-sections > details > summary { margin-bottom: var(--radius-sm); font-size: 0.98em; font-weight: 600; color: var(--brown); }
   .eight-guide-group > summary, .eight-guide-sections > details > summary { display: grid; grid-template-columns: 1em minmax(0, 1fr); align-items: center; gap: var(--radius-sm); list-style: none; }
   .eight-guide-group > summary::-webkit-details-marker, .eight-guide-sections > details > summary::-webkit-details-marker { display: none; }
-  .eight-guide-group > summary::before, .eight-guide-sections > details > summary::before { content: ''; width: .5em; height: .5em; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
+  .eight-guide-group > summary::before, .eight-guide-sections > details > summary::before { content: ''; width: .5em; height: .5em; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.2s ease; }
   .eight-guide-group[open] > summary::before, .eight-guide-sections > details[open] > summary::before { transform: rotate(45deg); }
   .eight-guide-group > summary { grid-template-columns: minmax(0, 1fr) 1em; }
   .eight-guide-group > summary::before { grid-column: 2; grid-row: 1; }
   .eight-guide-group > summary > .eight-guide-label { grid-column: 1; grid-row: 1; }
   .eight-guide-group > summary:focus-visible { outline-offset: -2px; }
   .eight-guide-label { min-width: 0; overflow-wrap: anywhere; }
-  .eight-actions { display: grid; gap: var(--radius-control); padding: var(--radius-control); border: 1px solid var(--gold-muted); border-radius: var(--radius-card); background: var(--gold-light); }
-  .eight-actions .confirmation { align-items: flex-start; gap: var(--radius-control); line-height: 1.7; }
-  .eight-actions input { margin-top: var(--radius-sm); width: var(--space-page); height: var(--space-page); }
+  .eight-actions { display: grid; gap: var(--radius-control); padding: calc(var(--space-page) * 0.85); border: 1px solid var(--gold-muted); border-radius: var(--radius-card); background: var(--gold-light); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02); }
+  .eight-actions .confirmation { align-items: flex-start; gap: var(--radius-control); line-height: 1.7; font-weight: 500; color: var(--brown-dark); }
+  .eight-actions input { margin-top: 2px; width: 22px; height: 22px; }
   .eight-rite-introduction { padding-bottom: var(--space-page); margin-bottom: var(--space-page); border-bottom: 1px solid var(--border); }
-  h2 { text-align: center; margin: 0; font-weight: 700; overflow-wrap: anywhere; font-size: 1.2em; }
-  p { margin: 0; text-align: justify; line-height: 1.7; }
+  h2 { text-align: center; margin: 0; font-weight: 700; overflow-wrap: anywhere; font-size: 1.25em; color: var(--brown-dark); }
+  p { margin: 0; text-align: justify; line-height: 1.75; }
   aside, details, fieldset, dl { margin: 0; border: 1px solid var(--border); border-radius: var(--radius-control); padding: var(--radius-control); background: var(--card); }
   aside, .note { color: var(--text2); line-height: 1.7; text-align: justify; } .note { font-size: .875em; }
   summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; font-weight: 600; }
   button { min-height: 44px; border: 1px solid var(--border2); border-radius: var(--radius-control); padding: var(--radius-control); background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
-  button.primary { background: var(--gold); color: var(--on-gold); font-weight: 700; border-color: var(--gold); }
+  button.primary { background: var(--gold); color: var(--on-gold); font-weight: 700; border-color: var(--gold); height: 48px; box-shadow: 0 2px 6px color-mix(in srgb, var(--gold) 30%, transparent); }
   button:disabled { opacity: .5; cursor: default; }
   button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
   label { display: flex; align-items: center; gap: var(--radius-sm); min-height: 44px; cursor: pointer; }
@@ -385,9 +391,9 @@
   .activities, .answers { display: flex; flex-wrap: wrap; gap: var(--radius-control); }
   .activities button { flex: 1; }
   .answers { margin-top: var(--radius-sm); }
-  .answers label { flex: 1; min-width: max-content; padding: var(--radius-sm) var(--radius-control); border: 1px solid var(--border); border-radius: var(--radius-control); }
-  .answers label.selected { border-color: var(--gold); background: var(--gold-light); }
-  legend { font-weight: 600; max-width: 100%; }
+  .answers label { flex: 1; min-width: max-content; padding: calc(var(--space-page) * 0.4) var(--space-page); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--bg2); font-weight: 500; color: var(--text2); transition: all 0.15s ease; }
+  .answers label.selected { border-color: var(--gold); background: var(--gold-light); color: var(--brown-dark); font-weight: 700; box-shadow: 0 1px 4px color-mix(in srgb, var(--gold) 20%, transparent); }
+  legend { font-weight: 700; max-width: 100%; color: var(--brown-dark); font-size: 1.05em; }
   dl { display: grid; grid-template-columns: auto 1fr; gap: var(--radius-sm); }
   dt { color: var(--text2); } dd { margin: 0; overflow-wrap: anywhere; }
 </style>

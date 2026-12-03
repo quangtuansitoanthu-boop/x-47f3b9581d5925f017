@@ -102,32 +102,63 @@ export function createThanhTinhService(context: CloudflareRequestContext) {
     resistedDelta: number;
   }): Promise<ThanhTinhCommunityStats> {
     const now = new Date().toISOString();
-    const streakDays = Math.max(0, input.streakDays);
-    const resistedDelta = Math.max(0, input.resistedDelta);
+    const streakDays = Number.isFinite(input.streakDays)
+      ? Math.min(36_500, Math.max(0, Math.trunc(input.streakDays)))
+      : 0;
+    const resistedDelta = Number.isFinite(input.resistedDelta)
+      ? Math.min(500, Math.max(0, Math.trunc(input.resistedDelta)))
+      : 0;
 
     try {
-      await env.DB.prepare(`
-        UPDATE thanh_tinh_pledges
-        SET streak_days = ?,
-            urges_resisted = urges_resisted + ?,
-            last_active_at = ?
-        WHERE anon_id_hash = ?
-      `).bind(streakDays, resistedDelta, now, input.anonIdHash).run();
+      const statements = [
+        env.DB.prepare(`
+          UPDATE thanh_tinh_pledges
+          SET streak_days = ?,
+              urges_resisted = urges_resisted + ?,
+              last_active_at = ?
+          WHERE anon_id_hash = ?
+        `).bind(streakDays, resistedDelta, now, input.anonIdHash),
+      ];
 
       if (resistedDelta > 0) {
-        await env.DB.prepare(`
-          INSERT INTO thanh_tinh_community (key, value, updated_at)
-          VALUES ('urges_resisted', ?, ?)
-          ON CONFLICT(key) DO UPDATE SET value = MAX(value, ?) + ?, updated_at = excluded.updated_at
-        `).bind(DEFAULT_STATS.totalUrgesResisted + resistedDelta, now, DEFAULT_STATS.totalUrgesResisted, resistedDelta).run();
+        statements.push(
+          env.DB.prepare(`
+            INSERT INTO thanh_tinh_community (key, value, updated_at)
+            SELECT 'urges_resisted', ?, ?
+            WHERE EXISTS (
+              SELECT 1 FROM thanh_tinh_pledges WHERE anon_id_hash = ? AND last_active_at = ?
+            )
+            ON CONFLICT(key) DO UPDATE SET value = MAX(value, ?) + ?, updated_at = excluded.updated_at
+          `).bind(
+            DEFAULT_STATS.totalUrgesResisted + resistedDelta,
+            now,
+            input.anonIdHash,
+            now,
+            DEFAULT_STATS.totalUrgesResisted,
+            resistedDelta,
+          ),
+        );
       }
 
-      // Increment clean days counter
-      await env.DB.prepare(`
-        INSERT INTO thanh_tinh_community (key, value, updated_at)
-        VALUES ('clean_days', ?, ?)
-        ON CONFLICT(key) DO UPDATE SET value = MAX(value, ?) + 1, updated_at = excluded.updated_at
-      `).bind(DEFAULT_STATS.totalDaysClean + 1, now, DEFAULT_STATS.totalDaysClean).run();
+      // Increment clean days counter only when the pledge row actually exists and was updated
+      statements.push(
+        env.DB.prepare(`
+          INSERT INTO thanh_tinh_community (key, value, updated_at)
+          SELECT 'clean_days', ?, ?
+          WHERE EXISTS (
+            SELECT 1 FROM thanh_tinh_pledges WHERE anon_id_hash = ? AND last_active_at = ?
+          )
+          ON CONFLICT(key) DO UPDATE SET value = MAX(value, ?) + 1, updated_at = excluded.updated_at
+        `).bind(
+          DEFAULT_STATS.totalDaysClean + 1,
+          now,
+          input.anonIdHash,
+          now,
+          DEFAULT_STATS.totalDaysClean,
+        ),
+      );
+
+      await env.DB.batch(statements);
     } catch {
       // Graceful fallback
     }
@@ -139,7 +170,7 @@ export function createThanhTinhService(context: CloudflareRequestContext) {
     try {
       const rows = await env.DB.prepare(`
         SELECT anon_id_hash, user_id, display_name, email, streak_days, urges_resisted, joined_at, last_active_at
-        FROM thanh_tinh_pledges
+        FROM thanh_tinh_pledges INDEXED BY idx_thanh_tinh_pledges_active
         ORDER BY last_active_at DESC
         LIMIT 200
       `).all<Record<string, unknown>>();

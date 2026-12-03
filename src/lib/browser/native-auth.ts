@@ -1,11 +1,14 @@
 import { isNativeApp, nativePlatform } from './native-platform';
 import { verifyNativeLogin } from './native-auth-transport';
 import { beginNativeAuthMutation } from './native-auth-transaction';
+import { commitNativeLoginOrigin, selectNativeLoginOrigin } from './url-fallback';
 import { applyBrowserSession, detectUserRole, getBrowserSessionSnapshot, SESSION_CHANGE_EVENT } from '$lib/stores/session.svelte';
 import { formatVietnameseFullName } from '$lib/utils/vietnamese-name';
 import type { PageSessionDTO } from '$lib/server/auth/types';
-import { GOOGLE_IOS_CONFIGURATION_REQUIRED, SESSION_VERIFICATION_UNAVAILABLE } from '$lib/i18n/native-auth';
+import { APPLE_SIGN_IN_UNAVAILABLE, GOOGLE_IOS_CONFIGURATION_REQUIRED, SESSION_VERIFICATION_UNAVAILABLE } from '$lib/i18n/native-auth';
+import { detectDeviceLocale } from '$lib/stores/locale.svelte';
 import type { SignInWithApplePlugin } from '@capacitor-community/apple-sign-in';
+import nativeGoogleConfig from '$lib/contracts/native-google-auth.json';
 
 // Web Client ID: chỉ dùng cho serverClientId/verify idToken.
 // Android phải dùng Android OAuth Client (SHA-1 + package vn.quangtu.tutam),
@@ -14,7 +17,9 @@ const GOOGLE_WEB_CLIENT_ID =
   '18472854734-2hpib1tghifb2li4s42vqaqvthfbn1jp.apps.googleusercontent.com';
 
 function nativeGoogleClientId(): string {
-  return nativePlatform() === 'ios' ? String(import.meta.env.VITE_GOOGLE_IOS_CLIENT_ID ?? '').trim() : GOOGLE_WEB_CLIENT_ID;
+  return nativePlatform() === 'ios'
+    ? String(import.meta.env.VITE_GOOGLE_IOS_CLIENT_ID ?? '').trim() || nativeGoogleConfig.iosClientId
+    : GOOGLE_WEB_CLIENT_ID;
 }
 
 function isGoogleLoginCancelled(error: unknown): boolean {
@@ -132,6 +137,8 @@ async function performGoogleLogin(isCurrent: () => boolean): Promise<NativeAuthR
       return { success: false, error: 'Không nhận được token xác thực từ Google.' };
     }
 
+    const loginOrigin = await selectNativeLoginOrigin(isCurrent);
+    requireCurrentLogin(isCurrent);
     const resData = await verifyNativeLogin({
       provider: 'google',
       token: idToken,
@@ -141,7 +148,7 @@ async function performGoogleLogin(isCurrent: () => boolean): Promise<NativeAuthR
         name: user.name,
         imageUrl: user.imageUrl || user.picture || (user as any)?.photoUrl || '',
       }
-    });
+    }, loginOrigin);
     // Native HTTP có thể đã nhận cookie; guard chỉ chặn áp dụng DTO cũ, không hoàn tác Set-Cookie.
     requireCurrentLogin(isCurrent);
     const userEmail = String(resData.user.email || user.email || '').toLowerCase().trim();
@@ -183,6 +190,7 @@ async function performGoogleLogin(isCurrent: () => boolean): Promise<NativeAuthR
       csrfToken: resData.session.csrfToken,
       expiresAt: resData.session.expiresAt,
     };
+    commitNativeLoginOrigin(loginOrigin);
     const sessionApplied = applyBrowserSession(savedUserSession);
     try {
       localStorage.setItem('tutam_native_auth_provider', 'google');
@@ -195,188 +203,6 @@ async function performGoogleLogin(isCurrent: () => boolean): Promise<NativeAuthR
       return { success: false, error: 'Đã hủy đăng nhập.' };
     }
     return { success: false, error: err?.message || 'Lỗi đăng nhập Google.' };
-  }
-}
-
-export function loginWithFacebookNative(): Promise<NativeAuthResult> {
-  return runNativeLogin(performFacebookLogin);
-}
-
-async function performFacebookLogin(isCurrent: () => boolean): Promise<NativeAuthResult> {
-  if (!isNativeApp()) {
-    window.location.href = `/api/auth/facebook?returnTo=${encodeURIComponent(location.pathname + location.search)}`;
-    return { success: true };
-  }
-
-  if (nativePlatform() === 'ios') {
-    let unsubscribe = () => {};
-    try {
-      const { loginFacebookInBrowser, cancelFacebookBrowserLogin } = await import('./facebook-browser-login');
-      const { SESSION_CHANGE_EVENT, getBrowserSessionSnapshot } = await import('$lib/stores/session.svelte');
-      const sessionKey = () => {
-        const value = getBrowserSessionSnapshot();
-        return JSON.stringify([value.authenticated, value.user?.id, value.csrfToken, value.user?.role]);
-      };
-      const initialSession = sessionKey();
-      let current = true;
-      const changed = () => {
-        // Resume có thể xác minh lại cùng phiên; chỉ thay phiên/principal mới làm giao dịch cũ mất hiệu lực.
-        if (sessionKey() === initialSession) return;
-        current = false; void cancelFacebookBrowserLogin();
-      };
-      window.addEventListener(SESSION_CHANGE_EVENT, changed);
-      unsubscribe = () => window.removeEventListener(SESSION_CHANGE_EVENT, changed);
-      const verified = await loginFacebookInBrowser(() => current && isCurrent());
-      requireCurrentLogin(isCurrent);
-      unsubscribe();
-      const applied = applyBrowserSession({ authenticated: true, user: {
-        id: verified.userId, email: verified.user.email, displayName: verified.user.displayName,
-        avatarUrl: verified.user.avatarUrl, role: detectUserRole(verified.user.email, verified.user.displayName, verified.user.role),
-      }, csrfToken: verified.session.csrfToken, expiresAt: verified.session.expiresAt });
-      try { localStorage.setItem('tutam_native_auth_provider', 'facebook'); } catch {}
-      if (!applied) window.location.reload();
-      return { success: true };
-    } catch (error) {
-      return { success: false, error: error instanceof Error ? error.message : SESSION_VERIFICATION_UNAVAILABLE.vi };
-    } finally { unsubscribe(); }
-  }
-
-  try {
-    let FacebookLogin = (window as any).Capacitor?.Plugins?.FacebookLogin;
-    if (!FacebookLogin) {
-      try {
-        const mod = await import('@capacitor-community/facebook-login');
-        FacebookLogin = mod.FacebookLogin || (window as any).Capacitor?.Plugins?.FacebookLogin;
-      } catch {}
-    }
-
-    if (!FacebookLogin) {
-      return { success: false, error: 'Chức năng đăng nhập Facebook chưa sẵn sàng trên thiết bị này.' };
-    }
-
-    requireCurrentLogin(isCurrent);
-    try {
-      await FacebookLogin.initialize({ appId: '2174388996483129' });
-    } catch {}
-    requireCurrentLogin(isCurrent);
-
-    // A revoked/expired SDK session can otherwise be returned by login again.
-    // Clear provider state only; application sessions still come from the server.
-    if (typeof FacebookLogin.logout === 'function') await FacebookLogin.logout();
-    requireCurrentLogin(isCurrent);
-
-    let result: any;
-    const limitedLogin = nativePlatform() === 'ios';
-    const nonce = limitedLogin
-      ? Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('')
-      : '';
-    try {
-      result = await FacebookLogin.login({ permissions: ['public_profile', 'email'], ...(limitedLogin ? { tracking: 'limited', nonce } : {}) });
-    } catch (err: any) {
-      const errMsg = String(err?.message || err || '');
-      if (errMsg.toLowerCase().includes('cancel')) {
-        return { success: false, error: 'Đã hủy đăng nhập.' };
-      }
-      console.warn('FacebookLogin native error:', err);
-      return { success: false, error: err?.message || 'Lỗi đăng nhập Facebook trên thiết bị.' };
-    }
-
-    requireCurrentLogin(isCurrent);
-    if (!result?.accessToken?.token) {
-      return { success: false, error: 'Đã hủy đăng nhập hoặc không nhận được token từ Facebook.' };
-    }
-
-    let fbProfileData: any = null;
-    if (!limitedLogin) try {
-      fbProfileData = await FacebookLogin.getProfile({
-        fields: ['id', 'name', 'email', 'picture.type(large)']
-      });
-    } catch (profErr) {
-      console.warn('FacebookLogin.getProfile error, trying fallback:', profErr);
-    }
-
-    // Direct Graph API fallback if profile data is missing
-    if (!limitedLogin && (!fbProfileData?.name || !fbProfileData?.picture)) {
-      try {
-        const graphRes = await fetch(
-          `https://graph.facebook.com/me?fields=id,name,email,picture.type(large)&access_token=${encodeURIComponent(result.accessToken.token)}`
-        );
-        if (graphRes.ok) {
-          const graphJson = await graphRes.json();
-          fbProfileData = {
-            ...graphJson,
-            ...fbProfileData,
-            name: fbProfileData?.name || graphJson?.name,
-            email: fbProfileData?.email || graphJson?.email,
-            picture: fbProfileData?.picture || graphJson?.picture
-          };
-        }
-      } catch (graphErr) {
-        console.warn('Client graph fallback error:', graphErr);
-      }
-    }
-
-    const rawPicture = fbProfileData?.picture;
-    const clientAvatar = String(
-      rawPicture?.data?.url ||
-      rawPicture?.url ||
-      (typeof rawPicture === 'string' ? rawPicture : '')
-    ).trim();
-    const clientName = String(fbProfileData?.name || '').trim();
-    const clientEmail = String(fbProfileData?.email || '').toLowerCase().trim();
-
-    requireCurrentLogin(isCurrent);
-    const resData = await verifyNativeLogin({
-      provider: 'facebook',
-      token: result.accessToken.token,
-      ...(limitedLogin ? { tokenType: 'limited', nonce } : {}),
-      userId: result.accessToken.userId,
-      user: {
-        name: clientName,
-        email: clientEmail,
-        picture: clientAvatar
-      }
-    });
-    requireCurrentLogin(isCurrent);
-    const fbEmail = String(
-      resData?.user?.email ||
-      clientEmail ||
-      ''
-    ).toLowerCase().trim();
-
-    const fbName = String(
-      resData?.user?.displayName ||
-      clientName ||
-      'Người dùng Facebook'
-    ).trim();
-
-    const fbAvatar = String(
-      resData?.user?.avatarUrl ||
-      clientAvatar ||
-      ''
-    ).trim();
-
-    const savedUserSession: PageSessionDTO = {
-      authenticated: true,
-      user: {
-        id: resData.userId,
-        email: fbEmail,
-        displayName: fbName,
-        avatarUrl: fbAvatar,
-        role: detectUserRole(fbEmail, fbName, resData.user.role),
-      },
-      csrfToken: resData.session.csrfToken,
-      expiresAt: resData.session.expiresAt,
-    };
-    const sessionApplied = applyBrowserSession(savedUserSession);
-    try {
-      localStorage.setItem('tutam_native_auth_provider', 'facebook');
-    } catch {}
-
-    if (!sessionApplied) window.location.reload();
-    return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Lỗi đăng nhập Facebook.' };
   }
 }
 
@@ -445,7 +271,7 @@ async function performAppleLogin(isCurrent: () => boolean): Promise<NativeAuthRe
       });
     } catch (error) {
       if (isAppleAuthorizationCancelled(error)) return { success: false };
-      throw error;
+      return { success: false, error: APPLE_SIGN_IN_UNAVAILABLE[detectDeviceLocale()] };
     }
 
     requireCurrentLogin(isCurrent);
@@ -453,6 +279,8 @@ async function performAppleLogin(isCurrent: () => boolean): Promise<NativeAuthRe
       return { success: false, error: 'Không nhận được token xác thực từ Apple.' };
     }
 
+    const loginOrigin = await selectNativeLoginOrigin(isCurrent);
+    requireCurrentLogin(isCurrent);
     const resData = await verifyNativeLogin({
       provider: 'apple',
       token: res.response.identityToken,
@@ -463,7 +291,7 @@ async function performAppleLogin(isCurrent: () => boolean): Promise<NativeAuthRe
         familyName: res.response.familyName,
         email: res.response.email
       }
-    });
+    }, loginOrigin);
     requireCurrentLogin(isCurrent);
     const displayName = resData.user.displayName || formatVietnameseFullName(
       null,
@@ -484,6 +312,7 @@ async function performAppleLogin(isCurrent: () => boolean): Promise<NativeAuthRe
       csrfToken: resData.session.csrfToken,
       expiresAt: resData.session.expiresAt,
     };
+    commitNativeLoginOrigin(loginOrigin);
     const sessionApplied = applyBrowserSession(savedUserSession);
     try {
       localStorage.setItem('tutam_native_auth_provider', 'apple');

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { principalStorageKey } from '$lib/browser/principal-storage';
 import { PRACTICE_SESSION_OUTBOX_KEY } from '$lib/browser/practice-session-outbox';
+import publicTalkStreams from '$lib/data/public-talk-streams.json';
+import { readPlayerSyncPayload } from '$lib/browser/audio-sync';
 
 vi.mock('$lib/browser/offline-audio-database', () => ({
   canAccessAudioAlbum: vi.fn(async () => true),
@@ -30,22 +32,27 @@ vi.mock('$lib/browser/audio-sync', () => ({
 }));
 
 class FakeAudio extends EventTarget {
-  src = '';
+  private source = '';
+  get src() { return this.source; }
+  set src(value: string) { this.source = value; this.error = null; }
   preload = '';
   playbackRate = 1;
   volume = 1;
   muted = false;
   duration = 300;
   currentTime = 0;
+  paused = true;
   error: { code: number } | null = null;
 
   async play(): Promise<void> {
+    this.paused = false;
     this.dispatchEvent(new Event('loadedmetadata'));
     this.dispatchEvent(new Event('play'));
     this.dispatchEvent(new Event('playing'));
   }
 
   pause(): void {
+    this.paused = true;
     this.dispatchEvent(new Event('pause'));
   }
 
@@ -123,8 +130,241 @@ describe('AudioPlayerController resume and retry lifecycle', () => {
   beforeEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
+    vi.mocked(readPlayerSyncPayload).mockReturnValue({ pt_player_state: null, pt_album_positions: {}, pt_recent_albums: [] });
     keyboardHandler = undefined;
     installBrowserStubs();
+  });
+
+  const videoAlbum = { id: 'video', title: 'Video', description: '', tracks: [
+    { title: 'First', url: '/first.mp4', media_type: 'video' as const },
+    { title: 'Second', url: '/second.mp4', media_type: 'video' as const },
+  ] };
+
+  it('keeps a manual seek chosen before metadata instead of restoring the earlier resume point', async () => {
+    const { AudioPlayerController } = await import('$lib/browser/audio-player-controller');
+    const controller = new AudioPlayerController();
+    try {
+      await controller.load(videoAlbum, 0, 60);
+      controller.seek(25);
+      controller.audio.dispatchEvent(new Event('loadedmetadata'));
+      expect(controller.audio.currentTime).toBe(25);
+      expect(controller.snapshot.currentTime).toBe(25);
+    } finally { controller.destroy(); }
+  });
+
+  it('sends no player-sync PUT for unchanged hidden/pagehide events and coalesces a changed payload', async () => {
+    const { AudioPlayerController } = await import('$lib/browser/audio-player-controller');
+    const { readPlayerSyncPayload } = await import('$lib/browser/audio-sync');
+    const session = { authenticated: true, csrfToken: 'csrf', user: { id: 'dirty-user' } };
+    const controller = new AudioPlayerController(session);
+    await controller.ready;
+    const puts = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'PUT');
+    try {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pagehide'));
+      await Promise.resolve();
+      expect(puts()).toHaveLength(0);
+      vi.mocked(readPlayerSyncPayload).mockReturnValue({ pt_player_state: null, pt_album_positions: {}, pt_recent_albums: ['changed'] });
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pagehide'));
+      await vi.waitFor(() => expect(puts()).toHaveLength(1));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+      expect(puts()).toHaveLength(1);
+    } finally { controller.destroy(); }
+  });
+
+  it('ignores persistence timestamps but keeps a later position dirty while its previous sync is in flight', async () => {
+    const { AudioPlayerController } = await import('$lib/browser/audio-player-controller');
+    const initial = { albumId: 'changed-position', trackIndex: 0, pos: 20, savedAt: 1 };
+    const payload = { pt_player_state: initial, pt_album_positions: { 'changed-position': initial }, pt_recent_albums: ['changed-position'] };
+    vi.mocked(readPlayerSyncPayload).mockReturnValue(payload);
+    let finish!: (response: Response) => void;
+    const network = vi.mocked(fetch);
+    network.mockImplementation(async (_input, init) => init?.method === 'PUT'
+      ? new Promise<Response>(resolve => { finish = resolve; }) : Response.json(payload));
+    const controller = new AudioPlayerController({ authenticated: true, csrfToken: 'csrf', user: { id: 'position-user' } });
+    await controller.ready;
+    const puts = () => network.mock.calls.filter(([, init]) => init?.method === 'PUT');
+    const hide = () => window.dispatchEvent(new Event('pagehide'));
+    try {
+      payload.pt_player_state = { ...initial, savedAt: 2 };
+      payload.pt_album_positions['changed-position'] = payload.pt_player_state;
+      hide();
+      expect(puts()).toHaveLength(0);
+      payload.pt_player_state = { ...initial, pos: 30, savedAt: 3 };
+      payload.pt_album_positions['changed-position'] = payload.pt_player_state;
+      hide();
+      await vi.waitFor(() => expect(puts()).toHaveLength(1));
+      payload.pt_player_state = { ...initial, pos: 40, savedAt: 4 };
+      payload.pt_album_positions['changed-position'] = payload.pt_player_state;
+      hide();
+      expect(puts()).toHaveLength(1);
+      finish(Response.json({ ok: true }));
+      await new Promise<void>(resolve => setImmediate(resolve));
+      hide();
+      await vi.waitFor(() => expect(puts()).toHaveLength(2));
+      expect(JSON.parse(String(puts()[1][1]?.body)).pt_player_state.pos).toBe(40);
+      finish(Response.json({ ok: true }));
+    } finally { controller.destroy(); }
+  });
+
+  it('lets a visible viewer hold the first play synchronously and resumes only after the last frame hold releases', async () => {
+    const { AudioPlayerController } = await import('$lib/browser/audio-player-controller');
+    const controller = new AudioPlayerController();
+    try {
+      await controller.load(videoAlbum);
+      const play = vi.spyOn(controller.audio, 'play');
+      const pause = vi.spyOn(controller.audio, 'pause');
+      let frame!: () => void;
+      controller.audio.addEventListener('videoplaybackintent', () => {
+        if (controller.videoPlaybackRequested) frame = controller.holdVideoPlayback('/first.mp4');
+      }, { once: true });
+      await controller.play();
+      const second = controller.holdVideoPlayback('/first.mp4');
+      expect(controller.snapshot.playing).toBe(true);
+      expect(play).not.toHaveBeenCalled();
+      expect(pause).not.toHaveBeenCalled();
+      frame(); frame();
+      expect(play).not.toHaveBeenCalled();
+      second(); second();
+      expect(play).toHaveBeenCalledTimes(1);
+    } finally { controller.destroy(); }
+  });
+
+  it('pauses actual playback during a visible stall and keeps a manual pause when the frame arrives', async () => {
+    const { AudioPlayerController } = await import('$lib/browser/audio-player-controller');
+    const { writeStoredPlayerState } = await import('$lib/browser/audio-sync');
+    const controller = new AudioPlayerController();
+    try {
+      await controller.playTrack(videoAlbum);
+      const play = vi.spyOn(controller.audio, 'play');
+      const pause = vi.spyOn(controller.audio, 'pause');
+      vi.mocked(writeStoredPlayerState).mockClear();
+      const release = controller.holdVideoPlayback('/first.mp4');
+      expect(pause).toHaveBeenCalledTimes(1);
+      expect(controller.snapshot.playing).toBe(true);
+      expect(writeStoredPlayerState).not.toHaveBeenCalled();
+      controller.pause();
+      expect(controller.videoPlaybackRequested).toBe(false);
+      expect(controller.snapshot.playing).toBe(false);
+      release();
+      expect(play).not.toHaveBeenCalled();
+    } finally { controller.destroy(); }
+  });
+
+  it('releases foreground holds on screen lock and rejects leases from another track or principal', async () => {
+    const { AudioPlayerController } = await import('$lib/browser/audio-player-controller');
+    const controller = new AudioPlayerController();
+    try {
+      await controller.playTrack(videoAlbum);
+      const play = vi.spyOn(controller.audio, 'play');
+      const delayed = controller.holdVideoPlayback('/first.mp4');
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(play).toHaveBeenCalledTimes(1);
+      delayed();
+      expect(play).toHaveBeenCalledTimes(1);
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      const old = controller.holdVideoPlayback('/first.mp4');
+      await controller.load(videoAlbum, 1);
+      old();
+      expect(play).toHaveBeenCalledTimes(1);
+      const wrong = controller.holdVideoPlayback('/first.mp4');
+      await controller.play();
+      expect(play).toHaveBeenCalledTimes(2);
+      wrong();
+      const second = controller.holdVideoPlayback('/second.mp4');
+      controller.setSession({ authenticated: true, csrfToken: 'new', user: { id: 'new' } });
+      second();
+      expect(play).toHaveBeenCalledTimes(2);
+    } finally { controller.destroy(); }
+  });
+
+  it('reacquires a frame hold when the same video is selected again before its first frame', async () => {
+    const { AudioPlayerController } = await import('$lib/browser/audio-player-controller');
+    const controller = new AudioPlayerController();
+    try {
+      const play = vi.spyOn(controller.audio, 'play');
+      let release: (() => void) | undefined;
+      controller.audio.addEventListener('videoplaybackintent', () => {
+        if (controller.videoPlaybackRequested) release ??= controller.holdVideoPlayback('/first.mp4');
+        else { release?.(); release = undefined; }
+      });
+      await controller.playTrack(videoAlbum);
+      const old = release!;
+      await controller.playTrack(videoAlbum);
+      old();
+      expect(play).not.toHaveBeenCalled();
+      release!();
+      expect(play).toHaveBeenCalledTimes(1);
+    } finally { controller.destroy(); }
+  });
+
+  it('counts actual listening time around a stalled video and excludes its frozen picture', async () => {
+    const { AudioPlayerController } = await import('$lib/browser/audio-player-controller');
+    let now = 0;
+    const controller = new AudioPlayerController({ authenticated: true, csrfToken: 'csrf', user: { id: 'video-listener' } }, { nowMs: () => now });
+    try {
+      await controller.ready;
+      await controller.playTrack(videoAlbum);
+      now = 30_000;
+      const release = controller.holdVideoPlayback('/first.mp4');
+      controller.audio.dispatchEvent(new Event('playing'));
+      now = 90_000;
+      release();
+      now = 100_000;
+      controller.close();
+      const operations = JSON.parse(localStorage.getItem(principalStorageKey('video-listener', PRACTICE_SESSION_OUTBOX_KEY)) ?? '[]');
+      expect(operations.at(-1)?.payload.evidenceSummary).toMatchObject({ clientElapsedSeconds: 100, playedSeconds: 40 });
+    } finally { controller.destroy(); }
+  });
+
+  it('continues a public track from its position when the API and Archive fail', async () => {
+    const { AudioPlayerController } = await import('$lib/browser/audio-player-controller');
+    const controller = new AudioPlayerController();
+    const [albumId, files] = Object.entries(publicTalkStreams)[0];
+    const [fileId, archive] = Object.entries(files)[0];
+    const track = { title: 'Talk', url: `/api/audio/drive/${fileId}` };
+    const audio = controller.audio as unknown as FakeAudio;
+    try {
+      await controller.playTrack({ id: albumId, title: 'Album', description: '', visibility: 'public', tracks: [track] });
+      audio.currentTime = 47;
+      audio.error = { code: 4 };
+      audio.dispatchEvent(new Event('error'));
+      expect(audio.src).toBe(archive);
+      expect(audio.currentTime).toBe(47);
+      audio.error = { code: 2 };
+      audio.dispatchEvent(new Event('error'));
+      expect(new URL(audio.src).searchParams.get('id')).toBe(fileId);
+      expect(audio.currentTime).toBe(47);
+      expect(controller.snapshot.album?.tracks[0].url).toBe(track.url);
+    } finally { controller.destroy(); }
+  });
+
+  it('plays the published Báo Ứng Hiện Đời track from Archive and falls back directly to Drive', async () => {
+    const { AudioPlayerController } = await import('$lib/browser/audio-player-controller');
+    const controller = new AudioPlayerController();
+    const audio = controller.audio as unknown as FakeAudio;
+    const archive = 'https://archive.org/download/084-nhan-qua-giai-theo-phat-giao-09/001%20bao%20ung%20hien%20doi%20tap%201%20-%201.mp3';
+    const track = { title: 'Tập 1 · Phần 1', url: archive };
+    try {
+      await controller.playTrack({
+        id: 'pt_bao_ung_hien_doi', title: 'Báo Ứng Hiện Đời', description: '', visibility: 'public', tracks: [track],
+      });
+      expect(audio.src).toBe(archive);
+      audio.currentTime = 47;
+      audio.error = { code: 2 };
+      audio.dispatchEvent(new Event('error'));
+      expect(audio.src).toBe('https://drive.usercontent.google.com/download?id=1v00rKw7vNPLdSo7QYRsEX1d2TW8UtIpI&export=download&confirm=t');
+      expect(audio.currentTime).toBe(47);
+      expect(controller.snapshot.album?.tracks[0].url).toBe(archive);
+      audio.error = { code: 2 };
+      audio.dispatchEvent(new Event('error'));
+      expect(controller.snapshot).toMatchObject({ playing: false, retry: 0 });
+      expect(controller.snapshot.error).toContain('Không thể phát bài');
+    } finally { controller.destroy(); }
   });
 
   it('initializes public playback when recent-history storage is blocked', async () => {
@@ -724,7 +964,7 @@ describe('AudioPlayerController resume and retry lifecycle', () => {
       csrfToken: 'csrf-b',
       user: { id: 'user-b' },
     };
-    const { selectAudioSyncPrincipal, writeStoredPlayerState } = await import('$lib/browser/audio-sync');
+    const { selectAudioSyncPrincipal, writeStoredPlayerState, readPlayerSyncPayload } = await import('$lib/browser/audio-sync');
     const { AudioPlayerController } = await import('$lib/browser/audio-player-controller');
     const controller = new AudioPlayerController(sessionA);
     await controller.ready;
@@ -733,6 +973,7 @@ describe('AudioPlayerController resume and retry lifecycle', () => {
       tracks: [{ title: 'Bài A', url: '/a.mp3' }],
     });
 
+    vi.mocked(readPlayerSyncPayload).mockReturnValue({ pt_player_state: null, pt_album_positions: {}, pt_recent_albums: ['album-a'] });
     controller.pause();
     await vi.advanceTimersByTimeAsync(1_500);
     expect(putSignal?.aborted).toBe(false);

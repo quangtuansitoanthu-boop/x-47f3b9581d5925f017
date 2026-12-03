@@ -14,17 +14,20 @@ describe('Worker security contract', () => {
     )).toBeNull();
   });
 
-  it('enforces the role capability matrix', () => {
+  it('enforces the role capability matrix (admin and member only, legacy ctv normalized to member)', () => {
     expect(can(null, 'articles:read')).toBe(true);
     expect(can({ role: 'user' }, 'articles:write')).toBe(false);
-    expect(can({ role: 'ctv' }, 'articles:write')).toBe(true);
+    expect(can({ role: 'ctv' }, 'articles:write')).toBe(false);
     expect(can({ role: 'ctv' }, 'articles:delete')).toBe(false);
+    expect(can({ role: 'admin' }, 'articles:write')).toBe(true);
     expect(can({ role: 'admin' }, 'articles:delete')).toBe(true);
     expect(can(null, 'downloads:use')).toBe(false);
     expect(can({ role: 'user' }, 'downloads:use')).toBe(true);
     expect(can({ role: 'ctv' }, 'downloads:use')).toBe(true);
     expect(can({ role: 'admin' }, 'downloads:use')).toBe(true);
-    expect(hasRole({ role: 'admin' }, 'ctv')).toBe(true);
+    expect(hasRole({ role: 'admin' }, 'user')).toBe(true);
+    expect(hasRole({ role: 'ctv' }, 'admin')).toBe(false);
+    expect(hasRole({ role: 'ctv' }, 'user')).toBe(true);
   });
 
   it('requires exact same-origin and a custom public CSRF header', () => {

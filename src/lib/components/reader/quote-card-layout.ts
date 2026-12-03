@@ -38,11 +38,22 @@ export function wrapQuoteLines(text: string, width: number, measure: (text: stri
   return lines;
 }
 
-export function createQuoteCardLayout(quote: string, source: string, measure: MeasureText) {
+export function isVerseLikeQuote(text: string): boolean {
+  const lines = text.trim().split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  return lines.length >= 2 && lines.every((line) => line.length <= 85);
+}
+
+export function createQuoteCardLayout(
+  quote: string,
+  source: string,
+  measure: MeasureText,
+  options?: { verse?: boolean; sourcePrefix?: string },
+) {
   const width = 808;
   const availableHeight = 560;
   const text = quoteWithQuotationMarks(quote);
-  const sourceText = source.trim() ? `Nguồn: ${source.trim()}` : '';
+  const prefix = options?.sourcePrefix ?? 'Nguồn';
+  const sourceText = source.trim() ? `${prefix}: ${source.trim()}` : '';
   const layoutAt = (fontSize: number) => {
     const sourceFontSize = Math.min(26, fontSize * .8);
     const lines = wrapQuoteLines(text, width, (value) => measure(value, fontSize, true));
@@ -57,12 +68,26 @@ export function createQuoteCardLayout(quote: string, source: string, measure: Me
       height: lines.length * lineHeight + sourceGap + sourceLines.length * sourceLineHeight,
     };
   };
-  let layout = layoutAt(44);
+
+  let initialFontSize = 44;
+  if (options?.verse) {
+    const paragraphs = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const minVerseFont = 22;
+    while (
+      initialFontSize > minVerseFont &&
+      paragraphs.some((line) => measure(line, initialFontSize, true) > width)
+    ) {
+      initialFontSize = Math.max(minVerseFont, initialFontSize - 1);
+    }
+  }
+
+  let layout = layoutAt(initialFontSize);
   // Đo lại sau mỗi bước vì số dòng thay đổi theo cỡ chữ; không bỏ/ellipsis lời trích.
   for (let attempt = 0; layout.height > availableHeight && attempt < 12; attempt += 1) {
     layout = layoutAt(Math.max(1, layout.fontSize * Math.min(.9, Math.sqrt(availableHeight / layout.height) * .96)));
   }
-  return { ...layout, left: 136, right: 944, top: 220, width };
+  const top = Math.round(220 + Math.max(0, (availableHeight - layout.height) / 2));
+  return { ...layout, left: 136, right: 944, top, width };
 }
 
 export function justifiedWordPositions(line: QuoteLine, width: number, measure: (text: string) => number) {

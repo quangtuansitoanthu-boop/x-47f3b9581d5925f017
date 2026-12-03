@@ -1,4 +1,4 @@
-export type PrincipalRole = 'guest' | 'user' | 'ctv' | 'admin';
+export type PrincipalRole = 'guest' | 'user' | 'admin';
 
 export interface AuthPrincipal {
   userId?: string | null;
@@ -71,6 +71,8 @@ export interface RateLimiterBinding {
 }
 
 export interface CloudflareEnvLike {
+  GOOGLE_WORKER_CLIENT_ID?: string;
+  GOOGLE_WORKER_CLIENT_SECRET?: string;
   GOOGLE_NATIVE_CLIENT_IDS?: string;
   APPLE_CLIENT_ID?: string;
   APPLE_TEAM_ID?: string;

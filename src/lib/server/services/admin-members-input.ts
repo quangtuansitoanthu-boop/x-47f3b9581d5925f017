@@ -41,7 +41,7 @@ function readOptionalText(value: unknown, name: string, max: number, nullable: b
 }
 
 function readMemberRole(value: unknown): SessionRole {
-  if (value === 'user' || value === 'ctv' || value === 'admin') return value;
+  if (value === 'user' || value === 'admin') return value;
   throw new ServerInputError(400, 'invalid_role', 'Vai trò không hợp lệ.');
 }
 

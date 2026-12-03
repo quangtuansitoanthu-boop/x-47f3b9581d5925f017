@@ -7,6 +7,8 @@
   import { Play, Pause, Repeat2, Volume2, Settings } from '@lucide/svelte';
   import { PRECEPT_UI } from '$lib/i18n/precept-interface';
   import { isNativeApp } from '$lib/browser/native-platform';
+  import { NATIVE_BACKEND_ORIGINS } from '$lib/browser/native-backend-origin';
+  import { addAppActiveListener } from '$lib/browser/native-app-lifecycle';
   import { getLocaleContext } from '$lib/stores/locale.svelte';
   import { getThemeContext } from '$lib/stores/theme.svelte';
   import { thanhTinhTranslations } from '$lib/i18n/thanh-tinh-translations';
@@ -121,18 +123,26 @@
   let sosOscillator: OscillatorNode | null = null;
   let sosLfo: OscillatorNode | null = null;
   let sosGainNode: GainNode | null = null;
-  let sosAlarmInterval: ReturnType<typeof setInterval> | null = null;
   let sosAlarmSecondsLeft = $state(120);
   let isSosAlarmPlaying = $state(false);
+  const sosCountdown = createPracticeAudioCountdown(
+    seconds => { sosAlarmSecondsLeft = seconds; },
+    () => stopSosAlarm(),
+  );
 
   // Check-in Solemn Confirmation Modal
   let showCheckInModal = $state(false);
 
   // Audio Player for Chú Lăng Nghiêm (Primary & Fallback Sources)
-  const AUDIO_SOURCES = import.meta.env.VITE_CONTENT_PLATFORM === 'ios'
-    ? ['/assets/audio/chu-lang-nghiem.mp3'] : [
-    '/assets/audio/chu-lang-nghiem-dieu-am-tinh-tuan-20261023.mp3?v=trim9-20261025',
-    'https://quangtu.vn/assets/audio/chu-lang-nghiem-dieu-am-tinh-tuan-20261023.mp3'
+  const iosAudioBundle = import.meta.env.VITE_CONTENT_PLATFORM === 'ios';
+  const workerAudioUrl = `${NATIVE_BACKEND_ORIGINS[0]}/assets/audio/chu-lang-nghiem-dieu-am-tinh-tuan-20261023.mp3`;
+  const AUDIO_SOURCES = iosAudioBundle
+    ? ['/assets/audio/chu-lang-nghiem.mp3',
+      'https://quangtu.vn/assets/audio/chu-lang-nghiem-dieu-am-tinh-tuan-20261023.mp3',
+      workerAudioUrl] : [
+    '/assets/audio/chu-lang-nghiem-dieu-am-tuan-20261023.mp3?v=trim9-20261025',
+    'https://quangtu.vn/assets/audio/chu-lang-nghiem-dieu-am-tinh-tuan-20261023.mp3',
+    workerAudioUrl
   ];
   let currentAudioSourceIndex = 0;
   let audioEl: HTMLAudioElement | null = null;
@@ -140,6 +150,7 @@
   let localAudioPreparation: Promise<void> | null = null;
   let audioDisposed = false;
   let audioPlayIntent = false;
+  let audioPlayGeneration = 0;
   let audioSeekGeneration = 0;
   let audioPlaybackError = $state('');
   let isPlaying = $state(false);
@@ -165,21 +176,17 @@
 
   // Web Audio wake lock
   let wakeLock: ReturnType<typeof createWakeLockController> | null = null;
-  let wakeLockActive = false;
 
   async function holdWakeLock() {
-    if (wakeLockActive || !open) return;
+    if (!open || (!isPlaying && !isSosAlarmPlaying)) return;
     const owner = wakeLock ??= createWakeLockController();
-    wakeLockActive = true;
-    const acquired = await owner.request();
-    if (owner !== wakeLock || !open) { await owner.release(); return; }
-    wakeLockActive = acquired;
+    await owner.request();
+    if (owner !== wakeLock || !open || (!isPlaying && !isSosAlarmPlaying)) await owner.release();
   }
 
   function releaseWakeLock() {
     const owner = wakeLock;
     wakeLock = null;
-    wakeLockActive = false;
     void owner?.destroy();
   }
 
@@ -201,7 +208,8 @@
       audioEl.volume = volume;
       audioEl.preload = 'auto';
 
-      audioEl.addEventListener('play', () => {
+      audioEl.addEventListener('playing', () => {
+        if (!audioPlayIntent) return;
         isPlaying = true;
         void holdWakeLock();
       });
@@ -234,33 +242,54 @@
       });
 
       audioEl.addEventListener('error', () => {
+        // play() tự xử lý lỗi khi đang mở nguồn; chỉ đổi nguồn ở đây nếu đã phát.
+        if (!audioEl || !audioPlayIntent || !isPlaying) return;
+        isPlaying = false;
         if (currentAudioSourceIndex < AUDIO_SOURCES.length - 1) {
           currentAudioSourceIndex += 1;
-          console.warn(`Audio source failed, switching to fallback [${currentAudioSourceIndex}]:`, AUDIO_SOURCES[currentAudioSourceIndex]);
-          if (audioEl) {
-            audioEl.src = AUDIO_SOURCES[currentAudioSourceIndex];
-            audioEl.load();
-            if (isPlaying) {
-              void audioEl.play().catch(() => {});
-            }
-          }
+          audioEl.src = AUDIO_SOURCES[currentAudioSourceIndex];
+          void playAudio();
+        } else {
+          showAudioPlaybackFailure();
         }
       });
     }
     return audioEl;
   }
 
+  function startCheckInTimer(): void {
+    if (timerInterval) return;
+    timerInterval = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      refreshCheckInClock(new Date());
+    }, 1000);
+  }
+
+  function stopCheckInTimer(): void {
+    if (!timerInterval) return;
+    clearInterval(timerInterval);
+    timerInterval = null;
+  }
+
   onMount(() => {
     mounted = true;
     const foreground = () => {
-      if (open && document.visibilityState !== 'hidden') {
-        refreshCheckInClock(new Date(), true);
-        audioCountdown.refresh();
+      if (!open) return;
+      if (document.visibilityState === 'hidden') {
+        stopCheckInTimer();
+        return;
       }
+      refreshCheckInClock(new Date(), true);
+      startCheckInTimer();
+      audioCountdown.refresh();
+      sosCountdown.refresh();
+      if (isPlaying || isSosAlarmPlaying) void holdWakeLock();
     };
     window.addEventListener('focus', foreground);
     document.addEventListener('visibilitychange', foreground);
+    const stopNativeActive = addAppActiveListener(foreground);
     return () => {
+      stopNativeActive();
       window.removeEventListener('focus', foreground);
       document.removeEventListener('visibilitychange', foreground);
     };
@@ -269,7 +298,7 @@
   onDestroy(() => {
     audioDisposed = true;
     openGeneration++;
-    if (timerInterval) clearInterval(timerInterval);
+    stopCheckInTimer();
     audioCountdown.stop();
     stopAudio();
     if (localAudioBlobUrl) {
@@ -417,43 +446,59 @@
     if (!open || audioDisposed) return;
     const el = initAudioElement();
     if (!el) return;
+    const generation = ++audioPlayGeneration;
+    const stillRequested = () => generation === audioPlayGeneration && audioPlayIntent && open && !audioDisposed;
     audioPlayIntent = true;
+    if (audioPlaybackError === tt.audio.playbackError && (currentAudioSourceIndex !== 0 || el.error)) {
+      currentAudioSourceIndex = 0;
+      el.src = localAudioBlobUrl ?? AUDIO_SOURCES[0];
+    }
     audioPlaybackError = '';
-    try {
-      await prepareLocalAudio(el);
-      if (audioDisposed || !audioPlayIntent) return;
-      el.loop = isLooping;
-      el.volume = volume;
-      await el.play();
-      if (audioDisposed || !audioPlayIntent || !open) { el.pause(); return; }
-      isPlaying = true;
-      if (timerTargetMinutes > 0 && !isTimerActive) {
-        startCountdownTimer();
-      }
-    } catch (err) {
-      if (audioDisposed || !audioPlayIntent) return;
-      console.warn('Initial play attempt failed, trying fallback source:', err);
-      if (currentAudioSourceIndex < AUDIO_SOURCES.length - 1) {
+    el.loop = isLooping;
+    el.volume = volume;
+    let triedIosBlob = false;
+    for (;;) {
+      try {
+        if (!iosAudioBundle && isNativeApp() && currentAudioSourceIndex === 0 && !localAudioBlobUrl) {
+          // Nếu WebView không tạo được Blob, vẫn thử phát theo đường dẫn tệp trong app.
+          await prepareLocalAudio(el).catch(() => {});
+        }
+        if (!stillRequested()) return;
+        await el.play();
+        if (!stillRequested()) return;
+        isPlaying = true;
+        if (timerTargetMinutes > 0 && !isTimerActive) startCountdownTimer();
+        return;
+      } catch (error) {
+        if (!stillRequested()) return;
+        // Lỗi quyền phát cần một lần chạm mới, đổi tệp không khôi phục được quyền.
+        if (error instanceof DOMException && error.name === 'NotAllowedError') break;
+        if (iosAudioBundle && !triedIosBlob && !localAudioBlobUrl) {
+          triedIosBlob = true;
+          await prepareLocalAudio(el, true).catch(() => {});
+          if (!stillRequested()) return;
+          if (localAudioBlobUrl) continue;
+        }
+        if (currentAudioSourceIndex === AUDIO_SOURCES.length - 1) break;
         currentAudioSourceIndex += 1;
         el.src = AUDIO_SOURCES[currentAudioSourceIndex];
-        el.load();
-        try {
-          await el.play();
-          if (audioDisposed || !audioPlayIntent || !open) { el.pause(); return; }
-          isPlaying = true;
-          if (timerTargetMinutes > 0 && !isTimerActive) {
-            startCountdownTimer();
-          }
-        } catch (fallbackErr) {
-          console.warn('Fallback play attempt failed:', fallbackErr);
-        }
       }
     }
+    showAudioPlaybackFailure();
+  }
+
+  function showAudioPlaybackFailure() {
+    audioPlayIntent = false;
+    isPlaying = false;
+    stopCountdownTimer();
+    if (!isSosAlarmPlaying) releaseWakeLock();
+    audioPlaybackError = tt.audio.playbackError;
   }
 
   async function toggleAudio() {
     if (audioPlayIntent || isPlaying) {
       audioPlayIntent = false;
+      audioPlayGeneration++;
       audioEl?.pause();
       isPlaying = false;
       stopCountdownTimer();
@@ -464,6 +509,7 @@
 
   function stopAudio() {
     audioPlayIntent = false;
+    audioPlayGeneration++;
     audioSeekGeneration++;
     if (audioEl) {
       audioEl.pause();
@@ -636,12 +682,11 @@
       openGeneration++;
       now = new Date();
       void openAbstinence();
-      timerInterval = setInterval(() => { refreshCheckInClock(new Date()); }, 1000);
+      if (document.visibilityState !== 'hidden') startCheckInTimer();
     } else if (!open && previousOpen) {
       previousOpen = false;
       openGeneration++;
-      if (timerInterval) clearInterval(timerInterval);
-      timerInterval = null;
+      stopCheckInTimer();
       stopSosAlarm();
       stopTibetanSingingBowl();
       stopAudio();
@@ -697,23 +742,16 @@
 
       osc.start();
       lfo.start();
+      // Audio vẫn có thể chạy khi JS bị treo nền; giới hạn còi ngay trên đồng hồ audio.
+      osc.stop(ctx.currentTime + 120);
+      lfo.stop(ctx.currentTime + 120);
 
       sosOscillator = osc;
       sosLfo = lfo;
       sosGainNode = mainGain;
       isSosAlarmPlaying = true;
-      sosAlarmSecondsLeft = 120; // 2 minutes
-
       void holdWakeLock();
-
-      if (sosAlarmInterval) clearInterval(sosAlarmInterval);
-      sosAlarmInterval = setInterval(() => {
-        if (sosAlarmSecondsLeft > 0) {
-          sosAlarmSecondsLeft -= 1;
-        } else {
-          stopSosAlarm();
-        }
-      }, 1000);
+      sosCountdown.start(120);
     } catch {
       // AudioContext might fail on browsers requiring user gesture
     }
@@ -721,10 +759,7 @@
 
   function stopSosAlarm() {
     stopTibetanSingingBowl();
-    if (sosAlarmInterval) {
-      clearInterval(sosAlarmInterval);
-      sosAlarmInterval = null;
-    }
+    sosCountdown.stop();
     isSosAlarmPlaying = false;
     if (!isPlaying) releaseWakeLock();
     if (sosGainNode && sosAudioCtx) {
@@ -905,9 +940,6 @@
             <div class="onboarding-actions">
               <button type="button" class="btn-onboarding-join" onclick={handleConfirmJoinProgram}>
                 {tt.onboarding.joinBtn}
-              </button>
-              <button type="button" class="btn-onboarding-back" onclick={handleClose}>
-                {tt.onboarding.backBtn}
               </button>
             </div>
 
@@ -2331,26 +2363,6 @@
     box-shadow: 0 8px 24px rgba(37, 99, 235, 0.5);
   }
 
-  .btn-onboarding-back {
-    background: rgba(30, 41, 59, 0.7);
-    color: #94a3b8;
-    border: 1px solid rgba(148, 163, 184, 0.25);
-    border-radius: 10px;
-    padding: 0.75rem 1.25rem;
-    min-height: 44px;
-    font-size: 0.9rem;
-    font-weight: 600;
-    cursor: pointer;
-    touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
-    transition: all 0.2s ease;
-  }
-
-  .btn-onboarding-back:hover {
-    background: rgba(51, 65, 85, 0.8);
-    color: #e2e8f0;
-  }
-
   .onboarding-privacy-footer {
     font-size: 0.8rem;
     color: #64748b;
@@ -3272,7 +3284,7 @@
   .reference-view .tt-title-icon,.reference-view .tt-subtitle{display:none}
   .reference-view .btn-back{background:transparent;border-color:transparent;color:var(--brown);padding:var(--radius-sm)}
   .reference-view .tt-tabs-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;border-bottom:1px solid var(--border);background:transparent;gap:var(--radius-sm);padding-block:var(--radius-control)}
-  .practice-theme.reference-view .tt-tabs-nav .tt-tab-btn{width:100%;min-width:0;min-height:44px;padding:var(--radius-sm);white-space:normal;border:1px solid var(--border);border-radius:var(--radius-control);background:var(--gold-light);color:var(--brown);box-shadow:none}
+  .practice-theme.reference-view .tt-tabs-nav .tt-tab-btn{width:100%;min-width:0;min-height:44px;padding:var(--radius-sm);white-space:normal;border:1px solid var(--border);border-radius:var(--radius-control);background:var(--card);color:var(--text2);box-shadow:none}
   .practice-theme.reference-view .tt-tabs-nav .tt-tab-btn.active{border-color:var(--gold);color:var(--on-gold);background:var(--gold)}
   @media(min-width:640px){.reference-view .tt-tabs-nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
   @media(min-width:960px){.reference-view .tt-tabs-nav{grid-template-columns:repeat(6,minmax(0,1fr))}}
@@ -3913,7 +3925,8 @@
   .audio-pane .btn-open-rich-text{min-height:44px;gap:var(--radius-sm);padding:var(--radius-control) var(--radius-card);border-radius:var(--radius-control);background:var(--gold-light);border-color:var(--border);color:var(--brown);box-shadow:none}
   .audio-pane .btn-open-rich-text:hover{background:var(--bg3);border-color:var(--gold);box-shadow:none;transform:none}
   /* Cùng hệ vàng–kem cho cả chương trình; các trạng thái nguy cơ vẫn có màu cảnh báo. */
-  .reference-view :is(.tt-onboarding-card,.community-banner,.streak-card,.progress-hero-card,.sos-banner,.sos-card,.sos-consequence-section,.diet-header-card,.diet-rule-card,.lifestyle-card,.repent-header-card,.repent-ritual-card,.repent-recovery-actions,.modal-dialog){background:var(--card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow);color:var(--text)}
+  .reference-view :is(.tt-onboarding-card,.community-banner,.streak-card,.progress-hero-card,.sos-banner,.sos-card,.sos-consequence-section,.diet-header-card,.diet-rule-card,.lifestyle-card,.repent-header-card,.repent-ritual-card,.repent-recovery-actions,.relapse-warning-banner,.modal-dialog){background:var(--card);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow);color:var(--text)}
+  .reference-view .relapse-warning-banner{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 8%,var(--card))}
   .reference-view .modal-dialog{background:var(--dialog-surface-background,var(--card));border-color:var(--dialog-surface-border,var(--border));box-shadow:var(--dialog-surface-shadow,var(--shadow-xl))}
   .reference-view .tt-onboarding-card{margin-top:var(--radius-card)}
   .reference-view :is(.progress-current-status-box,.witness-box,.consequence-card,.phys-item,.squat-counter-box,.mantra-text-box,.mantra-content,.repent-quote-box,.repent-script,.rec-step,.reset-streak-box,.pledge-vow-box,.pledge-privacy-reassure,.checkin-question-box,.recovery-track-bar){background:var(--gold-light);border-color:var(--border);color:var(--text2);box-shadow:none}
@@ -3925,7 +3938,7 @@
   .reference-view :is(.squat-progress-bar){background:var(--border)}
   .reference-view :is(.squat-progress-fill,.recovery-track-fill){background:var(--gold)}
   .reference-view :is(.btn-pledge-cta,.btn-onboarding-join,.btn-checkin,.btn-resisted-success,.btn-reset-streak-cta,.btn-confirm-pledge,.btn-confirm-checkin,.btn-squat-add,.btn-open-rich-text){min-height:44px;background:var(--gold);border-color:var(--gold);border-radius:var(--radius-control);color:var(--on-gold);box-shadow:none}
-  .reference-view :is(.btn-cancel,.btn-cancel-checkin,.btn-onboarding-back,.btn-relapse-trigger,.btn-squat-reset,.stat-pill,.btn-bell-alarm,.btn-toggle-siren,.btn-restart-siren){min-height:44px;background:var(--gold-light);border-color:var(--border);color:var(--brown);box-shadow:none}
+  .reference-view :is(.btn-cancel,.btn-cancel-checkin,.btn-relapse-trigger,.btn-squat-reset,.stat-pill,.btn-bell-alarm,.btn-toggle-siren,.btn-restart-siren){min-height:44px;background:var(--gold-light);border-color:var(--border);color:var(--brown);box-shadow:none}
   .reference-view .btn-checkin.checked-in{background:var(--gold-light);color:var(--brown)}
   .reference-view :is(.sos-alarm-strobe-banner,.sos-alarm-stopped-bar,.sos-banner.alarm-active,.tt-abstinence-alert,.checkin-rule-note,.checkin-solemn-warning,.consequence-bottom-callout){background:var(--gold-light);border-color:var(--danger-text);color:var(--danger-text);box-shadow:none;animation:none}
   .reference-view :is(.sos-alarm-strobe-banner,.sos-banner,.tt-abstinence-alert,.checkin-rule-note) :is(p,strong,.tt-abstinence-text){color:var(--danger-text)}

@@ -1,3 +1,6 @@
+import { REFLECTION_MINIMUM_WORDS } from '$lib/domain/practice/personal-practice';
+import { personalPracticeCopy } from './personal-practice-copy';
+
 export interface ReflectionGuideSection {
   id: string;
   badge?: string;
@@ -56,7 +59,7 @@ export const REFLECTION_GUIDE_SECTIONS: Record<'vi' | 'en', ReflectionGuideSecti
       badge: 'BÀI HỌC 3 · QUY CHUẨN ĐỦ Ý',
       title: 'Cấu Trúc Một Bài Quán Chiếu "Đủ Ý" (Tối Thiểu 50 Từ)',
       paragraphs: [
-        'Để việc quán chiếu đạt được công năng soi rọi sâu sắc ba nghiệp Thân – Khẩu – Ý, ứng dụng quy định mỗi bài viết cần đạt TỐI THIỂU 50 TỪ trước khi chia sẻ đại chúng. Dưới đây là cấu trúc gợi ý chuẩn mực:',
+        `Mỗi phần quán chiếu cần ít nhất ${REFLECTION_MINIMUM_WORDS} từ để bấm “${personalPracticeCopy.vi.savePrivate}” hoặc chia sẻ. Khi chia sẻ, phần được chọn dài tối đa 3.000 ký tự. Dưới đây là cấu trúc gợi ý:`,
       ],
       bulletPoints: [
         'Cấu trúc bài SÁM HỐI LỖI LẦM (4 phần cốt lõi): (1) Bối cảnh sự việc xảy ra khi nào, với ai? (2) Nhận diện tâm niệm lúc đó (tham, sân, si, kiêu mạn hay bất cẩn)? (3) Cảm xúc hổ thẹn, ân hận vì đã gây tổn thương; (4) Lời phát nguyện sửa đổi dứt khoát và hướng khắc phục cụ thể.',
@@ -74,9 +77,10 @@ export const REFLECTION_GUIDE_SECTIONS: Record<'vi' | 'en', ReflectionGuideSecti
       badge: 'BÀI HỌC 4 · AN TOÀN & BẢO MẬT',
       title: 'Quyền Tự Chủ Riêng Tư & Tùy Duyên Chia Sẻ',
       paragraphs: [
-        'Mọi nội dung quán chiếu mặc định ĐƯỢC LƯU TRỮ HOÀN TOÀN RIÊNG TƯ trên thiết bị của bạn. Không ai có thể xem được nội dung nếu bạn chưa bấm chia sẻ.',
-        'Chỉ khi bạn bấm nút "Gửi đại chúng sám hối" hoặc "Chia sẻ việc lành" và vượt qua bước xác nhận trang trọng, bài viết mới được đăng lên bảng tin chung.',
-        'Bạn có thể tùy ý chọn hiển thị Biệt danh ẩn danh, hoặc dũng cảm ghi rõ Pháp danh thật, Họ tên thật, Địa chỉ thật để tăng tốc độ chuyển hóa nghiệp chướng như lời dạy ở Bài học 1.',
+        'Bản quán chiếu riêng được lưu trên thiết bị này, tách theo tài khoản bạn đang dùng; chưa đồng bộ lên máy chủ hoặc thiết bị khác. Khi chưa đăng nhập, bản viết được lưu riêng trên thiết bị ở chế độ khách.',
+        'Nếu xóa ứng dụng, xóa dữ liệu ứng dụng hoặc đổi thiết bị, bạn có thể mất bản lưu riêng tư.',
+        `Để đăng bài, hãy đăng nhập và nhập “${personalPracticeCopy.vi.nickname}”. Bấm “${personalPracticeCopy.vi.shareRepentance}” hoặc “${personalPracticeCopy.vi.shareGood}”, rồi chọn “${personalPracticeCopy.vi.confirm}” trong hộp thoại “${personalPracticeCopy.vi.confirmTitle}”. Cộng đồng chỉ thấy biệt danh và phần nội dung bạn chọn chia sẻ.`,
+        'Bạn có thể dùng biệt danh ẩn danh. Nếu tự ghi pháp danh, họ tên hoặc địa chỉ vào bài chia sẻ, người đọc cũng sẽ thấy thông tin đó.',
       ],
     },
   ],
@@ -119,7 +123,7 @@ export const REFLECTION_GUIDE_SECTIONS: Record<'vi' | 'en', ReflectionGuideSecti
       badge: 'LESSON 3 · STANDARD STRUCTURE',
       title: 'Structure of a Complete Reflection (Minimum 50 Words)',
       paragraphs: [
-        'To ensure daily contemplation penetrates deep into actions, speech and thoughts, each entry requires AT LEAST 50 WORDS before public sharing. Suggested standard structure:',
+        `Each reflection section needs at least ${REFLECTION_MINIMUM_WORDS} words to use “${personalPracticeCopy.en.savePrivate}” or share it. A shared section can contain up to 3,000 characters. Here is a suggested structure:`,
       ],
       bulletPoints: [
         'REPENTANCE structure (4 core parts): (1) Context and situation; (2) Mental state recognized (greed, anger, delusion, pride); (3) Genuine remorse for harm caused; (4) Firm vow to reform with concrete actions.',
@@ -137,9 +141,10 @@ export const REFLECTION_GUIDE_SECTIONS: Record<'vi' | 'en', ReflectionGuideSecti
       badge: 'LESSON 4 · PRIVACY & FREEDOM',
       title: 'Local Privacy & Voluntary Sharing',
       paragraphs: [
-        'All reflections remain COMPLETELY PRIVATE on your device by default. No one can see your reflections unless you choose to share.',
-        'Only after you tap "Share with community" and confirm through the reverent consent dialog is the post shared.',
-        'You may use an anonymous nickname, or courageously provide your true Dharma name and location to accelerate purification.',
+        'Private reflections are stored on this device, separately for the account you are using; they are not synced to the server or other devices. When signed out, writing stays in separate guest storage on this device.',
+        'Uninstalling the app, clearing app data or switching devices may cause you to lose your private entries.',
+        `To post, sign in and enter a “${personalPracticeCopy.en.nickname}”. Tap “${personalPracticeCopy.en.shareRepentance}” or “${personalPracticeCopy.en.shareGood}”, then select “${personalPracticeCopy.en.confirm}” in the “${personalPracticeCopy.en.confirmTitle}” dialog. The community sees your nickname and the section you choose to share.`,
+        'You can use an anonymous nickname. If you include your Dharma name, real name or address in the shared entry, readers can see it.',
       ],
     },
   ],

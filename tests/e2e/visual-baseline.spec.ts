@@ -57,34 +57,29 @@ test.describe('route visual structure', () => {
     });
   }
 
-  test('each route keeps its shared header, return header and guide footer', async ({ page }) => {
+  test('each route keeps its shared header and the guide exposes its return action', async ({ page }) => {
     for (const route of ['/', '/kinh-sach', '/phap-thoai', '/tu-tap', '/huong-dan']) {
       await page.goto(route);
       await settleClient(page);
-      if (route === '/tu-tap') {
-        await expect(page.locator('.tt-topbar')).toBeVisible();
-        await expect(page.locator('.qts-nav')).toHaveCount(0);
-      } else {
-        await expect(page.locator('.qts-nav')).toBeVisible();
-        await expect(page.locator('.nl-name')).toContainText(route === '/phap-thoai' ? 'Kho Pháp Thoại' : 'Tu tập');
-      }
-      await expect(page.getByRole('contentinfo')).toHaveCount(route === '/huong-dan' ? 1 : 0);
+      const header = page.locator('nav.qts-nav');
+      await expect(header).toBeVisible();
+      await expect(header.locator('.nl-name')).toHaveText(route === '/phap-thoai' ? 'Kho Pháp Thoại' : 'Tu Tập Phật Pháp');
+      await expect(page.getByRole('contentinfo')).toHaveCount(0);
     }
-    await expect(page.getByText(/Giới thiệu về tác giả/)).toBeVisible();
+    await expect(page.locator('nav.qts-nav').getByRole('button', { name: 'Quay lại', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Hướng Dẫn Tu Tập', exact: true })).toBeVisible();
   });
 
-  test('account login providers fit inside the current viewport', async ({ page }) => {
+  test('the Google login button fits inside the current viewport', async ({ page }) => {
     await page.goto('/ca-nhan?tab=account');
     await settleClient(page);
-    for (const provider of ['Google', 'Facebook']) {
-      const button = page.getByRole('button', { name: `Đăng nhập bằng ${provider}`, exact: true });
-      await button.scrollIntoViewIfNeeded();
-      await expect(button).toBeVisible();
-      const bounds = await button.boundingBox();
-      expect(bounds!.x).toBeGreaterThanOrEqual(0);
-      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-      expect(bounds!.height).toBeGreaterThanOrEqual(44);
-    }
+    const button = page.getByRole('button', { name: 'Đăng nhập bằng Google', exact: true });
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeVisible();
+    const bounds = await button.boundingBox();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect(bounds!.height).toBeGreaterThanOrEqual(44);
     await expect(page.getByRole('dialog', { name: 'Đăng nhập', exact: true })).toHaveCount(0);
   });
 
@@ -127,21 +122,37 @@ test.describe('route visual structure', () => {
       expect(await page.evaluate(key => localStorage.getItem(key), principalStorageKey(TEST_MEMBER_ID, 'tt_bg'))).toBe(savedPaper);
       await expect(preview).toHaveCSS('background-color', 'rgb(21, 18, 13)');
       await expect(preview.locator('.tt-preview__wrap')).toHaveCSS('background-color', 'rgb(21, 18, 13)');
-      await expect(preview.locator('.tt-preview__start-card p')).toHaveCSS('color', 'rgb(149, 133, 112)');
-      await expect(preview.locator('.tt-preview__chapter-copy small')).toHaveCSS('color', 'rgb(149, 133, 112)');
-
+      const inkColors = await preview.evaluate(element => {
+        const sample = document.createElement('span');
+        element.append(sample);
+        try {
+          return [74, 72].map(opacity => {
+            sample.style.color = `color-mix(in srgb, var(--reading-paper-dark-ink) ${opacity}%, transparent)`;
+            return getComputedStyle(sample).color;
+          });
+        } finally { sample.remove(); }
+      });
+      await expect(preview.locator('.tt-preview__start-card p')).toHaveCSS('color', inkColors[0]);
+      await expect(preview.locator('.tt-preview__chapter-copy small').first()).toHaveCSS('color', inkColors[1]);
       const contrastRatios = await preview.evaluate((element) => {
-        const rgb = (value: string) => value.match(/\d+/gu)!.slice(0, 3).map(Number);
-        const luminance = (value: string) => {
-          const channels = rgb(value).map((channel) => {
+        const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+        const luminance = () => {
+          const pixel = context.getImageData(0, 0, 1, 1).data;
+          const channels = Array.from(pixel.slice(0, 3)).map((channel) => {
             const normalized = channel / 255;
             return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
           });
           return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
         };
         const ratio = (foreground: Element, background: Element) => {
-          const light = luminance(getComputedStyle(foreground).color);
-          const dark = luminance(getComputedStyle(background).backgroundColor);
+          for (const surface of [element, background]) {
+            context.fillStyle = getComputedStyle(surface).backgroundColor;
+            context.fillRect(0, 0, 1, 1);
+          }
+          const dark = luminance();
+          context.fillStyle = getComputedStyle(foreground).color;
+          context.fillRect(0, 0, 1, 1);
+          const light = luminance();
           return (Math.max(light, dark) + 0.05) / (Math.min(light, dark) + 0.05);
         };
         return [
@@ -164,9 +175,30 @@ test.describe('route visual structure', () => {
 
     const reader = page.getByRole('dialog', { name: 'Bài PDF kiểm thử E2E' });
     const canvas = reader.locator('.pdf-page canvas').first();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('html')).toHaveAttribute('data-app-palette', 'dark');
+    await expect(reader.locator('.pdf-shell')).toHaveAttribute('data-paper', 'dark');
     await expect(canvas).toBeVisible();
-    await expect(reader.locator('.pdf-pages')).toHaveCSS('background-color', 'rgb(5, 5, 5)');
-    await expect(reader.locator('.pdf-page').first()).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+    const appPaper = await page.locator('html').evaluate(element => {
+      const background = getComputedStyle(element).backgroundColor;
+      const context = document.createElement('canvas').getContext('2d')!;
+      context.fillStyle = background;
+      context.fillRect(0, 0, 1, 1);
+      return { background, rgba: Array.from(context.getImageData(0, 0, 1, 1).data) };
+    });
+    expect(appPaper.rgba[3]).toBe(255);
+    expect(Math.max(...appPaper.rgba.slice(0, 3))).toBeLessThan(64);
+    await expect(reader.locator('.pdf-pages')).toHaveCSS('background-color', appPaper.background);
+    await expect(reader.locator('.pdf-page').first()).toHaveCSS('background-color', appPaper.background);
+    await expect(canvas).toHaveAttribute('data-rendered', /\d+/u);
+    expect(await canvas.evaluate((element: HTMLCanvasElement) => {
+      const pixels = element.getContext('2d')!.getImageData(0, 0, element.width, element.height).data;
+      let inkPixels = 0;
+      for (let index = 0; index < pixels.length; index += 4) {
+        if (pixels[index + 3] > 0 && Math.min(pixels[index], pixels[index + 1], pixels[index + 2]) < 224) inkPixels++;
+      }
+      return inkPixels / (element.width * element.height);
+    })).toBeGreaterThan(0.0001);
     await expect(canvas).toHaveCSS('filter', 'invert(1) hue-rotate(180deg)');
   });
 

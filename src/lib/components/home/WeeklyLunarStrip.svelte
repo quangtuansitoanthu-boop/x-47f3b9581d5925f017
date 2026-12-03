@@ -178,10 +178,10 @@
           type="button"
           role="tab"
           aria-selected={isSelected}
+          aria-current={item.isToday ? 'date' : undefined}
           tabindex={isSelected || (!selectedDayIsInWeek && index === 0) ? 0 : -1}
           class="day-col"
           class:is-selected={isSelected}
-          class:is-today={item.isToday}
           class:is-sunday={item.isSunday}
           onclick={() => handleSelect(item)}
           onkeydown={(event) => handleDayKeydown(event, item)}
@@ -235,10 +235,10 @@
             type="button"
             role="tab"
             aria-selected={isSelected}
+            aria-current={item.isToday ? 'date' : undefined}
             tabindex={isSelected || (!selectedDayIsInMonth && index === 0) ? 0 : -1}
             class="month-day-cell"
             class:is-selected={isSelected}
-            class:is-today={item.isToday}
             class:is-other-month={!isCurrentMonth}
             class:is-sunday={item.isSunday}
             class:is-ram-mung1={item.isRam || item.isMung1}
@@ -383,18 +383,13 @@
     min-height: 44px;
     padding: 2px 6px;
     border-radius: 999px;
-    border: 1px solid var(--gold, #c8963e);
-    background: color-mix(in srgb, var(--gold, #c8963e) 15%, var(--card, #fff));
-    color: var(--gold, #c8963e);
+    border: 1px solid var(--gold);
+    background: var(--gold-muted);
+    color: var(--text);
     font: 700 var(--font-size-meta)/1.2 var(--font-app);
     cursor: pointer;
     white-space: nowrap;
     transition: background 0.12s ease;
-  }
-
-  .strip-today-btn:hover {
-    background: var(--gold, #c8963e);
-    color: #fff;
   }
 
   .strip-arrow-btn {
@@ -464,21 +459,17 @@
     box-sizing: border-box;
   }
 
-  .day-col:hover {
-    background: color-mix(in srgb, var(--gold, #c8963e) 12%, var(--bg2, #fbf7ee));
-    transform: translateY(-1px);
-  }
-
-  .day-col.is-today {
-    border-color: var(--gold, #c8963e);
-    background: color-mix(in srgb, var(--gold, #c8963e) 15%, var(--card, #fff));
+  @media (hover: hover) {
+    .day-col:hover {
+      background: var(--gold-light);
+      transform: translateY(-1px);
+    }
   }
 
   .day-col.is-selected {
-    background: linear-gradient(135deg, var(--gold, #c8963e) 0%, #996d24 100%) !important;
-    color: #ffffff !important;
-    box-shadow: 0 4px 12px rgba(200, 150, 62, 0.35);
-    border-color: #ffd700 !important;
+    background: var(--gold-muted);
+    box-shadow: var(--shadow);
+    border-color: var(--gold);
     transform: none;
   }
 
@@ -502,7 +493,7 @@
   }
 
   .day-col.is-selected .day-weekday {
-    color: #fff9eb;
+    color: var(--text);
   }
 
   .day-solar-wrap {
@@ -522,10 +513,6 @@
 
   .day-col.is-sunday .day-solar-num {
     color: #e53935;
-  }
-
-  .day-col.is-selected .day-solar-num {
-    color: #ffffff !important;
   }
 
   .day-dots {
@@ -570,7 +557,7 @@
   }
 
   .day-col.is-selected .day-lunar-num {
-    color: #ffe8b3;
+    color: var(--text);
     font-weight: 800;
   }
 
@@ -633,16 +620,14 @@
     min-width: 44px;
   }
 
-  .month-day-cell:hover {
-    background: color-mix(in srgb, var(--gold, #c8963e) 15%, var(--bg2, #fbf7ee));
+  @media (hover: hover) {
+    .month-day-cell:hover {
+      background: var(--gold-light);
+    }
   }
 
   .month-day-cell.is-other-month {
     opacity: 0.35;
-  }
-
-  .month-day-cell.is-today {
-    border-color: var(--gold, #c8963e);
   }
 
   .month-day-cell.is-sunday .month-cell-solar {
@@ -655,10 +640,10 @@
   }
 
   .month-day-cell.is-selected {
-    background: linear-gradient(135deg, var(--gold, #c8963e) 0%, #996d24 100%) !important;
-    color: #fff !important;
-    border-color: #ffd700 !important;
-    box-shadow: 0 3px 10px rgba(200, 150, 62, 0.35);
+    background: var(--gold-muted);
+    border-color: var(--gold);
+    box-shadow: var(--shadow);
+    opacity: 1;
   }
 
   .month-cell-solar {
@@ -675,7 +660,7 @@
   }
 
   .month-day-cell.is-selected .month-cell-lunar {
-    color: #ffe8b3;
+    color: var(--text);
   }
 
   /* Nút Mũi Tên To Bung Lịch Tháng / Thu Gọn */
@@ -694,8 +679,8 @@
     padding: 6px 16px;
       min-height: 48px;
     border-radius: 999px;
-    border: 1px solid color-mix(in srgb, var(--gold, #c8963e) 40%, var(--border, #e7ddca));
-    background: color-mix(in srgb, var(--gold, #c8963e) 8%, var(--card, #fff));
+    border: 1px solid var(--gold);
+    background: var(--gold-muted);
     color: var(--text, #2c2013);
     font: inherit;
     font-size: var(--font-size-label);
@@ -706,11 +691,15 @@
     transition: all 0.18s ease;
   }
 
-  .strip-expand-btn:hover {
-    background: color-mix(in srgb, var(--gold, #c8963e) 16%, var(--card, #fff));
-    border-color: var(--gold, #c8963e);
-    color: var(--gold, #c8963e);
-    transform: translateY(-1px);
+  @media (hover: hover) {
+    .strip-today-btn:hover,
+    .strip-expand-btn:hover {
+      background: var(--gold-light);
+    }
+
+    .strip-expand-btn:hover {
+      transform: translateY(-1px);
+    }
   }
 
   .strip-expand-btn:active {
