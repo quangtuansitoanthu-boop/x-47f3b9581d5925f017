@@ -1,13 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { assertRemoteScripturesNotBundled } from './lib/remote-scripture-bundle-policy.mjs';
 import path from 'node:path';
-import { copyMobileFile, copyMobileTree, createAssetManifest, verifyAssetManifest, verifyMobileBootstrap, resolveMobilePlatforms, isOptionalBookImage, removeOptionalBookImages, pruneSupersededBookImages } from './lib/mobile-assets.mjs';
+import { copyMobileFile, copyMobileTree, createAssetManifest, verifyAssetManifest, verifyMobileBootstrap, resolveMobilePlatforms, isOptionalBookImage, removeOptionalBookImages, pruneSupersededBookImages, pruneUnbundledDharmaJourneyAssets, optimizeMobileCovers } from './lib/mobile-assets.mjs';
 import bundledEnglishRituals from '../src/lib/data/bundled-english-rituals.json' with { type: 'json' };
 import { removeIosExcludedAssets } from './lib/ios-content-assets.mjs';
 import { configureIosGoogle, resolveIosGoogleClientId } from './lib/ios-google-config.mjs';
 import nativeGoogleConfig from '../src/lib/contracts/native-google-auth.json' with { type: 'json' };
 
 const root = process.cwd();
+assertRemoteScripturesNotBundled(root);
 const staticDir = path.join(root, 'static');
 const buildDir = path.join(root, 'build');
 const platforms = resolveMobilePlatforms(process.argv.slice(2));
@@ -108,6 +110,7 @@ for (const name of ['covers', 'images', 'offline-data', 'offline-bundled-article
 }
 
 // Đồng bộ thư mục assets/ gốc (chứa audio .m4a tối ưu, branding, fonts) vào build/assets
+assertRemoteScripturesNotBundled(root, ['static', 'build']);
 const rootAssets = path.join(root, 'assets');
 const buildAssets = path.join(buildDir, 'assets');
 if (fs.existsSync(rootAssets)) {
@@ -125,9 +128,14 @@ if (fs.existsSync(rootAssets)) {
 
 // Chỉ dọn output native đã resolve, giữ nguyên ảnh nguồn để web phục vụ lượt tải riêng.
 removeOptionalBookImages(buildDir);
+const prunedJourney = pruneUnbundledDharmaJourneyAssets(buildDir);
+console.log(`✓ Đã tách ${prunedJourney.removedArt} ảnh Tìm hiểu Phật pháp (Chương 2–70) sang 35 gói tải R2; giữ 42 ảnh & 14 file .m4a Chương 1 offline.`);
 console.log(`✓ Đã bỏ ${pruneSupersededBookImages(buildDir)} bản ảnh gốc đã có bản mobile được kiểm tra SHA-256.`);
 console.log('✓ Ảnh Sứ Mệnh Độ Vong tải riêng, không đóng gói trong bộ cài mobile.');
 removeIosExcludedAssets(buildDir, { iosAudioAlias: platforms[0] === 'ios' });
+const coverStats = await optimizeMobileCovers(buildDir);
+const savedCoverMb = ((coverStats.beforeBytes - coverStats.afterBytes) / (1024 * 1024)).toFixed(2);
+console.log(`✓ Đã nén ${coverStats.optimizedCount}/${coverStats.scanned} ảnh bìa mobile: ${(coverStats.beforeBytes / (1024 * 1024)).toFixed(2)} MB → ${(coverStats.afterBytes / (1024 * 1024)).toFixed(2)} MB (giảm ${savedCoverMb} MB).`);
 
 const assetManifest = createAssetManifest(buildDir, [
   'index.html', 'offline-bundled-articles.json', 'offline-data/talks.json',
@@ -136,6 +144,7 @@ const assetManifest = createAssetManifest(buildDir, [
   ...fs.readdirSync(path.join(staticDir, 'vendor', 'pdfjs', 'standard_fonts')).map(file => `vendor/pdfjs/standard_fonts/${file}`),
   ...bundledEnglishRituals.map(file => `offline-data/chapters-en/${file}`),
   'images/le-phat/quan-the-am-approved.webp', 'assets/fonts/be-vietnam-pro-regular.ttf',
+  'dharma-journey/art/xu-thich-ca.jpg', 'dharma-journey/audio/gioi-thieu.m4a',
   'images/calendar/cu-si-title.webp', 'images/calendar/cu-si-title-en.webp',
   ...Array.from({ length: 10 }, (_, index) => `images/calendar/cu-si/${String(index + 1).padStart(2, '0')}.webp`),
   ...['nhac-thien-01.m4a', 'nhac-thien-02.m4a', 'nhac-thien-03.m4a', 'tieng-mo.m4a', 'rosary-tap.m4a',
@@ -176,6 +185,7 @@ syncPlatforms();
 const androidPublic = path.join(root, 'android', 'app', 'src', 'main', 'assets', 'public');
 for (const platform of platforms) {
   const directory = platform === 'android' ? androidPublic : path.join(root, 'ios', 'App', 'App', 'public');
+  pruneUnbundledDharmaJourneyAssets(directory);
   console.log(`✓ Kiểm tra SHA-256: ${verifyAssetManifest(directory, assetManifest)} tài nguyên ${platform}.`);
   console.log(`✓ Kiểm tra bootstrap: ${verifyMobileBootstrap(directory)} (${platform}).`);
 }

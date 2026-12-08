@@ -1,0 +1,1 @@
+import{o as e,s as t}from"./DZRu9hUM.js";import"./e9w0-B8q.js";import{t as n}from"./De4VJiqV.js";var r=new Set([`$$slots`,`$$events`,`$$legacy`]);function i(i,a){let o=e(a,r),s=[[`path`,{d:`M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8`}],[`path`,{d:`M3 3v5h5`}]];n(i,t({name:`rotate-ccw`},()=>o,{get iconNode(){return s}}))}export{i as t};

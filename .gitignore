@@ -41,6 +41,7 @@ __pycache__/
 /scratch/
 /scratch*/
 ag-stop-probe*.json
+/.divination-mobile-build*/
 /BOOK*/
 QUANGTU_JSON_FACEBOOK/
 
@@ -58,4 +59,15 @@ android/app/google-services.json
 # Claude Code personal overrides
 .claude/settings.local.json
 CLAUDE.local.md
+
+# Local Apple signing & App Store Connect API keys (NEVER commit)
+cer/
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+
+# Local GitHub test push helper
+push-github-test.cmd
+
 

@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import sharp from 'sharp';
 import missionImages from '../../src/lib/data/mission-book-images.json' with { type: 'json' };
+import bundledJourneyCourse from '../../src/lib/domain/dharma-journey/bundled-client-course.json' with { type: 'json' };
 
 export function isOptionalBookImage(file) {
   return file.replaceAll('\\', '/').includes(`/${missionImages.directory}/`);
@@ -12,6 +14,49 @@ export function removeOptionalBookImages(buildDirectory) {
   const target = path.resolve(root, missionImages.directory);
   if (!target.startsWith(root + path.sep)) throw new Error('Optional images outside mobile build');
   fs.rmSync(target, { recursive: true, force: true });
+}
+
+/** Chỉ giữ 42 ảnh & 14 file âm thanh Chương 1/Mở đầu trong bộ cài mobile; 1.960 ảnh Chương 2–70 tải từ 35 gói R2. */
+export function pruneUnbundledDharmaJourneyAssets(buildDirectory) {
+  const root = path.resolve(buildDirectory);
+  const artDir = path.resolve(root, 'dharma-journey/art');
+  const audioDir = path.resolve(root, 'dharma-journey/audio');
+  if (!artDir.startsWith(root + path.sep) || !audioDir.startsWith(root + path.sep)) {
+    throw new Error('Dharma Journey assets outside mobile build');
+  }
+  const allowedArt = new Set(bundledJourneyCourse.bundledArtFiles);
+  const allowedAudio = new Set(bundledJourneyCourse.bundledAudioIds.map((id) => `${id}.m4a`));
+
+  let removedArt = 0;
+  if (fs.existsSync(artDir)) {
+    for (const file of fs.readdirSync(artDir)) {
+      if (!allowedArt.has(file)) {
+        fs.rmSync(path.join(artDir, file), { recursive: true, force: true });
+        removedArt += 1;
+      }
+    }
+  }
+  for (const required of allowedArt) {
+    if (!fs.existsSync(path.join(artDir, required))) {
+      throw new Error(`Missing bundled Dharma Journey artwork: dharma-journey/art/${required}`);
+    }
+  }
+
+  let removedAudio = 0;
+  if (fs.existsSync(audioDir)) {
+    for (const file of fs.readdirSync(audioDir)) {
+      if (!allowedAudio.has(file)) {
+        fs.rmSync(path.join(audioDir, file), { recursive: true, force: true });
+        removedAudio += 1;
+      }
+    }
+  }
+  for (const required of allowedAudio) {
+    if (!fs.existsSync(path.join(audioDir, required))) {
+      throw new Error(`Missing bundled Dharma Journey audio: dharma-journey/audio/${required}`);
+    }
+  }
+  return { removedArt, removedAudio };
 }
 
 export function resolveMobilePlatforms(args) {
@@ -151,4 +196,62 @@ export function verifyAssetManifest(root, manifest) {
     }
   }
   return manifest.files.length;
+}
+
+const COVER_FORMATS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+
+/** Nén ảnh bìa sách & album riêng trong build mobile (<= 360px), giữ nguyên ảnh gốc cho Web. */
+export async function optimizeMobileCovers(buildDirectory, { maxWidth = 360, maxHeight = 540 } = {}) {
+  const root = path.resolve(buildDirectory);
+  const coversDir = path.resolve(root, 'covers');
+  if (!coversDir.startsWith(root + path.sep) || !fs.existsSync(coversDir)) {
+    return { scanned: 0, optimizedCount: 0, beforeBytes: 0, afterBytes: 0 };
+  }
+
+  let scanned = 0;
+  let optimizedCount = 0;
+  let beforeBytes = 0;
+  let afterBytes = 0;
+
+  const walk = async (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await walk(file);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const ext = path.extname(entry.name).toLowerCase();
+      if (!COVER_FORMATS.has(ext)) continue;
+
+      const origSize = fs.statSync(file).size;
+      scanned += 1;
+      beforeBytes += origSize;
+
+      try {
+        const input = fs.readFileSync(file);
+        const pipeline = sharp(input, { failOn: 'none' })
+          .rotate()
+          .resize({ width: maxWidth, height: maxHeight, fit: 'inside', withoutEnlargement: true });
+
+        let out;
+        if (ext === '.webp') out = await pipeline.webp({ quality: 75, effort: 4 }).toBuffer();
+        else if (ext === '.png') out = await pipeline.png({ palette: true, quality: 80, compressionLevel: 9 }).toBuffer();
+        else out = await pipeline.jpeg({ quality: 76, mozjpeg: true }).toBuffer();
+
+        if (out.length > 0 && out.length < origSize) {
+          fs.writeFileSync(file, out);
+          optimizedCount += 1;
+          afterBytes += out.length;
+        } else {
+          afterBytes += origSize;
+        }
+      } catch {
+        afterBytes += origSize;
+      }
+    }
+  };
+
+  await walk(coversDir);
+  return { scanned, optimizedCount, beforeBytes, afterBytes };
 }

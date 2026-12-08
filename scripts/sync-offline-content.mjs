@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import missionImages from '../src/lib/data/mission-book-images.json' with { type: 'json' };
 import { normalizeBundledDiaTangVideoMetadata, DIA_TANG_VIDEO_ALBUM_ID } from '../src/lib/domain/dia-tang-video-metadata.ts';
 import { bundledTalkCover } from '../src/lib/domain/talk-cover-overrides.ts';
+import { assertRemoteScripturesNotBundled, remoteScriptureIds } from './lib/remote-scripture-bundle-policy.mjs';
 
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const safeId = id => typeof id === 'string' && /^[\w.-]+$/u.test(id);
@@ -12,6 +13,8 @@ const PRIMARY_ORIGIN = 'https://quangtu.vn';
 const WORKER_ORIGIN = 'https://quangtu-web.quangtu-ansitoanthu.workers.dev';
 
 export async function syncOfflineContent({ root = process.cwd(), fetcher = fetch, includeAlbumPlays = false, bookScriptureOnly = false } = {}) {
+  assertRemoteScripturesNotBundled(root);
+  const remoteIds = remoteScriptureIds(root);
   const snapshot = randomUUID();
   const read = (file, fallback) => fs.existsSync(path.join(root, file))
     ? JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')) : fallback;
@@ -79,8 +82,8 @@ export async function syncOfflineContent({ root = process.cwd(), fetcher = fetch
     const page = await json(query);
     if (!Array.isArray(page.items)) throw new Error('Invalid catalog');
     scopedChapterIndex &&= page.chapterIndexVersion === 1;
-    items.push(...page.items.filter(item => !bookScriptureOnly
-      || (item.kind === 'article' && ['book', 'scripture'].includes(item.group))));
+    items.push(...page.items.filter(item => !(item.kind === 'article' && remoteIds.has(item.row?.id)))
+      .filter(item => !bookScriptureOnly || (item.kind === 'article' && ['book', 'scripture'].includes(item.group))));
     for (const name of bookScriptureOnly ? ['articles'] : ['articles', 'talks']) {
       const next = page[`${name}Next`];
       if (next === null) query[`${name}Done`] = '1';

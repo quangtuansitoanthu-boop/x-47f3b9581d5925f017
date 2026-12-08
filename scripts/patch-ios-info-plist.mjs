@@ -45,3 +45,12 @@ if (!plist.includes('<key>NSPhotoLibraryAddUsageDescription</key>')) {
   fs.writeFileSync(plistPath, plist, 'utf8');
   console.log('Info.plist photo library add-only purpose added');
 }
+
+// Tránh lỗi TCC nếu người dùng/admin mở bộ chọn ảnh (Take Photo) trong WKWebView.
+if (!plist.includes('<key>NSCameraUsageDescription</key>')) {
+  const closing = /([ \t]*<\/dict>\s*<\/plist>\s*)$/;
+  if (!closing.test(plist)) throw new Error('Unsupported Info.plist closing dictionary');
+  plist = plist.replace(closing, '    <key>NSCameraUsageDescription</key>\n    <string>Tu tập sử dụng máy ảnh khi quản trị viên chọn chụp ảnh minh họa cho bài viết.</string>\n$1');
+  fs.writeFileSync(plistPath, plist, 'utf8');
+  console.log('Info.plist camera usage purpose added');
+}

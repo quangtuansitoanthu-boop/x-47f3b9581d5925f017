@@ -1,0 +1,1 @@
+function e(e){let t=[],n=/(\([^)]*\))/g,r=0,i;for(;(i=n.exec(e))!==null;)i.index>r&&t.push({text:e.slice(r,i.index),italic:!1}),t.push({text:i[1],italic:!0}),r=i.index+i[1].length;return r<e.length&&t.push({text:e.slice(r),italic:!1}),t}export{e as t};

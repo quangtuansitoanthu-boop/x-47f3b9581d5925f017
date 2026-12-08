@@ -1,2 +1,4 @@
 # This video exceeds the Workers asset limit and is served by the media CDN.
 /videos/fb-video-1703661284-13.mp4
+# Dharma Journey for beginners is still in mobile-only testing; exclude its art bundle from Web assets.
+/dharma-journey

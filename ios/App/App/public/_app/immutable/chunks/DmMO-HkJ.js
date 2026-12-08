@@ -1,0 +1,1 @@
+import{i as e,t}from"./CnOUkc04.js";function n(n,r){return t(n,e,r)}export{n as t};

@@ -12,7 +12,8 @@ public class DharmaAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "DharmaAudio"
     public let pluginMethods: [CAPPluginMethod] = [
         "setQueue", "play", "pause", "stop", "seek", "options", "sleep", "getState", "peek",
-        "cacheStatus", "cacheChunk", "evictCache", "backgroundStatus", "openBackgroundSettings", "selectPrincipal"
+        "cacheStatus", "cacheChunk", "evictCache", "backgroundStatus", "openBackgroundSettings", "selectPrincipal",
+        "practiceSound"
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private var player = AVPlayer()
@@ -57,6 +58,8 @@ public class DharmaAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     private var widgetSavedAt = Date.distantPast
     private var widgetReload: DispatchWorkItem?
     private var selectedWidgetPrincipal: String?
+    private var principalGeneration = 0
+    private lazy var practiceSounds = PracticeSounds()
 
     public override func load() {
         DispatchQueue.main.async { [weak self] in self?.configure() }
@@ -78,6 +81,9 @@ public class DharmaAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         observe(AVAudioSession.mediaServicesWereResetNotification) { [weak self] _ in
             self?.recoverAfterMediaServicesReset()
+        }
+        observe(UIApplication.willResignActiveNotification) { [weak self] _ in
+            self?.practiceSounds.stopOwnedCue()
         }
         configureCommands()
     }
@@ -115,6 +121,7 @@ public class DharmaAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         removeTrackObservers()
         cancelPendingSeek(code: "AUDIO_SERVICES_RESET", message: "Audio service was reset")
         player.pause()
+        practiceSounds.release()
         NativeAudioSession.deactivate(self)
 
         player = AVPlayer()
@@ -390,12 +397,14 @@ public class DharmaAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         intendedPlaying = true; ended = false
         lastTick = ProcessInfo.processInfo.systemUptime
+        if isDharmaJourney(queueID, album: album) { practiceSounds.suspendAmbient(false) }
         if pendingSeekPosition == nil { player.playImmediately(atRate: speed) }
     }
     private func pausePlayback() {
         tickSleep()
         intendedPlaying = false; wasPlaying = false; resumeAfterInterruption = false
         player.pause()
+        if isDharmaJourney(queueID, album: album) { practiceSounds.suspendAmbient(true) }
         NativeAudioSession.deactivate(self)
         publish()
     }
@@ -404,12 +413,16 @@ public class DharmaAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         if sleepAtEnd {
             sleepAtEnd = false; sleepRemaining = 0; intendedPlaying = false; wasPlaying = false
             pausedAtTrackEnd = true
-            player.pause(); NativeAudioSession.deactivate(self); publish(); return
+            player.pause()
+            if isDharmaJourney(queueID, album: album) { practiceSounds.suspendAmbient(true) }
+            NativeAudioSession.deactivate(self); publish(); return
         }
         let next = repeatMode == 1 ? index : index + 1 < tracks.count ? index + 1 : repeatMode == 2 ? 0 : -1
         guard next >= 0 else {
             ended = true; intendedPlaying = false; wasPlaying = false
-            player.pause(); NativeAudioSession.deactivate(self); publish(); return
+            player.pause()
+            if isDharmaJourney(queueID, album: album) { practiceSounds.suspendAmbient(true) }
+            NativeAudioSession.deactivate(self); publish(); return
         }
         index = next
         do { try loadTrack(position: 0, autoplay: intendedPlaying); publish() }
@@ -479,6 +492,8 @@ public class DharmaAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             let previous = self.widgetPrincipalOnDisk()
             if previous != key {
                 // Bản lưu chưa có owner không được nhận làm dữ liệu của tài khoản vừa đăng nhập.
+                self.principalGeneration += 1
+                self.practiceSounds.release()
                 self.stopAndClearWidget()
             }
             do {
@@ -791,9 +806,13 @@ public class DharmaAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         return value
     }
 
+    private func isDharmaJourney(_ id: String, album: JSObject) -> Bool {
+        (album["id"] as? String) == "practice:dharma-journey" || id.hasPrefix("practice:dharma-journey:")
+    }
+
     private func isPracticeQueue(_ id: String, album: JSObject) -> Bool {
-        ["practice:meditation", "practice:rosary"].contains(album["id"] as? String ?? "")
-            || id.hasPrefix("practice:meditation:") || id.hasPrefix("practice:rosary:")
+        ["practice:meditation", "practice:rosary", "practice:dharma-journey"].contains(album["id"] as? String ?? "")
+            || id.hasPrefix("practice:meditation:") || id.hasPrefix("practice:rosary:") || id.hasPrefix("practice:dharma-journey:")
     }
 
     private var isRosaryPlayback: Bool {
@@ -981,14 +1000,329 @@ public class DharmaAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         if changed || force { scheduleWidgetReload(immediate: immediateReload) }
     }
 
+    @objc public func practiceSound(_ call: CAPPluginCall) {
+        let selectedGeneration = principalGeneration
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { call.reject("Audio bridge closed", "CLOSED"); return }
+            guard selectedGeneration == self.principalGeneration else {
+                call.reject("Audio principal changed", "PRINCIPAL_CHANGED")
+                return
+            }
+            do {
+                let channel = call.getString("channel") ?? ""
+                let ownerId = call.getString("ownerId")
+                let cue = call.getString("cue") ?? ""
+                if call.getBool("stop") ?? false {
+                    if channel == "cue", let ownerId = ownerId {
+                        self.practiceSounds.stopOwnedCue(ownerId)
+                    } else {
+                        try self.practiceSounds.stop(channel)
+                    }
+                } else if channel == "ambient" {
+                    let volume = Float(max(0, min(1, call.getDouble("volume") ?? 0.5)))
+                    if let source = call.getString("source") {
+                        try self.practiceSounds.playAmbient(source: source, volume: volume)
+                    } else {
+                        self.practiceSounds.setAmbientVolume(volume)
+                    }
+                } else if channel == "cue" && ["divination-shake", "divination-coins", "divination-moc"].contains(cue) {
+                    if UIApplication.shared.applicationState == .active {
+                        let volume = Float(max(0, min(1, call.getDouble("volume") ?? 0.65)))
+                        try self.practiceSounds.playDivinationCue(kind: cue, ownerId: ownerId, volume: volume)
+                    }
+                } else if channel == "cue" {
+                    let delayMs = max(0, min(5000, call.getInt("delayMs") ?? 0))
+                    try self.practiceSounds.playCue(kind: cue, delayMs: delayMs)
+                } else {
+                    throw self.failure("Invalid sound channel")
+                }
+                call.resolve()
+            } catch {
+                call.reject("Cannot play practice sound", "PRACTICE_SOUND_FAILED", error)
+            }
+        }
+    }
+
     deinit {
         widgetReload?.cancel()
         seekTimeout?.cancel()
         pendingSeekCall?.reject("Audio bridge closed", "CLOSED")
+        practiceSounds.release()
         removePlayerObservers()
         removeTrackObservers()
         observers.forEach(NotificationCenter.default.removeObserver)
         commands.forEach { $0.0.removeTarget($0.1) }
         artworkTask?.cancel()
+    }
+}
+
+/// Âm phụ (chuông, bát hát, mõ, âm nền, gieo quẻ) trộn cùng AVPlayer chính trên cùng AVAudioSession .playback.
+private final class PracticeSounds: NSObject, AVAudioPlayerDelegate {
+    private static let allowedAmbientNames: Set<String> = [
+        "tieng-mua-roi", "tieng-on-trang", "tieng-nuoc-chay",
+        "tieng-troi-mua-lon", "tieng-troi-mua-nhe", "am-thanh-mua-gio-va-sam-set"
+    ]
+    private static let allowedDivinationCues: Set<String> = [
+        "divination-shake", "divination-coins", "divination-moc"
+    ]
+    private static let allowedPracticeCues: Set<String> = [
+        "bell", "bowl", "khánh", "wooden-fish"
+    ]
+
+    private var ambient: AVAudioPlayer?
+    private var ownedCue: AVAudioPlayer?
+    private var ownedCueId: String?
+    private var cues: Set<AVAudioPlayer> = []
+    private var bowls: Set<AVAudioPlayer> = []
+    private var beats: Set<AVAudioPlayer> = []
+    private var pending: [UUID: (kind: String, work: DispatchWorkItem)] = [:]
+    private var cueWavCache: [String: Data] = [:]
+
+    private func failure(_ message: String) -> NSError {
+        NSError(domain: "vn.quangtu.tutam.practicesounds", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+
+    private func ensurePlaybackSession() {
+        let session = AVAudioSession.sharedInstance()
+        if session.category != .playback {
+            try? session.setCategory(.playback, mode: .default, options: [])
+        }
+        try? session.setActive(true)
+    }
+
+    func playAmbient(source: String, volume: Float) throws {
+        let url: URL
+        if source == "/assets/audio/nhac-thien-01.m4a" {
+            guard let meditationUrl = Bundle.main.url(forResource: "nhac-thien-01", withExtension: "m4a", subdirectory: "public/assets/audio") else {
+                throw failure("Invalid ambient source")
+            }
+            url = meditationUrl
+        } else {
+            let prefix = "/assets/audio/ambient/"
+            let suffix = ".mp3"
+            guard source.hasPrefix(prefix), source.hasSuffix(suffix) else { throw failure("Invalid ambient source") }
+            let name = String(source.dropFirst(prefix.count).dropLast(suffix.count))
+            guard Self.allowedAmbientNames.contains(name),
+                  let ambientUrl = Bundle.main.url(forResource: name, withExtension: "mp3", subdirectory: "public/assets/audio/ambient") else {
+                throw failure("Invalid ambient source")
+            }
+            url = ambientUrl
+        }
+        ambient?.stop()
+        ambient = nil
+        ensurePlaybackSession()
+        let next = try AVAudioPlayer(contentsOf: url)
+        next.numberOfLoops = -1
+        next.volume = volume
+        next.prepareToPlay()
+        next.play()
+        ambient = next
+    }
+
+    func suspendAmbient(_ suspended: Bool) {
+        if suspended {
+            ambient?.pause()
+        } else if let ambient = ambient, !ambient.isPlaying {
+            ensurePlaybackSession()
+            ambient.play()
+        }
+    }
+
+    func setAmbientVolume(_ value: Float) {
+        ambient?.volume = value
+    }
+
+    func playCue(kind: String, delayMs: Int) throws {
+        guard Self.allowedPracticeCues.contains(kind) else { throw failure("Invalid cue") }
+        stopOwnedCue()
+        if pending.count + cues.count + bowls.count + beats.count >= 12 { return }
+        let id = UUID()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.pending.removeValue(forKey: id)
+            self.startCueNow(kind)
+        }
+        pending[id] = (kind: kind, work: work)
+        if delayMs <= 0 {
+            work.perform()
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delayMs), execute: work)
+        }
+    }
+
+    private func startCueNow(_ kind: String) {
+        ensurePlaybackSession()
+        if kind == "wooden-fish" {
+            guard let url = Bundle.main.url(forResource: "tieng-mo", withExtension: "m4a", subdirectory: "public/assets/audio"),
+                  let player = try? AVAudioPlayer(contentsOf: url) else { return }
+            player.volume = 0.8
+            player.delegate = self
+            beats.insert(player)
+            player.prepareToPlay()
+            player.play()
+            return
+        }
+        let wavData: Data
+        if let cached = cueWavCache[kind] {
+            wavData = cached
+        } else {
+            let duration = kind == "bell" ? 1.8 : kind == "bowl" ? 10.0 : 0.75
+            let built = Self.buildWavData(kind: kind, sampleRate: 22050, duration: duration)
+            cueWavCache[kind] = built
+            wavData = built
+        }
+        guard let player = try? AVAudioPlayer(data: wavData) else { return }
+        player.delegate = self
+        if kind == "bowl" { bowls.insert(player) } else { cues.insert(player) }
+        player.prepareToPlay()
+        player.play()
+    }
+
+    func playDivinationCue(kind: String, ownerId: String?, volume: Float) throws {
+        guard Self.allowedDivinationCues.contains(kind) else { throw failure("Invalid divination cue") }
+        guard let ownerId = ownerId, Self.isValidOwnerId(ownerId) else { throw failure("Invalid cue owner") }
+        guard let url = Bundle.main.url(forResource: kind, withExtension: "wav", subdirectory: "public/assets/audio/divination") else {
+            throw failure("Divination audio unavailable")
+        }
+        stopOwnedCue()
+        ensurePlaybackSession()
+        let next = try AVAudioPlayer(contentsOf: url)
+        next.volume = volume
+        next.delegate = self
+        ownedCue = next
+        ownedCueId = ownerId
+        next.prepareToPlay()
+        next.play()
+    }
+
+    private static func isValidOwnerId(_ ownerId: String) -> Bool {
+        let prefix = "divination-"
+        guard ownerId.hasPrefix(prefix) else { return false }
+        let tail = ownerId.dropFirst(prefix.count)
+        guard !tail.isEmpty, tail.count <= 80 else { return false }
+        return tail.unicodeScalars.allSatisfy { scalar in
+            (scalar.value >= 97 && scalar.value <= 122) ||
+            (scalar.value >= 48 && scalar.value <= 57) ||
+            scalar.value == 45
+        }
+    }
+
+    func stopOwnedCue(_ ownerId: String) {
+        if ownerId == ownedCueId { stopOwnedCue() }
+    }
+
+    func stopOwnedCue() {
+        ownedCue?.stop()
+        ownedCue = nil
+        ownedCueId = nil
+    }
+
+    func stop(_ channel: String) throws {
+        if channel == "ambient" {
+            ambient?.stop()
+            ambient = nil
+            for (id, entry) in pending where entry.kind == "bowl" {
+                entry.work.cancel()
+                pending.removeValue(forKey: id)
+            }
+            for player in bowls { player.stop() }
+            bowls.removeAll()
+        } else if channel == "cue" {
+            stopOwnedCue()
+            for (_, entry) in pending { entry.work.cancel() }
+            pending.removeAll()
+            for player in cues { player.stop() }
+            cues.removeAll()
+            for player in bowls { player.stop() }
+            bowls.removeAll()
+            for player in beats { player.stop() }
+            beats.removeAll()
+        } else {
+            throw failure("Invalid sound channel")
+        }
+    }
+
+    func release() {
+        try? stop("ambient")
+        try? stop("cue")
+        cueWavCache.removeAll()
+    }
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if self.ownedCue === player {
+                self.ownedCue = nil
+                self.ownedCueId = nil
+            }
+            self.cues.remove(player)
+            self.bowls.remove(player)
+            self.beats.remove(player)
+        }
+    }
+
+    // Cùng tần số, hòa âm và đường bao của PracticeSounds.java / practice-audio.ts, đóng gói WAV 16-bit mono.
+    private static func buildWavData(kind: String, sampleRate: Int, duration: Double) -> Data {
+        let bowl = kind == "bowl"
+        let baseFreq = kind == "bell" ? 660.0 : 880.0
+        let frequencies = bowl ? [216.0, 216.0 * 2.76, 216.0 * 5.4, 216.0 * 8.9] : [baseFreq, baseFreq * 2.01]
+        let peaks = bowl ? [0.45, 0.22, 0.12, 0.05] : [0.18, 0.05]
+        let lengths = bowl ? [10.0, 7.0, 5.0, 3.5] : [duration, duration * 0.72]
+        let attack = bowl ? 0.08 : 0.02
+        let sampleCount = Int(Double(sampleRate) * duration)
+        let pcmByteCount = sampleCount * 2
+        var data = Data(capacity: 44 + pcmByteCount)
+
+        func appendUInt32LE(_ value: UInt32) {
+            var le = value.littleEndian
+            withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+        }
+        func appendUInt16LE(_ value: UInt16) {
+            var le = value.littleEndian
+            withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+        }
+
+        data.append(contentsOf: [0x52, 0x49, 0x46, 0x46]) // RIFF
+        appendUInt32LE(UInt32(36 + pcmByteCount))
+        data.append(contentsOf: [0x57, 0x41, 0x56, 0x45]) // WAVE
+        data.append(contentsOf: [0x66, 0x6D, 0x74, 0x20]) // fmt 
+        appendUInt32LE(16)
+        appendUInt16LE(1) // PCM
+        appendUInt16LE(1) // mono
+        appendUInt32LE(UInt32(sampleRate))
+        appendUInt32LE(UInt32(sampleRate * 2))
+        appendUInt16LE(2)
+        appendUInt16LE(16)
+        data.append(contentsOf: [0x64, 0x61, 0x74, 0x61]) // data
+        appendUInt32LE(UInt32(pcmByteCount))
+
+        let logDecay = log(0.86)
+        let twoPi = 2.0 * Double.pi
+        for i in 0..<sampleCount {
+            let t = Double(i) / Double(sampleRate)
+            var value = 0.0
+            for h in 0..<frequencies.count {
+                if t >= lengths[h] { continue }
+                let envelope: Double
+                if t < attack {
+                    envelope = 0.0001 + (peaks[h] - 0.0001) * t / attack
+                } else {
+                    envelope = peaks[h] * pow(0.0001 / peaks[h], (t - attack) / (lengths[h] - attack))
+                }
+                let cycles: Double
+                if bowl {
+                    cycles = frequencies[h] * t
+                } else {
+                    cycles = frequencies[h] * expm1(logDecay * t / lengths[h]) / (logDecay / lengths[h])
+                }
+                let wave = kind == "khánh" ? 2.0 * asin(sin(twoPi * cycles)) / Double.pi : sin(twoPi * cycles)
+                value += envelope * wave
+            }
+            let clamped = max(-1.0, min(1.0, value))
+            let sample = Int16(32767.0 * (bowl ? 0.5 : 1.0) * clamped)
+            var le = sample.littleEndian
+            withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+        }
+        return data
     }
 }

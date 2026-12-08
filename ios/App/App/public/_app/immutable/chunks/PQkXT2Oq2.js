@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./BwHufp3l2.js","./tq4RRkt4.js"])))=>i.map(i=>d[i]);
+import{t as e}from"./CG2ETyyv.js";import{a as t}from"./tq4RRkt4.js";var n=t(`GoogleAuth`,{web:()=>e(()=>import(`./BwHufp3l2.js`).then(e=>new e.GoogleAuthWeb),__vite__mapDeps([0,1]),import.meta.url)});export{n as GoogleAuth};

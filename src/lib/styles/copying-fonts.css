@@ -1,6 +1,0 @@
-/* Project fonts and OFL-licensed handwriting fonts; loaded only when selected. */
-@font-face{font-family:CopyMali;src:url('/fonts/copying/Mali-Regular.ttf') format('truetype');font-style:normal;font-weight:400;font-display:swap}
-@font-face{font-family:CopyMali;src:url('/fonts/copying/Mali-Bold.ttf') format('truetype');font-style:normal;font-weight:700;font-display:swap}
-@font-face{font-family:CopyPlaypenSans;src:url('/fonts/copying/PlaypenSans-Variable.ttf') format('truetype');font-style:normal;font-weight:400 700;font-display:swap}
-@font-face{font-family:CopyPatrickHand;src:url('/fonts/copying/PatrickHand-Regular.ttf') format('truetype');font-style:normal;font-weight:400;font-display:swap}
-@font-face{font-family:CopyPlaywriteVN;src:url('/fonts/copying/PlaywriteVN-Variable.ttf') format('truetype');font-style:normal;font-weight:100 400;font-display:swap}

@@ -43,7 +43,8 @@ class NativeGuestUITestCase: XCTestCase {
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30), "Native WKWebView must load")
         if retryBlankWebView {
             let startupPrompt = startupNotificationPrompt(app)
-            let visible = NSPredicate { _, _ in app.links["Cá nhân"].firstMatch.exists || startupPrompt.exists }
+            let introPrompt = startupDharmaJourneyIntroPrompt(app)
+            let visible = NSPredicate { _, _ in app.links["Cá nhân"].firstMatch.exists || startupPrompt.exists || introPrompt.exists }
             let ready = XCTNSPredicateExpectation(predicate: visible, object: NSObject())
             if XCTWaiter.wait(for: [ready], timeout: 120) != .completed {
                 evidence("audio-setup-before-relaunch", app: app)
@@ -61,7 +62,7 @@ class NativeGuestUITestCase: XCTestCase {
         waitForStartupCoverToClear(app)
         deferStartupNotificationPrompt(app, timeout: startupPromptTimeout)
         let personalTab = app.links["Cá nhân"].firstMatch
-        if !personalTab.waitForExistence(timeout: 20) { deferStartupNotificationPrompt(app) }
+        if !personalTab.waitForExistence(timeout: 20) { deferStartupNotificationPrompt(app, timeout: 2) }
         XCTAssertTrue(personalTab.waitForExistence(timeout: 10), "Native app must finish rendering its navigation")
         if retryBlankWebView {
             print("[TutamQAStartup] ready=true relaunchCount=\(blankStartupRelaunchCount)")
@@ -228,72 +229,101 @@ class NativeGuestUITestCase: XCTestCase {
     }
 
     @MainActor
+    func startupDharmaJourneyIntroPrompt(_ app: XCUIApplication) -> XCUIElement {
+        return app.webViews.firstMatch.otherElements.matching(NSPredicate(
+            format: "label BEGINSWITH %@ OR label BEGINSWITH %@",
+            "Giới thiệu Tìm hiểu Phật pháp,", "Discover the Dharma introduction,"
+        )).firstMatch
+    }
+
+    @MainActor
     func waitForStartupCoverToClear(_ app: XCUIApplication) {
         let web = app.webViews.firstMatch
         let status = web.otherElements.matching(NSPredicate(format: "label BEGINSWITH %@", "Ứng dụng Tu tập Phật pháp")).firstMatch
         let loading = web.staticTexts.matching(NSPredicate(format: "label IN %@", ["Đang tải ứng dụng...", "Loading app..."] as NSArray)).firstMatch
         let prompt = startupNotificationPrompt(app)
+        let intro = startupDharmaJourneyIntroPrompt(app)
         let personal = app.links["Cá nhân"].firstMatch
         waitUntil("The actual loading artwork must clear before touching the rendered app", timeout: 60) {
-            app.state == .runningForeground && (personal.exists || prompt.exists) && !status.exists && !loading.exists
+            app.state == .runningForeground && (personal.exists || prompt.exists || intro.exists) && !status.exists && !loading.exists
         }
     }
 
     @MainActor
     func deferStartupNotificationPrompt(_ app: XCUIApplication, timeout: TimeInterval = 0) {
         let prompt = startupNotificationPrompt(app)
-        guard prompt.exists || (timeout > 0 && prompt.waitForExistence(timeout: timeout)) else { return }
-        let later = prompt.buttons.matching(NSPredicate(
-            format: "label IN %@", ["Để sau", "Maybe later"] as NSArray
-        )).firstMatch
-        XCTAssertTrue(later.waitForExistence(timeout: 5) && later.isHittable,
-                      "The app's startup notification dialog must allow users to continue")
-        var previousFrame: CGRect?
-        let readinessStarted = Date()
-        var readinessTrace: [String] = []
-        let readiness = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            let pollStartedSeconds = Date().timeIntervalSince(readinessStarted)
-            let snapshot = try? later.snapshot()
-            let frame: CGRect = snapshot?.frame ?? .zero
-            let foreground = app.state == .runningForeground
-            let viewport = app.frame
-            let promptFrame = prompt.frame
-            let hittable = later.isHittable
-            let exists = snapshot != nil
-            let positiveWidth = frame.width > 0
-            let positiveHeight = frame.height > 0
-            let viewportContains = viewport.contains(frame)
-            let promptContains = promptFrame.contains(frame)
-            let stableFrame = previousFrame == frame
-            let ready = foreground && exists && positiveWidth && positiveHeight
-                && viewportContains && promptContains && hittable && stableFrame
-            var trace = "pollStartedSeconds=\(pollStartedSeconds) elapsedSeconds=\(Date().timeIntervalSince(readinessStarted))"
-            trace += " frame=\(frame.origin.x),\(frame.origin.y),\(frame.width),\(frame.height)"
-            trace += " viewport=\(viewport.origin.x),\(viewport.origin.y),\(viewport.width),\(viewport.height)"
-            trace += " promptFrame=\(promptFrame.origin.x),\(promptFrame.origin.y),\(promptFrame.width),\(promptFrame.height)"
-            trace += " foreground=\(foreground) snapshotExists=\(exists) positiveWidth=\(positiveWidth) positiveHeight=\(positiveHeight)"
-            trace += " viewportContains=\(viewportContains) promptContains=\(promptContains) hittable=\(hittable) stableFrame=\(stableFrame) ready=\(ready)"
-            readinessTrace.append(trace)
-            previousFrame = frame
-            return ready
-        }, object: NSObject())
-        let readinessResult = XCTWaiter.wait(for: [readiness], timeout: 15)
-        readinessTrace.append("elapsedSeconds=\(Date().timeIntervalSince(readinessStarted)) waitCompleted=\(readinessResult == .completed)")
-        let readinessEvidence = XCTAttachment(string: readinessTrace.joined(separator: "\n"))
-        readinessEvidence.name = "startup-notification-readiness"
-        readinessEvidence.lifetime = .keepAlways
-        add(readinessEvidence)
-        XCTAssertEqual(readinessResult, .completed,
-                       "The Later button must settle inside the foreground notification dialog")
-        guard readinessResult == .completed else { return }
-        later.tap()
-        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !prompt.exists }, object: NSObject())
-        if XCTWaiter.wait(for: [dismissed], timeout: 3) == .timedOut && prompt.exists && later.isHittable {
-            // WebKit can cancel the first touch before it generates a click.
-            evidence("startup-notification-still-visible", app: app)
-            later.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        if prompt.exists || (timeout > 0 && prompt.waitForExistence(timeout: timeout)) {
+            let later = prompt.buttons.matching(NSPredicate(
+                format: "label IN %@", ["Để sau", "Maybe later"] as NSArray
+            )).firstMatch
+            XCTAssertTrue(later.waitForExistence(timeout: 5) && later.isHittable,
+                          "The app's startup notification dialog must allow users to continue")
+            var previousFrame: CGRect?
+            let readinessStarted = Date()
+            var readinessTrace: [String] = []
+            let readiness = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                let pollStartedSeconds = Date().timeIntervalSince(readinessStarted)
+                let snapshot = try? later.snapshot()
+                let frame: CGRect = snapshot?.frame ?? .zero
+                let foreground = app.state == .runningForeground
+                let viewport = app.frame
+                let promptFrame = prompt.frame
+                let hittable = later.isHittable
+                let exists = snapshot != nil
+                let positiveWidth = frame.width > 0
+                let positiveHeight = frame.height > 0
+                let viewportContains = viewport.contains(frame)
+                let promptContains = promptFrame.contains(frame)
+                let stableFrame = previousFrame == frame
+                let ready = foreground && exists && positiveWidth && positiveHeight
+                    && viewportContains && promptContains && hittable && stableFrame
+                var trace = "pollStartedSeconds=\(pollStartedSeconds) elapsedSeconds=\(Date().timeIntervalSince(readinessStarted))"
+                trace += " frame=\(frame.origin.x),\(frame.origin.y),\(frame.width),\(frame.height)"
+                trace += " viewport=\(viewport.origin.x),\(viewport.origin.y),\(viewport.width),\(viewport.height)"
+                trace += " promptFrame=\(promptFrame.origin.x),\(promptFrame.origin.y),\(promptFrame.width),\(promptFrame.height)"
+                trace += " foreground=\(foreground) snapshotExists=\(exists) positiveWidth=\(positiveWidth) positiveHeight=\(positiveHeight)"
+                trace += " viewportContains=\(viewportContains) promptContains=\(promptContains) hittable=\(hittable) stableFrame=\(stableFrame) ready=\(ready)"
+                readinessTrace.append(trace)
+                previousFrame = frame
+                return ready
+            }, object: NSObject())
+            let readinessResult = XCTWaiter.wait(for: [readiness], timeout: 15)
+            readinessTrace.append("elapsedSeconds=\(Date().timeIntervalSince(readinessStarted)) waitCompleted=\(readinessResult == .completed)")
+            let readinessEvidence = XCTAttachment(string: readinessTrace.joined(separator: "\n"))
+            readinessEvidence.name = "startup-notification-readiness"
+            readinessEvidence.lifetime = .keepAlways
+            add(readinessEvidence)
+            XCTAssertEqual(readinessResult, .completed,
+                           "The Later button must settle inside the foreground notification dialog")
+            guard readinessResult == .completed else { return }
+            later.tap()
+            let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !prompt.exists }, object: NSObject())
+            if XCTWaiter.wait(for: [dismissed], timeout: 3) == .timedOut && prompt.exists && later.isHittable {
+                // WebKit can cancel the first touch before it generates a click.
+                evidence("startup-notification-still-visible", app: app)
+                later.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
+            waitUntil("The app's notification dialog must close after choosing later") { !prompt.exists }
         }
-        waitUntil("The app's notification dialog must close after choosing later") { !prompt.exists }
+        dismissStartupDharmaJourneyIntro(app, timeout: timeout > 0 ? 4 : 1)
+    }
+
+    @MainActor
+    func dismissStartupDharmaJourneyIntro(_ app: XCUIApplication, timeout: TimeInterval = 5) {
+        let intro = startupDharmaJourneyIntroPrompt(app)
+        guard intro.exists || (timeout > 0 && intro.waitForExistence(timeout: timeout)) else { return }
+        let dismiss = intro.buttons.matching(NSPredicate(
+            format: "label IN %@", ["Để sau", "Later", "Đóng giới thiệu", "Close introduction"] as NSArray
+        )).firstMatch
+        XCTAssertTrue(dismiss.waitForExistence(timeout: 5) && dismiss.isHittable,
+                      "The Dharma Journey intro dialog must allow users to dismiss")
+        dismiss.tap()
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !intro.exists }, object: NSObject())
+        if XCTWaiter.wait(for: [dismissed], timeout: 3) == .timedOut && intro.exists && dismiss.isHittable {
+            evidence("startup-dharma-intro-still-visible", app: app)
+            dismiss.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        waitUntil("The Dharma Journey intro dialog must close after dismissing") { !intro.exists }
     }
 
     @MainActor

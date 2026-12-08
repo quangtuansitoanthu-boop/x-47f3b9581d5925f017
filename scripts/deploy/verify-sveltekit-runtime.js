@@ -46,6 +46,13 @@ export async function verifySvelteKitRuntime({
   assert(health.service === expectedService, `${label} service name mismatch`);
   assert(health.database === 'sealed', `${label} database is not sealed`);
 
+  const updates = await readJsonResponse(baseUrl, '/api/content-updates');
+  assert(updates.response.ok, `/api/content-updates returned ${updates.response.status}`);
+  assert(Array.isArray(updates.body.items)
+    && ['articlesNext', 'talksNext'].every((key) => updates.body[key] === null || typeof updates.body[key] === 'string'),
+  '/api/content-updates catalog is invalid');
+  assert(updates.response.headers.get('cache-control') === 'no-store', '/api/content-updates must be no-store');
+
   const session = await readJson(baseUrl, '/api/auth/session');
   assert(Object.hasOwn(session, 'session'), `${label} session payload is invalid`);
   await verifyProtectedAppContracts(baseUrl, label);
@@ -77,8 +84,8 @@ export async function verifySvelteKitRuntime({
     },
     body: JSON.stringify({ visitorId: `${label}-${crypto.randomUUID()}` }),
   });
-  assert(presence.enabled === true, `${label} presence disabled`);
-  assert(Number(presence.activeCount) >= 1, `${label} presence count invalid`);
+  assert(presence.enabled === false, `${label} retired presence unexpectedly enabled`);
+  assert(Number(presence.activeCount) === 0, `${label} presence count invalid`);
 
   const download = await readJsonResponse(baseUrl, '/api/downloads/access', {
     method: 'POST',
