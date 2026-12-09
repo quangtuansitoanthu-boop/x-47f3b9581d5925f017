@@ -1,0 +1,69 @@
+Thời gian: 2026-12-02 07:45:00 +07:00 (Asia/Ho_Chi_Minh)
+Phạm vi: Kiểm tra toàn bộ các gói sách tiếng Anh của ứng dụng (chỉ đọc, chưa sửa code hoặc dữ liệu).
+Đối tượng kiểm tra:
+- static/offline-data/chapters-en/*.json (100 file, khớp manifest version 7ab1f3e51b13)
+- static/offline-data/articles-en.json (14 bài đơn chương)
+- src/lib/data/offline-books-en.json (167 mục metadata sách, phủ 100% offline-books-vi.json)
+- src/lib/data/scripture-copying/*-en.json (4 bộ chép kinh tiếng Anh)
+- Lưu ý đồng bộ thư mục build/native: build/, android/, ios/ hiện đang giữ manifest 96 entries (chưa sync bản 100 entries hiện tại).
+
+Kết quả kiểm tra:
+1. static/offline-data/chapters-en/ (100 file):
+   - 46/100 file không còn từ tiếng Việt có dấu đặc trưng ngoài ngoặc đơn (trong đó 37 file sạch 100%, 9 file chỉ có chú thích thuật ngữ/tên riêng trong ngoặc đơn).
+   - 54/100 file còn sót tiếng Việt ở 3 nhóm chính:
+     * Nhóm 1 — Lỗi dịch ghép từng chữ (word-by-word) & sót lượng lớn từ tiếng Việt (4 bộ):
+       - tt_kinh_tieu_bo.json (8/15 chương, ~44.973 từ)
+       - tt_kinh_hoa_nghiem.json (42/43 chương, gồm 9 tiêu đề & 9 tóm tắt, ~12.300 từ)
+       - book_5a8fc5fa07f9f2bc5f6d274442c787a1.json (Chú Lăng Nghiêm — Kệ và Giảng Giải, 11/11 chương & tóm tắt, ~9.438 từ)
+       - tt_kinh_truong_a_ham.json (30/30 chương & 6 tóm tắt, ~8.878 từ)
+     * Nhóm 2 — Còn sót đoạn văn, câu văn, tiêu đề chương hoặc tóm tắt tiếng Việt chưa dịch (~38 file):
+       - Nhiều (>100 từ): tt_dia_tang_thap_luan_kinh_q2.json (~7.013 từ), tt_dia_tang_thap_luan_kinh_q1.json (~1.719 từ), tuyen-tap-phap-facebook-quang-tu.json (327/515 bài: 24 tiêu đề, 88 tóm tắt, ~4.715 từ), tt_1781529470187.json (Muôn Kiếp Nhân Sinh Tập 2, ~914 từ, kèm vỡ ký tự), tt_1781529533555.json (Muôn Kiếp Nhân Sinh Tập 3, ~372 từ), book_cce84c5d8dba6abfdcc4d4ea8103b727.json (Khai Thị Q.3, ~607 từ), tt_1781224645656_4_ijyjs.json (Báo Ứng Hiện Đời Tập 7, ~555 từ), thien-duong-du-ki.json (~370 từ), tt_1781224456800_1_ufvqo.json (Báo Ứng Hiện Đời Tập 3, ~246 từ), book_678c9f5cd97c7a9b9a08d3141b5fe468.json (Ngữ Lục, ~184 từ), book_ceedb666ca679c312bb423ee2f5b7f20.json (Đường Về Cực Lạc, ~156 từ), tt_1781517395283.json (Luân Hồi Du Ký, ~149 từ), tt_1781224669960_5_wx8yf.json (Báo Ứng Hiện Đời Tập 8, ~144 từ), tt_1781224598651_2_i3l0j.json (Báo Ứng Hiện Đời Tập 5, ~117 từ).
+       - Rải rác (1–99 từ): Khai Thị Q.4 (~99 từ) & Q.1 (~16 từ, tiêu đề Ch.17), Hải Hội Thánh Hiền Lục (~79 từ), Báo Ứng Hiện Đời Tập 1 (5 tóm tắt, ~74 từ), Kinh Bảo Khiếp Ấn (~64 từ), Thần Tăng Thiên Trúc (~52 từ), Niệm Phật Thập Yếu (~50 từ), Trở Về Từ Xứ Tuyết (~31 từ), Báo Ứng Hiện Đời Tập 5 bản book_ (~26 từ) & Tập 6 (~26 từ), Phật Tử Thiên Địa Du Ký Q.1 (2 tóm tắt, ~25 từ), Muôn Kiếp Nhân Sinh Tập 1 (~10 từ), Khuyên Người Từ Bỏ Sự Tham Dục (~8 từ), và vài tên riêng/từ lẻ ở Mấy Điệu Sen Thanh, Sứ Mệnh Độ Vong, Ngọc Lịch Bửu Phiêu, Ấn Quang Pháp Sư Văn Sao Tục Biên, An Sỹ Toàn Thư Q.Thượng, Khuyên Người Niệm Phật Cầu Sinh Tịnh Độ, Chuyển Hoạ Thành Phúc, Kinh Đại Thừa Công Đức Tạo Tượng Phật.
+     * Nhóm 3 — Âm Hán-Việt trong phần trì tụng, hồng danh hoặc phiên âm kinh văn chữ Hán:
+       - Phiên âm chữ Hán sang âm Hán-Việt: tt_klngl_q06.json (~3.508 từ), tt_klngl_q09.json (~2.940 từ), tt_klngl_q05.json (4 từ), tt_chiem_sat_thien_ac_nghiep_bao.json (21 từ), book_8d90cc08f2897b4fd7d5712cf1372e94.json (Pháp Ngữ, 34 từ).
+       - Hồng danh & nghi thức tụng niệm: luong-hoang-sam.json (~3.190 từ), tt_1781275267452.json (~1.276 từ), tt_1781274943336.json (~349 từ), book_6b7cbd19be84cb6627aa21760cb678d0.json (~351 từ), tu-bi-thuy-sam-phap.json (~225 từ), tt_1780910773084.json (~72 từ), cùng câu niệm Nam mô trong Quê Hương Cực Lạc, Khai Thị Q.5, Báo Ứng Hiện Đời Tập 2 & 4.
+
+2. static/offline-data/articles-en.json (14 bài đơn chương):
+   - Đã phủ đủ 8 bài đơn chương không nằm trong chapters-en.
+   - Cơ bản sạch; chỉ còn phụ đề (NIỆM PHẬT THẬP YẾU) ở book_1788147908838_8001cf50 và vài tên riêng/chú thích trong ngoặc đơn.
+
+3. src/lib/data/offline-books-en.json (167 mục):
+   - Phủ 100% offline-books-vi.json; sạch, chỉ còn dấu ở tên riêng "Quang Từ" và "Thích Thiền Tâm" trong phần tóm tắt.
+
+4. src/lib/data/scripture-copying/*-en.json (4 file):
+   - duoc-su-en.json, lang-nghiem-en.json, phap-hoa-en.json: sạch 100%.
+   - dia-tang-en.json: còn 73 từ xướng hồng danh Hán-Việt ("Nam Mô Đại Nguyện Địa Tạng Vương Bồ Tát...").
+
+5. Sách PDF tranh ảnh:
+   - 3 cuốn Truyện Tranh Kinh Địa Tạng Phần 1–3 đã có metadata tiếng Anh, không có gói text.
+
+Trạng thái thực thi:
+- Không sửa bất kỳ file code hoặc dữ liệu nào của ứng dụng; chưa chạy test/build/sync.
+
+Bước tiếp theo:
+- Chờ người dùng quyết định phạm vi xử lý: ưu tiên dịch/làm sạch Nhóm 2, hướng xử lý 4 bộ lớn ở Nhóm 1, và quyết định giữ hay chuyển đổi âm Hán-Việt ở Nhóm 3 (cũng như ở dia-tang-en.json).
+
+---
+Cập nhật hoàn tất lúc 2026-12-02 08:39:00 +07:00 (Asia/Ho_Chi_Minh):
+1. Đã xử lý triệt để toàn bộ 3 nhóm sách tiếng Anh:
+   - Nhóm 3 & metadata/nghi thức/chép kinh:
+     * Làm sạch dấu tiếng Việt trong src/lib/data/offline-books-en.json (167 mục) và static/offline-data/articles-en.json (14 bài).
+     * Chuyển toàn bộ âm Hán-Việt (hồng danh, thần chú, lời nguyện, phiên âm) sang tiếng Anh / Phạn ngữ Sanskrit IAST chuẩn trong tt_1780910773084.json, tt_1781275267452.json, tt_1781274943336.json, book_6b7cbd19be84cb6627aa21760cb678d0.json, luong-hoang-sam.json, tu-bi-thuy-sam-phap.json, tt_klngl_q05/q06/q09.json, tt_chiem_sat_thien_ac_nghiep_bao.json, book_8d90cc08f2897b4fd7d5712cf1372e94.json và các nghi thức ngắn.
+     * Sinh lại src/lib/data/scripture-copying/dia-tang-en.json (version=en-v1-1e888beacf12cebfacff) sạch 100% tiếng Việt; sao lưu bản cũ sang dia-tang-en-legacy.json (en-v1-ed680c58279088454880) và giữ tương thích ngược tại copying-reference.ts & scripture-copying-sources.ts.
+   - Nhóm 2 (~38 file): dịch lại các đoạn/câu/tiêu đề/tóm tắt còn sót tiếng Việt và dịch lại các chương bị vỡ ký tự ở tt_1781529470187.json (Muôn Kiếp Nhân Sinh Tập 2), bảo vệ nguyên vẹn bài 14532, video, và tiêu đề duy nhất trong tuyen-tap-phap-facebook-quang-tu.json.
+   - Nhóm 1 (4 bộ lớn): dịch lại chuẩn từ bản gốc tiếng Việt sạch cho book_5a8fc5fa07f9f2bc5f6d274442c787a1.json (11 chương), tt_kinh_truong_a_ham.json (30 chương), tt_kinh_hoa_nghiem.json (43 chương), và 8 chương lỗi của tt_kinh_tieu_bo.json (giữ nguyên 7 chương SuttaCentral chuẩn).
+   - Xóa toàn bộ 3 script tạm sau khi hoàn tất.
+   - Cập nhật src/lib/data/english-pack-manifest.json & static/offline-data/english-pack-manifest.json (100 entries).
+2. Sửa câu lời chào Nhịp Sinh Học (src/lib/i18n/biorhythm-ui.ts & tests/component/practice/biorhythm-screen.browser.spec.ts):
+   - VI: "Hãy cố gắng hiếu thảo, phụng dưỡng cha mẹ vì họ đã cho bạn cơ hội được đến thế giới này."
+   - EN: "Strive to be filial toward and care for your parents, for they gave you the opportunity to come into this world."
+3. Đẩy lên Cloudflare R2 (media.quangtu.vn):
+   - Chạy scripts/deploy/upload-english-pack.mjs: 74 gói sách thay đổi đã upload & verify SHA-256 + CORS thành công (26 file không đổi được bỏ qua), xuất bản english-pack-manifest.json mới lên R2.
+4. Đồng bộ Mobile & Kiểm thử thực tế:
+   - iOS & Android sync: 1120 tài nguyên iOS, 1120 tài nguyên Android PASS.
+   - tests/component/practice/biorhythm-screen.browser.spec.ts: 23/23 PASS.
+   - npm run test:parity: 3/3 files, 25/25 PASS.
+   - npm run check: 0 errors, 0 warnings.
+   - npm run test:deployment: 23/23 files, 219/219 PASS.
+   - Unit tests (english-packs-clean, localized-article, content-parity, scripture-copying-sources, bundled-rituals): 5/5 files, 39/39 PASS.
+   - Playwright E2E (tests/e2e/english-reader-presentation.spec.ts): 5/5 PASS.

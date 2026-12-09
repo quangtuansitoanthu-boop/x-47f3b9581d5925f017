@@ -1,0 +1,303 @@
+.pbb-compact {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  min-height: 64px;
+  padding: 12px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 18px;
+  background: linear-gradient(110deg, #ce7600, #a84705 65%, #77340d);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -3.5px 0 rgba(0, 0, 0, 0.28),
+    0 9px 20px -5px rgba(168, 71, 5, 0.36),
+    0 3px 6px rgba(0, 0, 0, 0.12);
+  color: #fff;
+  font-family: var(--font-app);
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+}
+.pbb-compact::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 46% 0;
+  border-radius: 17px 17px 48% 48% / 17px 17px 16px 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.02) 100%);
+  pointer-events: none;
+  z-index: 0;
+}
+.pbb-compact > * {
+  position: relative;
+  z-index: 1;
+}
+.pbb-compact:hover {
+  filter: brightness(1.05);
+  transform: translateY(-1.5px);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.46),
+    inset 0 -3.5px 0 rgba(0, 0, 0, 0.3),
+    0 12px 24px -5px rgba(168, 71, 5, 0.42);
+}
+.pbb-compact:active {
+  transform: translateY(1.5px) scale(0.99);
+}
+.pbb-compact:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+.pbb-compact-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(4px);
+  font-size: 22px;
+}
+.pbb-compact-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.pbb-compact-arrow {
+  font-size: 18px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.9);
+  transition: transform 0.18s ease;
+}
+.pbb-compact:hover .pbb-compact-arrow {
+  transform: translateX(3px);
+}
+@media (max-width: 480px) {
+  .pbb-compact {
+    gap: 10px;
+    padding: 10px 14px;
+    min-height: 56px;
+  }
+  .pbb-compact-title {
+    font-size: 14px;
+  }
+}
+
+.pbb-compact--vegan {
+  background: linear-gradient(110deg, var(--vegan-green), var(--vegan-green-deep));
+  border-color: rgba(255, 255, 255, 0.24);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -3.5px 0 rgba(0, 0, 0, 0.32),
+    0 9px 20px -5px rgba(14, 62, 43, 0.42),
+    0 3px 6px rgba(0, 0, 0, 0.12);
+  color: var(--vegan-on-green);
+  text-decoration: none;
+}
+
+.pbb-compact--vegan:hover {
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.44),
+    inset 0 -3.5px 0 rgba(0, 0, 0, 0.34),
+    0 12px 24px -5px rgba(14, 62, 43, 0.48);
+}
+
+.pbb-compact--vegan .pbb-compact-title {
+  overflow: visible;
+  white-space: normal;
+}
+
+:is(.pbb-compact, .journey-sparkle-wrap) + :is(.pbb-compact, .journey-sparkle-wrap) {
+  margin-block-start: calc(var(--notice-padding) - var(--home-section-gap));
+}
+
+@property --journey-sparkle-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.journey-sparkle-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+  border-radius: 20px;
+  padding: 2.5px;
+  box-sizing: border-box;
+  isolation: isolate;
+  background: conic-gradient(
+    from var(--journey-sparkle-angle),
+    color-mix(in srgb, var(--practice-coin-glint) 45%, transparent) 0deg,
+    #fffbe8 38deg,
+    var(--practice-coin-gold) 78deg,
+    color-mix(in srgb, var(--practice-coin-amber) 35%, transparent) 128deg,
+    #fffef4 185deg,
+    var(--gold2) 225deg,
+    color-mix(in srgb, var(--practice-coin-amber) 30%, transparent) 280deg,
+    #fff7d6 330deg,
+    color-mix(in srgb, var(--practice-coin-glint) 45%, transparent) 360deg
+  );
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--practice-coin-glint) 72%, transparent),
+    0 0 18px color-mix(in srgb, var(--practice-coin-gold) 45%, transparent),
+    0 8px 22px -6px color-mix(in srgb, var(--practice-coin-amber) 46%, transparent);
+  animation: journeySparkleSpin 4.2s linear infinite;
+}
+
+.journey-sparkle-wrap--card {
+  border-radius: calc(var(--radius-feature) + 2px);
+}
+
+.journey-sparkle-wrap::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--journey-sparkle-angle),
+    transparent 0deg,
+    rgba(255, 239, 182, 0.58) 45deg,
+    transparent 110deg,
+    rgba(255, 220, 128, 0.48) 210deg,
+    transparent 290deg,
+    rgba(255, 248, 220, 0.55) 345deg,
+    transparent 360deg
+  );
+  filter: blur(7px);
+  opacity: 0.85;
+  z-index: -1;
+  pointer-events: none;
+  animation: journeySparkleSpin 4.2s linear infinite;
+}
+
+@keyframes journeySparkleSpin {
+  to {
+    --journey-sparkle-angle: 360deg;
+  }
+}
+
+.journey-sparkle-layer {
+  position: absolute;
+  inset: -9px -7px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.journey-glitter-star {
+  position: absolute;
+  width: var(--sz, 14px);
+  height: var(--sz, 14px);
+  left: var(--x);
+  top: var(--y);
+  color: #fff9df;
+  filter: drop-shadow(0 0 4px rgba(255, 215, 110, 0.95)) drop-shadow(0 0 8px rgba(200, 150, 62, 0.78));
+  opacity: 0.1;
+  animation: journeyGlitterTwinkle var(--dur, 2.2s) ease-in-out var(--delay, 0s) infinite;
+}
+
+.journey-glitter-dot {
+  position: absolute;
+  width: var(--sz, 5px);
+  height: var(--sz, 5px);
+  left: var(--x);
+  top: var(--y);
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, #ffe699 55%, rgba(224, 173, 90, 0) 100%);
+  box-shadow: 0 0 6px rgba(255, 224, 130, 0.95);
+  opacity: 0.1;
+  animation: journeyGlitterDot var(--dur, 1.9s) ease-in-out var(--delay, 0s) infinite;
+}
+
+@keyframes journeyGlitterTwinkle {
+  0%, 100% { opacity: 0.08; transform: scale(0.32) rotate(-18deg); }
+  45% { opacity: 1; transform: scale(1.14) rotate(18deg); }
+  65% { opacity: 0.76; transform: scale(0.86) rotate(32deg); }
+}
+
+@keyframes journeyGlitterDot {
+  0%, 100% { opacity: 0.1; transform: translateY(0) scale(0.5); }
+  50% { opacity: 1; transform: translateY(-2.5px) scale(1.25); }
+}
+
+.pbb-compact--journey {
+  border-radius: 17.5px;
+  background: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--practice-coin-gold) 78%, var(--practice-coin-glint)),
+    var(--practice-coin-gold) 58%,
+    var(--practice-coin-amber)
+  );
+  border-color: color-mix(in srgb, var(--practice-coin-glint) 68%, var(--practice-coin-gold));
+  box-shadow:
+    inset 0 1.5px 0 color-mix(in srgb, var(--practice-coin-glint) 85%, transparent),
+    inset 0 -3.5px 0 color-mix(in srgb, var(--practice-coin-rim) 26%, transparent),
+    0 3px 6px rgba(0, 0, 0, 0.12);
+  color: var(--on-gold);
+  text-decoration: none;
+}
+
+.pbb-compact--journey::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 18%,
+    rgba(255, 252, 232, 0.42) 45%,
+    rgba(255, 255, 255, 0.65) 50%,
+    rgba(255, 240, 185, 0.32) 55%,
+    transparent 80%
+  );
+  transform: translateX(-125%);
+  animation: journeyCrystalSweep 3.8s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+
+@keyframes journeyCrystalSweep {
+  0%, 16% { transform: translateX(-125%); }
+  48%, 100% { transform: translateX(135%); }
+}
+
+.pbb-compact--journey:hover {
+  box-shadow:
+    inset 0 1.5px 0 color-mix(in srgb, var(--practice-coin-glint) 92%, transparent),
+    inset 0 -3.5px 0 color-mix(in srgb, var(--practice-coin-rim) 30%, transparent);
+}
+
+.pbb-compact--journey .pbb-compact-icon {
+  background: color-mix(in srgb, var(--practice-coin-glint) 55%, transparent);
+  color: var(--on-gold);
+}
+
+.pbb-compact--journey .pbb-compact-arrow {
+  color: var(--on-gold);
+}
+
+.pbb-compact--journey .pbb-compact-title {
+  overflow: visible;
+  white-space: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .journey-sparkle-wrap,
+  .journey-sparkle-wrap::after,
+  .pbb-compact--journey::after,
+  .journey-glitter-star,
+  .journey-glitter-dot {
+    animation: none;
+  }
+  .journey-glitter-star { opacity: 0.72; }
+  .journey-glitter-dot { opacity: 0.6; }
+}
+

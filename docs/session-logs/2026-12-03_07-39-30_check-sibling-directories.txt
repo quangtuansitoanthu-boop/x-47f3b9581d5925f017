@@ -1,0 +1,20 @@
+Thời gian: 2026-12-03 07:39:30 +07:00 (Asia/Ho_Chi_Minh)
+Phạm vi: Kiểm tra chỉ đọc (read-only) các thư mục cùng cấp với tutam-mobile và tutam-main trong d:\CA NHAN\A.WEB_HP để đánh giá có thể xoá dọn gọn không.
+Quyết định & Kết quả kiểm tra:
+- Chưa thực hiện xoá bất kỳ file/thư mục nào (tuân thủ nguyên tắc bảo vệ dữ liệu và chờ xác nhận của người dùng).
+- Kiểm tra Git worktrees của cả tutam-mobile và tutam-main: không có worktree nào trỏ tới 4 thư mục cùng cấp.
+- Kiểm tra symlink/junction (ReparsePoint): không có liên kết thư mục nào nối sang tutam-main hay tutam-mobile.
+- Kiểm tra file nhạy cảm (.env, .dev.vars, keystore .jks/.keystore/.p12/.mobileprovision): 0 file trong cả 4 thư mục.
+- Chi tiết 4 thư mục cùng cấp (tổng ~2.02 GB):
+  1. tutam-copying-release-20261023 (~1,599.85 MB, 47,222 files): Bản copy tạm phục vụ đợt release tính năng chép kinh ngày 23/10/2026 (không có .git, chủ yếu tốn dung lượng ở node_modules và baseline.tar). Có thể xoá an toàn.
+  2. tutam-main-backup-20261118-git-sync (~419.43 MB, 2,328 files): Bản backup snapshot/bundle của tutam-main tạo ngày 18/11/2026 khi đồng bộ source Cloudflare (theo docs/journals/2026-11-18-1050-cloudflare-source-sync-session.txt). Hiện tutam-main đã hoạt động ổn định qua các mốc mới hơn (27/11/2026). Có thể xoá an toàn.
+  3. _work (~0.39 MB, 7 files): Chứa thư mục con dia-tang-order-2026-10-26 lưu snapshot/rollback SQL của đợt sửa thứ tự bài giảng Địa Tạng trên D1 ngày 26/10/2026. Đã xong từ tháng 10, không còn giá trị rollback vì dữ liệu đã qua nhiều cập nhật mới. Có thể xoá an toàn.
+  4. Anh Mobile (~5.67 MB, 12 files): Ảnh chụp màn hình cũ và feature graphic ngày 19-20/10/2026. Bộ ảnh Store chuẩn và mới hơn (tháng 11/2026, cả tiếng Việt & tiếng Anh cho Google Play và App Store) đã nằm đầy đủ trong tutam-mobile/store-assets/. Có thể xoá an toàn (nếu không còn nhu cầu giữ ảnh chụp thô hồi tháng 10).
+File đã sửa trong repo: Không sửa code; chỉ thêm file nhật ký phiên này.
+Blocker: Không có.
+Bước tiếp theo: Nếu người dùng xác nhận muốn xoá (toàn bộ 4 thư mục hoặc chọn lọc), mới tiến hành xoá theo đúng danh sách được duyệt.
+
+Cập nhật 2026-12-03 07:43:25 +07:00:
+- Người dùng đã xác nhận cho phép xoá dọn cả 4 thư mục cùng cấp.
+- Đã xoá sạch: Anh Mobile, tutam-copying-release-20261023, tutam-main-backup-20261118-git-sync, _work (giải phóng ~2.03 GB).
+- Đã xác minh lại d:\CA NHAN\A.WEB_HP: hiện chỉ còn đúng 2 thư mục nguyên vẹn là tutam-main và tutam-mobile.

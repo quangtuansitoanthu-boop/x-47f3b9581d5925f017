@@ -1,0 +1,28 @@
+Session Log — 2026-12-06 21:58 +07:00
+Task: Complete all remaining Dharma Journey illustrations (Phase A: 1,336/1,336) and expand +140 pivotal scene illustrations across all 70 chapters (Phase B -> 1,476 total artworks)
+
+1. Summary of Work
+- Phase A (Initial 1,336 Artworks): 100% complete (705 replacements installed, remainingCount: 0, badDims = []).
+- Phase B (+140 Expansion Across All 70 Chapters): 140/140 installed (2 longest/most important scenes in every one of the 70 chapters -> 1,475 scene artworks + 1 completion artwork = 1,476 total 576x576 JPEG artworks).
+- Every single painting was visually inspected via read_file before atomic installation into:
+  - static/dharma-journey/art/*.jpg
+  - src/lib/domain/dharma-journey/course.json (only { kind: 'picture' } blocks inserted; sceneSpeechFingerprint unchanged, preserving 100% of 667 R2 audio files)
+  - docs/previews/bon-canh-gap.html
+  - docs/previews/cuoc-doi-duc-phat-ban-doc.html
+  - tests/unit/practice/dharma-journey-art-integrity.test.ts
+- Zero Svelte UI/CSS modifications, 0 D1, 0 HTTP API, 0 R2 changes.
+
+2. Verification Evidence
+- Final Phase 2 Node audit: phase2Installed=140/140, missingPhase2=0, totalArtOnDisk=1476.
+- npm run build:mobile: EXIT 0 (Android & iOS bundles built & synced separately; 2635 Android assets SHA-256 verified).
+- Vitest (all 4 Dharma Journey suites): 4/4 files, 37/37 tests PASS:
+  - tests/unit/practice/dharma-journey-progress.test.ts (14/14 PASS)
+  - tests/unit/practice/dharma-journey-audio.test.ts (13/13 PASS)
+  - tests/unit/practice/dharma-journey-content.test.ts (6/6 PASS)
+  - tests/unit/practice/dharma-journey-art-integrity.test.ts (4/4 PASS — 1,476 unique SHA-256 JPEGs, badDims=[], 100% preview HTML base64 parity, 100% Android & iOS SHA-256 parity)
+- npm run check: EXIT 0 (svelte-check found 0 errors and 0 warnings).
+- Android Studio Pixel_7 (emulator-5554):
+  - gradlew.bat installDebug: BUILD SUCCESSFUL (GRADLE_EXIT=0)
+  - adb shell am start -W -n vn.quangtu.tutam/.MainActivity: Status: ok, no fatal exceptions in logcat.
+  - Immediate APK cleanup (GEMINI.md §0.11): REMAINING_APK_COUNT=0.
+- Web deployment status: NOT deployed to quangtu.vn (per rule §0.13; /tu-tap/tim-hieu-phat-phap is Native App-only).

@@ -1,0 +1,43 @@
+Thời gian: 2026-12-02 07:04:00 +07:00 (Asia/Ho_Chi_Minh)
+Phạm vi: Đóng gói & phát hành Android Release AAB 1.2.37 (versionCode 42) lên Google Play Console và iOS 1.0.4 (build 1403) lên App Store Connect / TestFlight kèm ghi chú phát hành song ngữ Anh - Việt.
+
+Quyết định & thay đổi:
+1. Kiểm tra thực tế trước khi đóng gói:
+   - Google Play Console: bản 1.2.36 (versionCode 41) đã phát hành Production từ 30/11/2026 -> nâng Android lên versionName "1.2.37" / versionCode 42 tại android/app/build.gradle, package.json, package-lock.json.
+   - App Store Connect: bản 1.0.4 đang ở trạng thái Developer Rejected (với build 1402), TestFlight chưa có build 1403 -> giữ nguyên MARKETING_VERSION = 1.0.4 và BUILD_NUMBER = 1403.
+   - Đọc chỉ đọc tutam-main (HEAD f3351a09) và ghi nhật ký ngày docs/journals/tutam-main/2026-12-02.txt; 0 tác động sang tutam-main.
+2. Đồng bộ & kiểm tra trước phát hành:
+   - `npm run build:mobile`: PASS (1119 tài nguyên Android/iOS).
+   - `npx vitest run --config tests/deployment/vitest.config.ts tests/deployment/release-safety.test.ts tests/deployment/mobile-assets.test.ts`: PASS (54/54 tests).
+3. Android Release AAB 1.2.37 (versionCode 42):
+   - Chạy `.\gradlew.bat :app:testDebugUnitTest :app:bundleRelease` (JDK 21 C:\Users\Admin\.jdks\jbr-21.0.11): PASS.
+   - `jarsigner.exe -verify android\app\build\outputs\bundle\release\app-release.aab`: PASS.
+   - File AAB: android/app/build/outputs/bundle/release/app-release.aab (130,987,931 bytes, SHA-256: 6c6362cb884efab4bc5d3e581867e3488adf5f87f57d7916d919bbf7079071c9), bản sao lưu tại .artifacts/android-store-release-42-20261202/tutam-1.2.37-42.aab.
+   - Google Play Console: đã tạo & lưu bản nháp Production 1.2.37 (releases/11/prepare) với đầy đủ ghi chú phát hành song ngữ <vi> và <en-US>. Do trình duyệt tự động giới hạn tải tệp 50 MiB nên cần người dùng kéo thả trực tiếp file app-release.aab (~124.9 MiB) vào khung upload đang mở sẵn.
+4. iOS 1.0.4 (build 1403) -> TestFlight & App Store Connect:
+   - Đẩy snapshot sạch (dùng private GIT_INDEX_FILE, giữ nguyên HEAD/index thật) lên nhánh codex/ios-1-0-4-1403-store-20261202 (commit 62dea31c0037c02afc5445600b0b748b1dcfb2c1) của repo ký số quangtuansitoanthu-boop/x-47f3b9581d5925f017.
+   - Workflow Build signed iOS 1.0.4 (1403) (#46773195994): completed / success.
+   - Đã tải và xác minh TuTap-1.0.4-1403.ipa (135,336,030 bytes, SHA-256: dcbf05aad14d5a9fa559eff2428f1cde2a7f76a4c7566beb7aea1bfdb3d9312c; đủ vn.quangtu.tutam và vn.quangtu.tutam.calendarwidget, iOS SDK 27.2, 1119 assets khớp SHA-256, zip CRC PASS).
+   - Đã tải lên App Store Connect (uploadId: 85faaf2d-0e84-48f6-b7bc-2b53b0aa4abd).
+   - TestFlight: build 1403 đạt trạng thái `Ready to Submit (Expires in 90 days)`, đã lưu `What to Test` tiếng Việt (`vi`; ngôn ngữ `en-US` chưa bật trong TestFlight Test Information).
+   - App Store Distribution 1.0.4: đã gỡ build 1402 cũ, gắn build 1403 mới, điền và lưu đầy đủ `What's New in This Version` cho cả `vi` và `en-US` (trạng thái `Prepare for Submission`, sẵn sàng gửi duyệt).
+
+Blocker / Lưu ý:
+- Google Play Console cần người dùng kéo thả thủ công file app-release.aab (~124.9 MiB) vào tab bản nháp đang mở rồi bấm Tiếp theo -> Gửi xem xét.
+- Khi từng bản mới thực sự lên Store, nhớ cập nhật `NATIVE_APP_UPDATES` trên Cloudflare tách riêng nhánh `android` (1.2.37 / 42) và `ios` (1.0.4 / 1403).
+
+Cập nhật 2026-12-02 07:27:00 +07:00:
+5. TestFlight nhóm TuTap Public Beta (build 1403 / 1.0.4):
+   - Đã gắn nhóm `TuTap Public Beta` (External, 27 testers) vào build 1403, giữ nguyên thông báo tự động cho tester, bấm Submit for Review.
+   - Kiểm tra lại sau reload: Build 1403 đạt trạng thái `Testing` (`Group (1) — TuTap Public Beta`, hết hạn sau 90 ngày).
+6. Google Play Console — Trang thông tin mặc định trên Cửa hàng Play (`store-listings/default/edit`):
+   - Cập nhật chuẩn song ngữ Anh (`en-US`) và Việt (`vi`) theo đúng toàn bộ tính năng hiện tại (Kinh sách 100+ đầu song ngữ, Tạo ảnh trích dẫn, Pháp thoại, Tụng kinh/Trì chú Sanskrit IAST, Chép kinh chữ thường/chữ mờ & Chép danh hiệu, Lễ Phật/Thiền, Nhật ký & Quán chiếu thiện ác, Lịch âm/Widget/Nhắc nhở, 250 món Ăn chay thanh tịnh, Góc chiêm nghiệm & Cộng đồng tỉnh thức).
+   - `en-US`: Mô tả ngắn 75 ký tự, Mô tả đầy đủ 2.891 ký tự.
+   - `vi`: Mô tả ngắn 76 ký tự, Mô tả đầy đủ 2.600 ký tự.
+   - Đã bấm Lưu ở bước 2 (`Bài đánh giá`) và xác nhận sau khi tải lại trang: `"Đã lưu thay đổi. Các thay đổi đã sẵn sàng để gửi đi xem xét"`.
+   - Tab `releases/11/prepare` (`1.2.37`) được giữ nguyên ở phía trước tại khung `Tải gói ứng dụng lên`, sẵn sàng để kéo thả `app-release.aab` (130,987,931 bytes).
+
+Cập nhật 2026-12-02 08:31:30 +07:00:
+7. Rút bản iOS 1.0.4 (1403) khỏi hàng đợi xét duyệt App Store theo yêu cầu người dùng:
+   - Đã hủy submission `8dbbd0a2-4312-433e-a921-a74fab2bb1de` (`Cancel Submission` -> `Confirm Cancellation`).
+   - Xác nhận thực tế: iOS `1.0.4` chuyển về trạng thái `DEVELOPER_REJECTED` (sẵn sàng chỉnh sửa/chọn build mới và bấm `Add for Review` khi cần); iOS `1.0.3` vẫn `READY_FOR_SALE`; TestFlight `1403` vẫn `IN_BETA_TESTING` cho `TuTap Public Beta`.

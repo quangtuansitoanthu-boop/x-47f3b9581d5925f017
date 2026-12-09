@@ -1,0 +1,54 @@
+# Session Handoff Log — 2026-12-05 08:26:30 (+07:00)
+
+## 1. Mục tiêu & Yêu cầu đã xử lý
+- Sửa lỗi Admin không mở được khung sửa album Pháp Thoại trên Web và lỗi cache Local-First không cập nhật ngay sau khi admin thêm/sửa/xóa album.
+- Rà soát và khắc phục các lỗi hồi quy khác trên Web sau khi hợp nhất mã nguồn `tutam-mobile` cho Web (`https://quangtu.vn`) & Mobile:
+  - Khôi phục bộ lọc/tìm kiếm tồn kho trong các màn quản trị (`AdminTalkManager`, `BookManager`, `AdminPracticeManager`).
+  - Khôi phục modal sửa/nhập JSON bài viết cho Admin trên `/kinh-sach`.
+  - Xóa cấu hình `optimizeDeps.include` cũ của CKEditor trong `vite.config.ts`.
+- Sửa lỗi tràn ngang bảng Lịch Phật giáo (cột Chủ Nhật `CN` tràn đè sang cột bên phải) và lỗi cắt chữ `"Quan Âm Lin..."` ở cột phải trên màn hình PC (`1280px–1440px`) khi bật thanh sidebar trái.
+- Đồng bộ lại bản mobile (`android` & `ios`), build và deploy bản sửa lỗi lên production `https://quangtu.vn`, đồng thời kiểm tra trực quan trên trình duyệt thực tế.
+- Giải đáp câu hỏi của người dùng: không cần sửa bản Web trước khi sửa App vì Web và App dùng chung 1 codebase (`tutam-mobile`) nhưng tách biệt hoàn toàn điều kiện hiển thị (`isNativeApp()` / `!isNativeApp()`) và thời điểm phát hành.
+
+## 2. Nguyên nhân gốc & Thay đổi đã thực hiện
+1. **Sửa album Pháp Thoại & xóa cache Local-First khi admin cập nhật:**
+   - `src/lib/browser/talk-catalog-cache.ts`: Thêm `clearCachedTalkCatalog()` xóa cache IndexedDB (`tutam_talk_catalog_v1`: `albums`, `meta`) và `localStorage` (`quangtu_cached_talk_catalog_v1`, `quangtu_talk_catalog_meta_v1`).
+   - `src/lib/browser/server-state.ts`: Gọi `clearCachedTalkCatalog()` trong `invalidateTalkState(queryClient)`.
+   - `src/routes/phap-thoai/+page.svelte`: Khôi phục `editorAlbumId`, `canManageTalks = !isNativeAdminReadOnly(role) && role === 'admin'`, lazy `<AudioAdminPanel ... showTools={false} showManualAction={false} />`, `onEdit`, `onOfflineChanged`, và lưới 2 cột desktop (`.album-grid` tại `@media (min-width: 1200px)` chỉ cho Web).
+   - `src/lib/components/audio/AudioCatalog.svelte`: Sửa `.pt-card-edit` sang `position: static; min-width: 44px; min-height: 44px; background: var(--card)` nằm gọn trong `.pt-card-actions`.
+2. **Sửa tràn ngang Lịch Phật giáo PC & cắt chữ thẻ cột phải:**
+   - `src/routes/+page.svelte`: Nâng container query của `.home-calendar` từ `@container (min-width: 640px)` lên `@container (min-width: 780px)` với `grid-template-columns: minmax(0, 1.05fr) minmax(370px, 1fr)` (và fallback 1 cột `@media (max-width: 840px)`), giữ nguyên `min-width: 44px` của từng ô ngày trong `WeeklyLunarStrip.svelte`.
+   - `src/lib/components/home/HomeDivinationLinks.svelte`: Thêm `container-type: inline-size` cho `.home-divination` và rule `@media (min-width: 541px) { @container (max-width: 480px) { .divination-links { grid-template-columns: minmax(0, 1fr); } } }` để `"Quan Âm Linh Xăm"` hiển thị trọn vẹn.
+3. **Khôi phục công cụ quản trị Web & dọn cấu hình:**
+   - `src/lib/components/admin/talks/AdminTalkManager.svelte`, `src/lib/components/admin/books/BookManager.svelte`, `src/lib/components/admin/practice/AdminPracticeManager.svelte`: Khôi phục thanh tìm kiếm/lọc/sắp xếp client-side `admin-inventory-toolbar`.
+   - `src/routes/kinh-sach/+page.svelte`: Gắn lại lazy `ArticleAdminModal` và `ImportJsonModal` cho Admin Web kèm `invalidateArticleState(queryClient)`.
+   - `vite.config.ts`: Bỏ mục `optimizeDeps.include` lỗi thời của `@ckeditor/ckeditor5-build-decoupled-document`.
+4. **Tests bổ sung (TDD Red -> Green):**
+   - `tests/unit/audio/talk-catalog-cache.test.ts`
+   - `tests/unit/server-state.test.ts`
+   - `tests/unit/web-layout-and-admin-fixes.test.ts`
+5. **Nhật ký rà soát `tutam-main` trong ngày (chỉ đọc):**
+   - `docs/journals/tutam-main/2026-12-05.txt` (`tutam-main` hoàn toàn không bị chỉnh sửa).
+
+## 3. Kết quả kiểm tra & Deploy thực tế
+- `npm run check`: `svelte-check found 0 errors and 0 warnings`.
+- Unit tests (`talk-catalog-cache`, `server-state`, `web-layout-and-admin-fixes`): `20/20 PASS`.
+- Component tests (`admin-content-managers`, `audio-catalog-parity`, `audio-admin-panel-parity`, `audio-admin-editor-parity`, `master-shell`): `55/55 PASS`.
+- `npm run test:parity`: `25/25 PASS`.
+- `npm run test:deployment`: `220/220 PASS`.
+- `npm run test:api`: `237/237 PASS`.
+- Mobile sync (`$env:TUTAM_BUNDLE_SYNCED='1'; node scripts/build-mobile.mjs`): exit code `0`, đồng bộ sạch cả iOS & Android (`✓ Kiểm tra SHA-256: 2465 tài nguyên android`, hai nền tảng sync từ bundle riêng). Không build APK/AAB/IPA vì chưa có yêu cầu phát hành store.
+- Production Web build & deploy (`$env:CLOUDFLARE_ENV='production'; npm run build` + `$env:NODE_OPTIONS='--use-system-ca'; npx wrangler deploy --config wrangler.sveltekit.jsonc --env production`):
+  - **Current Version ID:** `f647420c-ed17-4d01-bbde-40eb06d3c339`
+  - **Previous Live Version ID (rollback):** `79abf6d1-5c35-4348-baf4-f7a581379be2`
+  - **Pre-unification Rollback ID:** `bc1d459c-5643-4888-b096-c07a9cf1ed34`
+- Live smoke verification (`node scripts/deploy/verify-sveltekit-production.js https://quangtu.vn`): `Production health, auth, download gate, presence, manifest and PWA checks passed.`
+- Live browser visual check (`https://quangtu.vn/` ở `1366x900` và `1280x900`, mở `"Xem lịch tháng"`, và `/phap-thoai` ở `1366x900`):
+  - `.weekly-lunar-strip` (`width = 578.52px`, `right = 874.52px`), toàn bộ 35 ô lịch (`Hai`–`CN`) có `maxCellRight = 859.37px` (nằm gọn bên trong viền phải `15.15px`), cách cột phải `.home-divination` (`x = 894.52px`) đúng `20px`, không tràn/đè.
+  - `"Quan Âm Linh Xăm"` hiển thị đầy đủ không bị cắt `"..."`.
+  - `/phap-thoai` hiển thị 2 cột desktop (64 album), `0` console error.
+
+## 4. Lưu ý bàn giao
+- Dự án `tutam-main` giữ nguyên vẹn, chỉ đọc tham khảo.
+- Không có thay đổi schema D1 mới (không chạy `migrate:production`).
+- Chưa commit/push Git; giữ nguyên toàn bộ WIP cục bộ của người dùng.

@@ -1,0 +1,5 @@
+iOS 1.1.0 (1404), 03/12/2026, Tu Tập.
+GitHub signing repo quangtuansitoanthu-boop/x-47f3b9581d5925f017, run 47052932955, commit 347204827bca99f5bf27473cb454b8105c7cc244. Reused completed signed build. Artifact 15693838019, ZIP SHA-256 070872f2d5b87cd17885c4cc666a65e35280a8a7961bc19212f0f1673bfdf258. IPA SHA-256 4138bda2a5aa0a926a8111090330855a89a24ca72b53c0574787fec634a028d4.
+Verified app and widget identifiers, versions, distribution profiles, SDK 27.2, matching current local asset manifest and all 1124 assets. No on-device testing in this session.
+Apple accepted all 26 parts for build upload 834228eb-e133-49ce-afd2-3522f89d1a0b. Upload state PROCESSING. Store record 24410489-4e12-49bf-a3aa-a5b0d3de7d33 had build 1403 before attachment. No Cloudflare change for iOS.
+Apple completed processing with build 1404 VALID. App Store Connect version 1.1.0 saved with build 1404, confirmed after reload. Add for Review remains available; not submitted.

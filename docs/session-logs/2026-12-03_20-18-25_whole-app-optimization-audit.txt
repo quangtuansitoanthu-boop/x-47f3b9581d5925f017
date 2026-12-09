@@ -1,0 +1,102 @@
+Thời gian: 2026-12-03 20:18:25 +07:00 Yêu cầu: rà soát toàn app tìm cơ hội cải thiện/tối ưu; giữ màn hình khởi động mặc định3giây. Chỉ rà soát/đề xuất trong phiên này, chưa sửa sản phẩm. Đã đọc AGENTS, log hoàn tất Chép kinh19:35 và log rà main03/12; dùng lại log ngày, không quét lại/sửa main. Kho có1277fileWIPtracked, giữ nguyên. Phân tích song song4nhóm chỉ đọc: native/lifecycle/reminder, reading/media/PDF, API/offline/cache, practice/tools/effects. Root: đo artifacts và runtime local. Chỉ root chạy test/runtime. Baseline gần nhất vừa hoàn tất: core5826pass/3skip, editor151 vớiWebKitpass, E2E52:27pass25failgiốngbaseline, nativeassetsversion1796303450666sync2nền tảng. Không coi baseline là kiểm chứng mọi luồng hoặc thiết bị yếu thật. Không tạo APK/AAB/IPA, không install/update app hoặc deploy, không thêm dependency, không Antigravity, không tác động backend production. Tăng0requestD1 do audit source; các requestruntime chỉ local/mocked nếu thực hiện. Đang lập kiểm kê assets/bundle và chọn smoke flows; kết quả sẽ ghi append trước bàn giao.
+BÁO CÁO RÀ SOÁT TOÀN APP — KẾT QUẢ
+
+Phạm vi và điều kiện:
+- Rà source theo 4 nhóm độc lập: native/lifecycle/nhắc nhở; đọc sách/PDF/media/download; API/cache/offline/principal; công cụ tu tập/cá nhân và hiệu ứng. Root đo artifacts và chạy smoke local. Không coi là đã thử mọi nút, mọi thiết bị hoặc kiểm toán bảo mật đầy đủ.
+- GIỮ KHỞI ĐỘNG MẶC ĐỊNH 3 GIÂY: MainActivity.java:22 STARTUP_MIN_READING_MS=3000; native-startup-screen.ts:49 chờ artworkPainted+3000 trước fade. Giữ cơ chế readiness/paint/failsafe, không đề xuất rút ngắn hoặc bỏ timer an toàn.
+- Chỉ điều tra, chưa triển khai các sửa đổi dưới đây. Không đổi giao diện, dữ liệu, dependency, backend, main, APK/AAB/IPA hoặc Store.
+- Nhãn bằng chứng: [source] xác minh control flow/contract hiện tại, chưa tái hiện trên thiết bị; [đo] số đọc từ artifacts hoặc runtime đã chạy. Không gộp hai loại.
+
+A. LỖI CHỨC NĂNG/ỔN ĐỊNH ĐÁNG ƯU TIÊN
+
+A1. Sớm — Sai đường dẫn audio offline Thanh Tịnh Tâm trên Android. [source + filesystem]
+Owner: src/lib/components/practice/thanh-tinh/ThanhTinhScreen.svelte:143, playAudio:462–484; scripts/build-mobile.mjs:142.
+Local URL thiếu từ tinh: chu-lang-nghiem-dieu-am-tuan-20261023.mp3. File đóng gói thực tế Android/build là chu-lang-nghiem-dieu-am-tinh-tuan-20261023.mp3 (8.118.432 byte). iOS dùng chu-lang-nghiem.mp3 riêng. Local thất bại thì player chuyển sang 2 nguồn remote; Android offline có thể không nghe dù file đã đóng gói. Chưa thử phát native.
+Đề xuất: sửa đúng local filename, giữ lựa chọn tên iOS và player/countdown owner. Kiểm tra offline, loop, seek, retry và cả 2 nền tảng. 0 D1; có thể giảm fallback HTTP media thừa.
+
+A2. Sớm — Tiến độ/chuỗi ngày/heatmap có thể giữ ngày cũ do cache48h. [source]
+Owner: src/lib/browser/practice-community.ts:130–133; src/lib/browser/server-state.ts:55; server/services/practice-community.ts:97–118; PracticeProgressDashboard.svelte:428; HomeGreetingHeader.svelte:21–25.
+Query key chỉ userId, stale48h, focus/reconnect=false. Payload today/streak/heatmap phụ thuộc ngày và profile.timeZone. Đã tìm toàn src: root chỉ invalidate khi completed log/session được áp dụng hoặc đổi principal, profile mutation; watchCalendarDay Tu tập chỉ refresh tracker, widget chỉ đọc cache và tự null streak cũ, không invalidate progress query.
+Trigger: đã tải ngàyD, qua D+1 mà không có mutation; ví dụ lần tu cuối D−1 thì streak cũ có thể còn thay vì0 và heatmap thiếu ngày mới.
+Đề xuất: so ngày theo profile timezone, invalidate/dedupe một lần mỗi principal/ngày khi cần, giữ snapshot khi offline. Cùng ngày0request thêm; qua ngày tối đa1GET bổ sung khi đang cần hiển thị. SQL/rows thực phải đo, không giả định0. Test fake clock, nhiều ngày nền, timezone ngoài VN, offline, A→B→A.
+
+A3. Sớm — Android xóa thông báo cá nhân đang hiện khi đồng bộ plan không đổi. [source]
+Owner: practice-reminder-service.ts:741→717→585; DurableRemindersPlugin.java:18; android/.../reminders/ReminderScheduler.java:36–46,96–98.
+Mọi replace(plan) đều cancel toàn bộ tag tutam-personal. Foreground gọi lại replace; receipt vẫn giữ nên tick không phát lại cái đã giao. iOS đã có contract giữ thông báo cùng tài khoản tại tests/unit/ios-daily-reminders.test.ts:130–145. Chưa tái hiện thiết bị.
+Đề xuất: chỉ dọn notification đã hiện khi personal projection thay đổi hoặc cleanup riêng tư, vẫn tick/arm để sửa lịch OS. Test sync trùng/foreground giữ notification; edit/delete/logout/đổi account/opt-out/master-off phải dọn, không phát trùng. 0 HTTP/D1 tăng.
+
+A4. Vừa — Cấp quyền từ giao diện EN có thể tạo lịch nhắc VI. [source]
+Owner: NotificationPromptModal.svelte:142 gọi requestStartupNotificationPermission() không locale; startup-notification-prompt.ts:125 mặc định vi, :138 gọi syncRemindersWithSystem(undefined,locale).
+Đề xuất: truyền locale hiện tại đúng đối số, giữ permission recovery. Test cấp lần đầu VI/EN, denied→granted, exact alarm và lịch cuối trên Android/iOS. 0 HTTP/D1 tăng.
+
+A5. Sớm — Một nhánh failover bỏ qua cache offline khi worker trả lỗi/HTML. [source]
+Owner: src/hooks.client.ts:102–108; nhánh HTTP5xx:89–94 đã kiểm tra tốt hơn.
+Nếu primary lỗi DNS/network, workerRes có tồn tại dù503/HTML thì return trước readOfflineApiResponse. Không nên nói toàn bộ catalog native luôn hỏng vì catalog chính local-first.
+Đề xuất: chỉ nhận failover thành công; lỗi server/HTML thử cache theo policy hiện có, giữ401/403, AbortError, session/health và public allowlist. 0HTTP/D1 thêm so nhánh hiện tại. Thêm test native-fetch-hooks cho primary reject + workerHTML/503 + cache có sẵn.
+
+A6. Vừa — Tải video hàng loạt có thể còn worker chạy sau lỗi và tải trùng khi retry. [source]
+Owner: src/lib/browser/quang-tu-facebook-videos.ts:218–231; ReaderBoundary.svelte:374,391–395; downloadSingleVideo:119–126.
+Hai worker Promise.all; một reject không hủy sibling. finally bỏ busy trong khi sibling còn tải; request đang chạy chưa dedupe như cache hoàn tất. Chưa tái hiện network/retry.
+Đề xuất: controller/generation theo reader, hủy sibling khi lỗi, chờ settle mọi task trước mở lại retry và chặn callback cũ. Giữ cache đã tải xong; test lỗi giữa lô, retry, Back/unmount, đổi sách/principal. Không thêm D1; giảm HTTP media trùng dự kiến.
+
+A7. Vừa — Tắt hiệu ứng trong app chưa tắt canvas Quan Âm. [source]
+Owner: src/lib/components/practice/divination/QuanAmArtwork.svelte:49,75–95 chỉ OS prefers-reduced-motion; ui-motion.ts:11–24 là owner setting app; caller QuanAmDivinationScreen.svelte:389–391 cần callback kết thúc để chuyển bước.
+Đề xuất: theo cùng owner motion, khung tĩnh vẫn hoàn tất callback đúng một lần. Giữ kết quả/quẻ, daily guard, lịch sử và âm thanh. Test đổi setting giữa animation, Back/unmount. 0API/D1. Có thay đổi hình ảnh thì trình duyệt phạm vi UI trước triển khai.
+
+A8. Sau — Tải gói EN lỗi có promise rejected bị giữ và caller thiếu catch. [source, cần thử lỗi chunk]
+Owner: domain/practice/dream-interpretation.ts:95–111, divination.ts:160–171,205–219; DreamInterpretationScreen.svelte:51–56, MocLuanDivinationScreen.svelte:45–49, QuanAmDivinationScreen.svelte:58–62.
+Đề xuất: xử lý lỗi rõ và phục hồi hữu hạn theo thao tác người dùng, reset cache lỗi phù hợp. Cần kiểm tra hành vi retry của module loader theo loại lỗi, không hứa chỉ clear Promise là đủ. Giữ locale, nháp/lịch sử và không tạo retry loop. Request static chunk có thể tăng khi retry; không cầnAPI/D1.
+
+B. CƠ HỘI HIỆU NĂNG — CHƯA ĐO ĐỘ TRỄ TRÊN MÁY YẾU THẬT
+
+B1. Tràng hạt: mỗi lần nhận hạt gọi savePreferences({rosaryCount}) nhưng owner practice-storage.ts:122–132 đọc toàn prefs và gọi setItem cả8key. Caller thủ công tu-tap/+page.svelte:3525, tự động:3443. Đây là8lượt localStorage API, KHÔNG phải số lần ghi đĩa vật lý hoặc D1 đã đo. Đề xuất chỉ ghi field thực sự thay đổi/được truyền; count vẫn durable ngay trước khi nhận hạt, không debounce để đánh đổi mất dữ liệu. Test lỗi storage, force-close/reopen, qua ngày, đổi principal, auto/manual và không cộng completion trùng. +0API/D1.
+
+B2. PDF scroll: PdfCanvasReader.svelte:1119–1152 đọc getBoundingClientRect từ trang1 đến marker trên mỗi scroll; debounce chỉ lưu progress. Đề xuất tối đa một phép tính/frame, tìm gần viewport/vị trí đã cache. Giữ marker1/3, trang đôi, zoom, bookmark, speech/progress. +0API/D1. Chưa có trace jank mới.
+
+B3. PDF fallback: PdfCanvasReader.svelte:1476–1479 nhận Uint8Array từ network-deadline.ts:35,55–58 rồi new Uint8Array(buf), tạo thêm bản sao toàn tệp, tối đa64MiB theo limit hiện có. ArrayBuffer→Uint8Array ở1362–1365/1401–1407 là view, không phải copy. Dependency pdfjs hiện tại chấp nhận Uint8Array đầy đủ, có thể transfer buffer; không tái dùng buffer sau transfer. Đề xuất bỏ bản sao dư đúng nhánh này, giữ abort/retry, test range lỗi→fallback. Không đổiHTTP/D1.
+
+B4. Phát offline album cũ: audio-player-controller.ts:475–490 await migrate mọi track album trước setQueue; native-talk-audio.ts:105 chuyển file thiếu tuần tự bằng chunk384KiB/base64. Chưa đo thời gian thực. Đề xuất ưu tiên bài chọn và hàng đợi kế tiếp, migrate có giới hạn ở owner phù hợp, vẫn phát tiếp offline khi JS vào nền. Test rapid skip/background/process death/principal. +0HTTP/D1; không làm player/session thứ hai.
+
+B5. Efficient chưa phủ hết GPU/blur: RosaryScreen.svelte:136–142 và MeditationScreen.svelte:69–76 chỉ xét uiMotion; rosary-water.ts:101–107 warmup gl.finish; khi animating còn đọc style/layout từng bead:170–241. library.css:65–77, dialog glass, meditation sound sheet:783/810 còn blur trong efficient. Renderer đã cap30fps, ngừng khi hết sóng/ẩn và cleanup; KHÔNG báo canvas chạy mãi. Đo first-open/tap/GPU trước, chọn fallback nhẹ theo thiết bị và giữ tín hiệu thở/đếm/media. +0API/D1. UI cần duyệt phần thay đổi hình ảnh.
+
+B6. Reminder Android dựng1.416 tổ hợp lịch âm mỗi lần foreground: practice-reminder-service.ts:531–533,585. Cache riêng phần công khai theo locale/toggles, bỏ tính phần rỗng disabled; vẫn kiểm tra permission, principal cleanup và native repair. Không bỏ native replace/tick chỉ vì fingerprint trùng. Chưa đo ms.
+
+B7. Ước lượng tải cập nhật HEAD bìa tuần tự: content-update-client.ts:121–130, ContentUpdateControl.svelte:79–85. U URL bìa duy nhất, timeout8s/ảnh nên giới hạn chờ có thể gần8×U giây, đây là suy luận từ timeout chưa đo thực. Đề xuất concurrency3–4 có giới hạn, giữ abort/dedupe/unknown sizes. Giữ số HEAD làU, không thêm query nghiệp vụ; không liên quan mốc startup3s.
+
+B8. [đo] Assets hiện tại Android/iOS mỗi bên1.129file,185,34MiB chưa nén; manifest xác minh trước đó bao phủ1.124tài nguyên, các file sinh thêm được tính riêng trong inventory. 84modulepreload tham chiếu file khoảng1.061,4KiB. Đây là tổngfile/preload từHTML, không phải lượng truyền thực hoặc RAM.
+Tu tập chunk ~848.358B (gzip offline266.770B), static import nhiều screen tại tu-tap/+page.svelte:52–87. Chunk catalog lớn nhất1.764.679B. Đề xuất profile trước rồi tải component/chunk chuyên biệt khi mở, giữ state/navigation/offline và loader hiện có; không xóa nội dung để giảm số. Chưa chứng minh mọi chunk lớn đều tải lúc startup hoặc là bottleneck; không dùng dung lượng thư mục để kết luận sát/vượt giới hạn Store.
+
+B9. [đo] Ảnh lớn nhất7.649.576B, kích thước2.575×5.669 đọc bằng Chromium. Nếu giả định một surface RGBA4byte/pixel đầy đủ thì55,69MiB; KHÔNG phải peak heap đo thật, không suy ra Jetsam. Hai ảnh tiếp theo1.277×1.937 và1.440×2.037. Nén file nhỏ hơn chưa chắc giảm RAM nếu vẫn cùng pixel. Đề xuất đo decode/canvas và dùng biến thể kích thước phù hợp, giữ ảnh gốc cho zoom/độ rõ nội dung đọc và offline theo chính sách hiện có.
+
+B10. Backend leaderboard: service/practice-community.ts:381–422 giữ raw sessions31ngày rồi tạo thêm activities/group trước top10. Có test50.001rows bảo vệ người đứng đầu xuất hiện muộn. Có thể aggregate từng page để giảm RAM server, KHÔNG cắt50k hoặc LIMIT10 trước group. Giữ timezone/opt-in/block/tie-break và phân trang. Không mặc nhiên giảmSQL/D1, chưa đoheap. Backend dùng chung là phạm vi cần duyệt riêng trước sửa/deploy theo AGENTS0.9.
+
+C. NGÂN SÁCH DỮ LIỆU ĐỌC TỪ SOURCE — KHÔNG PHẢI META D1 ĐÃ ĐO
+- Catalog Home/Kinh sách/Tu tập native local:0HTTP/D1 cho catalog; Home đăng nhập có1GET progress khi cache miss, nên KHÔNG gọi tổng Home bằng0.
+- Kinh sách web cache miss:2GET articles/views; Tu tập web:1GET catalog. Search/filter local:0request thêm.
+- Pháp thoại thường dùng cache/bundle; cache miss/admin authorization cóGET; album totals tối đa1GET/3ngày.
+- Progress:1GET, P+3SQL nghiệp vụ với P=floor(A/5000)+1, A=accepted sessions; chưa gồm auth/middleware/backfill. Rows_read/rows_written chưa đo.
+- Quán chiếu:1GET mỗi trang cần đọc, cache15phút scoped principal, không focus/reconnect polling.
+- Personal settings không GET tự động; explicit restore mới đọc; dirty sync có backoff/dedupe.
+- Pure local CPU/render/storage tối ưu mặc định tăng0API/D1; thay policy progress qua ngày dự kiến tối đa1GET bổ sung/ngày khi cần, phải kiểm đếm đầy đủ auth/SQL khi triển khai.
+
+D. NHỮNG ĐIỂM ĐÃ CÓ BẢO VỆ, KHÔNG KẾT LUẬN NHẦM
+- Calendar widget đã có appliedInput/writingInput cache, không báo mỗi resume luôn tính lại400ngày.
+- PDF có cap khoảng4triệu pixel/trang, eviction canvas1×1 và cleanup document/task; không kết luận giữ mọi bitmap.
+- Practice/divination có principal key, journal preserveDraft, personal-events generation guards; examined owners có cleanup listeners/timers/observers. Không thấy lý do bỏ ownership/permission/abort/cache scope để tối ưu.
+- Chép kinh caret/split/completion đã sửa ở phiên trước và sync2nền tảng; không liệt kê các điểm đã xử lý là lỗi chưa sửa.
+
+E. KIỂM TRA THỰC TẾ, GIỚI HẠN VÀ BẰNG CHỨNG
+- Dùng lại core gần nhất vừa chạy:5.826PASS/3SKIP; code Chép kinh task-only.patch reverse--check vẫnPASS. Không chạy lại core rộng khi không sửa app.
+- Đợt smoke đầu với prebuilt output sau các build target trước:1PASS/6FAIL, nhiều trang snapshot rỗng. Không coi đây là6lỗi app đã xác nhận. Dựng lại đúng web target bằng npm run build:PASS; cùng7test sau đó7/7PASS trong40s. Nguyên nhân cụ thể đầu chưa phân tích xong; có khả năng tính nhất quán artifacts web/native/prebuilt, cần bổ sung kiểm tra target/hash trước dùng prebuilt. Không sửa test hoặc code để làm pass.
+- Smoke fresh gồm efficient-rendering/navigation/search/no extra catalog reads, tìm kiếm touch target ở3catalog, đường dữ liệu native giả lập khi API không có, calendar focus/Escape và media redirect. Browser harness không thay Android/iOS native hoặc phát audio thực.
+- Không có Chrome DevTools performance MCP trong catalog. Chưa thu CWV field/INP, Perfetto/V8 CPU trace mới hoặc đo RAM trên thiết bị yếu. Không dùng ngưỡng/điểm Lighthouse để kết luận app.
+- Artifact: .artifacts/whole-app-audit-20261203/asset-inventory.json, image-dimensions.json, smoke-fresh.log + traces ban đầu, local-web-build.log. Image dimensions đọc bằng Chromium; Pillow không có và không cài dependency.
+- Không APK/AAB/IPA, không emulator mới/reset, không deploy/API production, không main writes hoặc main rescan. Chỉ các API của runtime local/mocked được dùng. Native public assets không bị sync bằng outputCloudflare.
+
+THỨ TỰ ĐỀ XUẤT
+1. Sửa lỗi chức năng: A1 audio offline, A2 progress qua ngày, A3/A4 notification, A5 offline fallback, A6 queuevideo.
+2. Tối ưu ít thay đổi trải nghiệm: B1 ghi tràng hạt, B2/B3 PDF, B6 phần tính toán reminder; phải đo trước-sau và giữ durability/permission/repair.
+3. Sau profile: bundle/ảnh/GPU/media migration/HEAD. Phần đổi hình ảnh cần duyệt đúng phạm vi; không tự đổi UX hoặc startup3s.
+4. Bảo trì các E2E cũ: phiên trước52case27PASS/25FAIL giốngbaseline; không coi cảsuite đãxanh. Chuẩn hóa target/artifact trước đo. Rà soát này chưa sửa các lỗi/proposals mới.
+2026-12-03 20:30:42 +07:00
+Bàn giao cuối: native assets hai bên xác minh lại1.124hash, version1796303450666 không đổi; task-only.patch reverse--check PASS; mốc startup3000ms giữ nguyên; không có emulator đang chạy. Hoàn tất rà soát và đề xuất, chưa triển khai sửa các mục mới.

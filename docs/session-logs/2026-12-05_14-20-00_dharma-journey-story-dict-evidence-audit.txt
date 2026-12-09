@@ -1,0 +1,19 @@
+SESSION HANDOFF LOG — 2026-12-05 14:20 +07:00
+Topic: Dharma Journey (Tìm hiểu Phật pháp) — Startup Intro Modal, Completion Screen, Chronological Sutra Order, Storytelling Voice, 463 Buddhist Dictionary Notes, 667 Verbatim Canonical Evidence Passages, 67 Art Fixes & Full 1,335-Image Visual Audit
+
+1. SUMMARY OF CHANGES (0 HTTP API / 0 D1 / 0 SQL)
+- Full-screen 3-page startup intro modal (`DharmaJourneyIntroModal.svelte`, `dharma-journey-intro.ts`, wired in `src/routes/+layout.svelte`) shown on Native App Home until the user opens `/tu-tap/tim-hieu-phat-phap` (`tt_dharma_journey_visited_v1 = '1'`), queued after `NativeUpdatePrompt` and `NotificationPromptModal`.
+- Merged completion blessing (`completionBlessing`) + golden lotus artwork `static/dharma-journey/art/vien-man-hanh-trinh.jpg` in `JourneyReader.svelte`, `dharma-journey.ts`, `dharma-journey.css`.
+- Chronological 70-chapter sutra ordering in `src/lib/domain/dharma-journey/course.json` (Hoa Nghiêm after Enlightenment -> Nikāya/A-hàm -> Phương Đẳng -> Bát-nhã Kim Cang -> Pháp Hoa -> Địa Tạng & Công Đức Tạo Tượng Phật -> Đại Bát-Niết-Bàn) with backward-compatible progress migration in `src/lib/domain/dharma-journey/progress.ts`.
+- Rewrote 629 story paragraphs + 2 scene frames across all 70 chapters into pure chronological storytelling voice (zero detached meta-sutra commentary).
+- Replaced all 463 `kind: 'term'` glossary blocks with authentic Vietnamese Buddhist dictionary definitions (`Phật Quang Đại Từ Điển`, `Từ điển Phật học Huệ Quang`, `Từ điển Phật học Hán Việt`) with zero nested parentheses.
+- Expanded 583 `scene.evidence` passages (327 auto from canonical offline/R2 chapters + 256 verified verbatim from Nikāyas/Vinaya/T189/Mahāyāna sutras) so all 667 scenes display complete verbatim Vietnamese canonical quotes.
+- Regenerated and visually verified 67 illustrations (63 original defects + 3 Ksitigarbha no-tích-trượng + full-bleed `ngaquy-06-minh-hoa.jpg` upright bowl on clean stone) and synced 67/67 base64 images into `docs/previews/bon-canh-gap.html` and `docs/previews/cuoc-doi-duc-phat-ban-doc.html`.
+- Completed full 1,335-image visual content & style audit across 14 batches (B01–B14): 64 Priority-1 content/iconography/anatomy defects + 161 Priority-2 style-mismatch paintings vs user's 2 lineless oil-tempera/Ajanta fresco reference images. Saved queue to artifact `dharma_journey_full_visual_audit_queue.md` and `scratch/visual-regen-queue.json` (paused further generation because `image-generator` hit HTTP 429 quota cooldown ~3.5h).
+
+2. VERIFICATION
+- Vitest (4 Dharma Journey suites): 28/28 PASS.
+- `npm run check` (`svelte-check`): 0 errors, 0 warnings.
+- `npm run build:mobile`: Synced both iOS (`ios/App/App/public/`) and Android (`android/app/src/main/assets/public/`).
+- Live Android `Pixel_7` GUI test + mandatory `.apk` cleanup.
+- Web `quangtu.vn`: NOT deployed (per rule requiring explicit user confirmation).

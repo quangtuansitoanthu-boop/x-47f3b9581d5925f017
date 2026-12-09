@@ -1,0 +1,58 @@
+Session Log — 2026-12-07 16:55 +07:00
+Chủ đề: Tối ưu App nhẹ cho Tìm hiểu Phật pháp — Đóng gói 35 gói R2 (1 gói = 2 chương) & Tự động tải 2 nhịp khi mở khóa chương
+
+1. Yêu cầu đã chốt
+- Giữ Chương 1 + Mở đầu sẵn offline 100% trong App (chữ + 42 ảnh + 14 file .m4a = 10,22 MB).
+- Chia trọn 70 chương thành 35 gói (1 gói = 2 chương: Gói 1 chỉ tải bù Chương 2 = 7,67 MB; Gói 2..35 từ 13,54 MB đến tối đa 18,92 MB; Gói 35 kèm vien-man.m4a).
+- Khi mở khóa và vào chương mới thì tự động tải 2 nhịp (Nhịp 1 mở cảnh tức thì <1s, Nhịp 2 tải ngầm trọn gói 2 chương + HTTP Range resume nếu rớt mạng).
+- Sau khi tải xong thì ẩn hoàn toàn thanh trạng thái trên màn hình đọc (chỉ hiển thị nhãn trạng thái & nút Dọn gói cũ trong Mục lục).
+- Đẩy toàn bộ 35 gói + manifest lên Cloudflare R2 (media.quangtu.vn/dharma-journey/packs/v1/). Không deploy Web quangtu.vn.
+- Kiểm thử Android Pixel_7 chạy ẩn hoàn toàn (-no-window -no-audio) để không ảnh hưởng máy chiếu, xóa sạch .apk sau khi test.
+
+2. Thay đổi chính
+- Scripts đóng gói & đẩy R2:
+  - `scripts/build-dharma-journey-packs.mjs`
+  - `scripts/deploy/upload-dharma-journey-packs-r2.mjs`
+- Domain & Client catalog (tách course.json 3,64 MB khỏi JS client):
+  - `src/lib/domain/dharma-journey/types.ts`
+  - `src/lib/domain/dharma-journey/client-catalog.ts`
+  - `src/lib/domain/dharma-journey/bundled-client-course.json` (167,6 KB)
+  - `src/lib/domain/dharma-journey/content.ts` (re-export giữ tương thích ngược)
+- Browser pack streaming loader & audio offline Chương 1:
+  - `src/lib/browser/dharma-journey-packs.ts`
+  - `src/lib/browser/dharma-journey-audio.ts`
+- Server public-media allowlist fallback:
+  - `src/lib/server/http/public-media.ts`
+  - `src/lib/server/http/request-guard.ts`
+- UI, i18n, CSS (0 hex colors, Svelte 5 Runes):
+  - `src/lib/components/practice/dharma-journey/JourneyPackStatus.svelte`
+  - `src/lib/components/practice/dharma-journey/JourneyTocPackBar.svelte`
+  - `src/lib/components/practice/dharma-journey/JourneyReader.svelte`
+  - `src/lib/components/practice/dharma-journey/JourneySceneReading.svelte`
+  - `src/lib/components/practice/dharma-journey/JourneyAudioBar.svelte`
+  - `src/lib/components/practice/dharma-journey/JourneyReflection.svelte`
+  - `src/lib/i18n/dharma-journey.ts`
+  - `src/lib/styles/dharma-journey.css`
+- Mobile build pruning:
+  - `scripts/lib/mobile-assets.mjs` (`pruneUnbundledDharmaJourneyAssets`)
+  - `scripts/build-mobile.mjs`
+- Tests:
+  - `tests/unit/practice/dharma-journey-packs.test.ts` (6 tests TDD)
+  - `tests/unit/practice/dharma-journey-art-integrity.test.ts`
+  - `tests/unit/practice/dharma-journey-progress.test.ts`
+
+3. Bằng chứng xác minh thực tế
+- Ngân sách: 0 HTTP API, 0 D1, 0 SQL, 0 dependency mới.
+- R2 live CDN (`https://media.quangtu.vn/dharma-journey/packs/v1/`): 35/35 gói `.bin` + `manifest.json` đã tải lên và xác minh trực tiếp (`206 Range`, magic `TJPACK01`, đúng `Content-Length`, CORS `https://localhost`, SHA-256 `manifest.json` khớp 100%).
+- Mobile bundle (`npm run build:mobile` exit 0): tách 1.960 ảnh Chương 2-70 khỏi Android & iOS (`3.163` -> `1.219` tài nguyên SHA-256, tiết kiệm ~154 MB ảnh + giảm `JourneyReader.js` từ `3.750 KB` -> `387 KB`).
+- `npm run check`: 0 errors, 0 warnings.
+- Unit tests: 9 files / 68 tests PASS (`dharma-journey-packs`, `dharma-journey-art-integrity`, `dharma-journey-audio`, `dharma-journey-content`, `dharma-journey-progress`, `dharma-journey-intro`, `dharma-journey-ordinal`, `low-end-android-optimizations`, `full-stability-fixes-2026-12-06`).
+- Deployment tests (`npm run test:deployment`): 23 files / 220 tests PASS.
+- PWA tests (`npm run test:pwa`): 4 files / 31 tests PASS.
+- Android `Pixel_7` ẩn hoàn toàn (`-no-window -no-audio -no-boot-anim`): `BOOT_COMPLETED=1`, `GRADLE_INSTALL_EXIT=0` (49s), `MainActivity` `Status: ok` (`TotalTime: 3494ms`), `FATAL_COUNT=0`, đã tắt máy ảo ẩn và xóa sạch `.apk` (`REMAINING_APK_COUNT=0`).
+- Web `quangtu.vn`: Chưa deploy.
+
+4. Bản vá bổ sung chống nháy ảnh khi tải gói (17:08 +07:00)
+- Nguyên nhân gốc: Trong `JourneyReader.svelte`, mỗi chunk tiến độ tải gói gán mới `packStatus = event` làm `$effect` ảnh chạy lại hàng trăm lần và gọi `URL.revokeObjectURL` thu hồi ảnh đang hiện liên tục, kết hợp `JourneySceneReading.svelte` fallback sang đường dẫn tĩnh chưa có trên máy ở frame đầu.
+- Đã sửa: Giữ cố định `blob:` URL theo từng `scene.id` (dùng `$derived` boolean `isPackReady`, `untrack` với `cachedPacks`, làm `mergeLoadedLessons` idempotent, chỉ thu hồi khi đổi cảnh/unmount) và dùng `.journey-art-placeholder` 1:1 trong lúc chờ đọc cache ở `JourneySceneReading.svelte`.
+- Xác minh lại: TDD Red (2 failed) -> Green `35/35` (`dharma-journey-packs` 8/8 + audio + progress) + `dharma-journey-art-integrity` 5/5, `npm run check` (`0 errors, 0 warnings`), `npm run build:mobile` (`exit 0`, 1.219 tài nguyên SHA-256 Android & iOS), kiểm thử lại Android `Pixel_7` ẩn (`GRADLE_INSTALL_EXIT=0` 32s, `Status: ok`, `FATAL_COUNT=0`, `REMAINING_APK_COUNT=0`).

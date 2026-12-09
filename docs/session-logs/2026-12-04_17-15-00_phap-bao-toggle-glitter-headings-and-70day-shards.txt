@@ -1,0 +1,63 @@
+17:15 +07, 04/12/2026 — Bàn giao triển khai công tắc Quản trị Pháp Bảo, kim tuyến động, phân cấp tiêu đề, banner chúc mừng (Ngộ Quang Từ) và bản thảo 21 ngày mở rộng.
+
+1. Đã triển khai & đồng bộ Android + iOS (npm run build:mobile, 1805 tài nguyên, bootstrap 1y35726):
+   - Công tắc Quản trị viên Bật/Tắt "Thỉnh Kinh và Pháp Bảo" toàn app:
+     * migrations/0050-app-feature-flags.sql (bảng app_feature_flags, mặc định phap_bao = 1).
+     * src/lib/server/services/phap-bao.ts (getPhapBaoVisibility + WeakMap 30s cache theo env.DB, setPhapBaoVisibility).
+     * src/lib/server/http/api-handler.ts & src/routes/+layout.server.ts: đính kèm phapBaoEnabled vào GET /api/session và SSR layout (0 HTTP request phát sinh mới khi mở app); GET /api/phap-bao trả { enabled: false, items: [] } khi tắt; POST /api/phap-bao/claim trả 403 phap_bao_disabled; thêm GET/PUT /api/admin/phap-bao/visibility (yêu cầu quyền admin + CSRF).
+     * src/lib/stores/feature-flags.svelte.ts, session.svelte.ts (không sửa shape PageSessionDTO trả từ normalizeSession), +layout.svelte (chặn mở modal khi tắt), PhapBaoBanner.svelte & src/routes/+page.svelte (ẩn banner khi tắt, không đặt công tắc admin trên Trang chủ), src/routes/ca-nhan/+page.svelte (ẩn lối tắt người dùng khi tắt; đặt thẻ công tắc 3D Pha lê riêng trong khối {#if isAdmin}).
+   - Nút "Tìm hiểu Phật pháp cho người mới" hiệu ứng kim tuyến động (CSS + SVG sao 4 cánh, tôn trọng prefers-reduced-motion, 0 request mạng):
+     * Áp dụng cho cả 2 phiên bản trong src/lib/components/practice/DharmaJourneyBanner.svelte & src/lib/styles/home-action-banner.css: Trang chủ (compact) và trang /tu-tap (giữ ảnh vuon-nai.jpg, đồng bộ nền vàng kim 3D Pha lê như Trang chủ).
+   - Phân cấp Tiêu đề Ngày/Cảnh, cách ghi "Ngày thứ nhất, Ngày thứ hai..." không giới hạn & Banner chúc mừng cuối hành trình:
+     * src/lib/domain/dharma-journey/content.ts: xuất formatJourneyDayLabel(dayOneBased, locale, kind) hỗ trợ 1..9999.
+     * src/lib/i18n/practice-entry-cards.ts & src/lib/i18n/dharma-journey.ts: bỏ số cứng 49, bổ sung lời chúc viên mãn ký tên "(Ngộ Quang Từ)".
+     * JourneySceneReading.svelte, JourneyReader.svelte, JourneyReflection.svelte, src/lib/styles/dharma-journey.css: Tiêu đề Ngày là <h1> in đậm cỡ lớn ở trên cùng; Tiêu đề Cảnh là <h2> tiêu đề phụ nhỏ hơn màu nâu ấm; hiện banner chúc mừng 3D Pha lê ký tên "(Ngộ Quang Từ)" ở màn cuối (last === true).
+     * Đồng bộ cập nhật sang docs/previews/bon-canh-gap.html và docs/previews/cuoc-doi-duc-phat-ban-doc.html.
+     * src/lib/domain/dharma-journey/progress.ts: nâng cấp INSERTED_BLOCKS bảo toàn tiến độ khi chèn nhiều ngày liên tiếp ở giữa hành trình.
+
+2. Tiến độ mở rộng 21 ngày mới (49 -> 70 ngày):
+   - Bản thảo văn bản: ĐÃ HOÀN TẤT 100% cả 21 ngày (168 cảnh, 2.723–3.688 từ/ngày, đối chiếu kinh văn cục bộ, đạt toàn bộ kiểm định schema & trùng mã) tại .artifacts/dharma-expansion-shards/shard-01.json..shard-07.json.
+   - Tranh minh họa AI: ĐÃ SINH & CHUẨN HÓA 96/168 tranh (576x576 JPEG chất lượng 82, 100% SHA-256 duy nhất) tại .artifacts/dharma-expansion-shards/art-ready/. Còn thiếu 72 tranh (danh sách chi tiết tại .artifacts/dharma-expansion-shards/missing-72-scenes.json) do mô hình tạo ảnh gemini-3.1-flash-image chạm hạn mức RESOURCE_EXHAUSTED (HTTP 429, tự mở lại sau ~4 giờ 50 phút). Chưa gộp 21 ngày vào course.json để tránh gãy kiểm định SHA-256 ảnh và đứt mạch chương trình học.
+
+3. Kết quả kiểm thử đã chạy:
+   - npm run check: 0 errors, 0 warnings.
+   - Unit tests (phap-bao-visibility, session-store, dharma-journey-ordinal, dharma-journey-progress, dharma-journey-content): 5 files, 66/66 passed.
+   - npm run test:migration: 4/4 files passed (9 passed, 2 skipped).
+   - npm run test:auth: passed.
+   - npm run test:api: 18/18 files, 237/237 passed.
+   - npm run build & npm run build:mobile: exit code 0, đã sync đủ Android & iOS.
+   - Lưu ý triển khai production Cloudflare sau này: cần chạy migration 0050-app-feature-flags.sql lên D1 production khi phát hành (chưa tác động production hoặc tutam-main).
+
+4. Cập nhật hoàn thiện (17:56 +07, 04/12/2026):
+   - Đã gộp trọn bộ 70 ngày (667 cảnh) vào src/lib/domain/dharma-journey/course.json và đồng bộ 2 bản đọc ngoại tuyến docs/previews/bon-canh-gap.html & docs/previews/cuoc-doi-duc-phat-ban-doc.html.
+   - Tranh minh họa trong static/dharma-journey/art/: đủ 846 tệp JPEG 576x576 (100% SHA-256 duy nhất), gồm 678 tranh gốc + 96 tranh AI mới + 72 tranh đồ họa cổ điển tạm thời.
+   - Đã xuất danh sách bàn giao cho Codex tại docs/plans/2026-12-04-danh-sach-72-tranh-can-bo-sung.json (kèm sceneId, targetPath, tempSha256, title, altPrompt) và đặt lịch dự phòng sau 4 giờ 45 phút (tự bỏ qua các file Codex đã thay).
+   - Chuyển ảnh minh họa mỗi cảnh từ đầu bài vào giữa đoạn văn trong src/lib/domain/dharma-journey/content.ts (getSceneMidArtIndex), src/lib/components/practice/dharma-journey/JourneySceneReading.svelte và src/lib/styles/dharma-journey.css (cột đọc căn giữa, không kề ảnh phụ, không tách tiêu đề phụ khỏi đoạn văn trên toàn bộ 667 cảnh).
+   - Viết lại toàn bộ Hướng dẫn sử dụng ứng dụng (src/lib/content/guide-content.ts + đồng bộ 2 topic mới trong src/lib/content/guide-content.en.ts: tim-hieu-phat-phap-hanh-trinh, quy-y-phong-sinh-va-cam-ung) và viết lại văn phong chuẩn chỉ, dễ hiểu, dễ nghe cho Hướng dẫn tu học Phật pháp (src/lib/content/guide-doctrinal-content.ts).
+   - Khôi phục viền 3D Pha lê tường minh trong src/lib/components/practice/DharmaJourneyBanner.svelte để vượt qua home-journey-banner.test.ts.
+   - Kết quả xác minh sau cùng:
+     * npm run check: 0 errors, 0 warnings.
+     * npm run test:unit: 416/419 file pass (4.371 tests passed), toàn bộ các suite liên quan đều 100% PASS (guide-content, current-app-guide, guide-dharma-destination, guide-page, dharma-journey-content [70 ngày/667 cảnh], dharma-journey-ordinal [midArtIndex 667 cảnh], dharma-journey-progress, home-journey-banner, phap-bao-visibility). 2 lỗi có sẵn ngoài phạm vi: english-ui.test.ts:152 (readerToolbar.mediaVideoHeading) và divination-reading-font.test.ts (timeout 60s).
+     * npm run build & npm run build:mobile: exit code 0, đồng bộ đủ Android & iOS (1973 tài nguyên Android, bootstrap 1p5squ6).
+
+5. Cập nhật Mục lục & Đoạn kết chúc mừng hành giả (18:40 +07, 04/12/2026):
+   - Bổ sung vào Mục lục của Tìm hiểu Phật pháp (JourneyReader.svelte & dharma-journey.css):
+     * Mục đầu tiên: "🪷 Lời chào mở đầu · Bước vào hành trình tìm hiểu Phật pháp" (luôn mở cho mọi tài khoản; màn chào mừng có thêm nút Mục lục đi cạnh nút Bắt đầu/Tiếp tục tìm hiểu).
+     * Mục cuối cùng: "🪷 Đoạn kết · Chúc mừng hành giả viên mãn hành trình" (#vien-man, journeyCompletion).
+   - Giữ chặt quy tắc mở từng ngày một với tài khoản không phải quản trị viên (progress.ts: completionAvailable chỉ mở khi đã hoàn thành ngày cuối cùng; quản trị viên adminReview mở ngay để rà soát).
+   - Nâng cấp nội dung Đoạn kết chúc mừng hành giả thành màn riêng trang nghiêm (dharma-journey.ts & JourneyReader.svelte, bỏ khung lặp trong JourneyReflection.svelte), ghi nhận chặng đường hơn 140 ngày kiên trì mở từng ngày một kèm lời chúc phúc hành giả cùng gia đình ký tên "(Ngộ Quang Từ)".
+   - Kiểm thử & đồng bộ: npm run check (0 errors, 0 warnings); dharma-journey-progress.test.ts (13/13 PASS); home-journey-banner.test.ts (4/4 PASS); npm run build & npm run build:mobile exit code 0 (1973 tài nguyên Android, bootstrap 1nyahv8). Không đụng vào course.json/static art mà Codex đang xử lý song song.
+
+6. Đồng bộ giọng kể "Đức Phật kể rằng / kể cho các vị Tỳ-kheo nghe rằng..." (21:02 +07, 04/12/2026):
+   - Biên tập lại toàn bộ 21 ngày mở rộng (168 cảnh) và tinh chỉnh 4 cảnh còn văn phong tách rời ở 49 ngày gốc (phap-tang-nui-tu-di, d39-la-phuon-tren-nui, d38-nguoi-buon-cung-goi, d21-nam-vi) trong src/lib/domain/dharma-journey/course.json (tổng 172 cảnh cập nhật).
+   - Loại bỏ toàn bộ cách viết sách giáo khoa / giới thiệu kinh / dẫn tour ("Kinh điển kể rằng...", "Trong lời kể của kinh...", "Trước khi được kể đến với danh xưng Đế Thích...", "Theo vũ trụ quan Phật giáo...", "thuyết rằng"...) và chuyển trọn sang góc độ Đức Phật kể chuyện, giảng giải cho chúng đệ tử nghe ("Đức Phật kể rằng...", "Đức Thế Tôn kể cho các vị Tỳ-kheo nghe rằng...").
+   - Bảo toàn nguyên văn 100% trích dẫn kinh điển trong ngoặc kép, giữ nguyên toàn bộ ID, cấu trúc block và 1.335 tranh minh họa; đồng bộ văn bản mới sang docs/previews/bon-canh-gap.html và docs/previews/cuoc-doi-duc-phat-ban-doc.html (không đổi byte ảnh).
+   - Thêm kiểm định tự động giọng kể vào tests/unit/practice/dharma-journey-content.test.ts.
+   - Kiểm thử & đồng bộ: npm run check (0 errors, 0 warnings); 4/4 test suites (25/25 tests PASS: dharma-journey-content, dharma-journey-ordinal, dharma-journey-progress, home-journey-banner); npm run build & npm run build:mobile exit code 0 (2.462 tài nguyên Android, bootstrap 19isvzq, đã đồng bộ đủ Android & iOS).
+
+7. Đổi nhãn "Ngày thứ nhất, Ngày thứ hai..." thành "Chương thứ nhất, Chương thứ hai..." (22:44 +07, 04/12/2026):
+   - src/lib/domain/dharma-journey/content.ts: formatJourneyDayLabel xuất "Chương thứ nhất, Chương thứ hai..." / "Cuối chương thứ ..." (tiếng Anh: "Chapter 1" / "End of chapter 70").
+   - src/lib/i18n/dharma-journey.ts & src/lib/i18n/practice-entry-cards.ts: đồng bộ toàn bộ câu chữ UI sang "Chương" / "70 chương theo bước Đức Phật" (giữ nguyên mốc mở 24 giờ mỗi ngày và lời ghi nhận hơn 140 ngày trong Đoạn kết).
+   - src/lib/content/guide-content.ts, guide-content.en.ts, guide-doctrinal-content.ts: đồng bộ mô tả sang "70 chương" (giữ từ khóa tìm kiếm cả "70 chương" và "70 ngày").
+   - Đồng bộ nhãn sang docs/previews/bon-canh-gap.html (737 nhãn Chương thứ, 70 Cuối chương thứ) & docs/previews/cuoc-doi-duc-phat-ban-doc.html.
+   - Kiểm thử & đồng bộ: npm run check (0 errors, 0 warnings); 5/5 test suites / 34/34 tests PASS (dharma-journey-ordinal, dharma-journey-progress, dharma-journey-content, guide-content, current-app-guide); build-mobile --platform ios & --platform android với TUTAM_BUNDLE_SYNCED=1 mã 0 (2.463 tài nguyên Android, bootstrap 1q6bmxk). Ghi chú: không dừng server wrangler dev đang chạy của người dùng (đang giữ khóa thư mục dist-sveltekit/).

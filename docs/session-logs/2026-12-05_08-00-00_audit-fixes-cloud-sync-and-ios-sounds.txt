@@ -1,0 +1,78 @@
+08:21 +07, 05/12/2026 — Bàn giao triển khai 3 nhóm sửa lỗi từ báo cáo tổng rà soát (App CSS/UI/Android, Native iOS practiceSound, Deploy Web+Mobile lên Cloudflare quangtu.vn) và kết quả kiểm tra tràn viền video Kinh Địa Tạng AI trên iPhone.
+
+1. Nhật ký rà soát tutam-main đầu ngày (AGENTS.md 0c):
+   - Đã ghi docs/journals/tutam-main/2026-12-05.txt (chỉ đọc, HEAD f3351a0 không đổi, không sửa bất kỳ file nào trong tutam-main).
+
+2. Các thay đổi đã triển khai trong tutam-mobile (TDD Red -> Green):
+   - src/lib/styles/master-shell.css: thêm :not(.rich-copy-ghost) vào [contenteditable=...] (sửa lỗi bật menu chọn chữ hệ điều hành ở chế độ Chép chữ mờ); thu hẹp chọn chữ trình đọc về .reader-modal .reader-content và khóa chọn chữ .tt-preview/.tt-practice/.ttp-content/.profile-dialog .reader khớp native-selection-guard.ts.
+   - src/routes/tu-tap/chep-kinh/+page.svelte: dùng {' · '} trước .session-admin-badge sửa dính chữ Phẩm 1/15· Quản trị (giữ nguyên contract .reference-counter Phẩm {0}/{1} cho 12 E2E test).
+   - src/lib/styles/global.css: tách -webkit-tap-highlight-color khỏi outline: none !important để giữ khung :focus-visible cho bàn phím rời/Switch Control.
+   - android/app/src/main/AndroidManifest.xml: bổ sung density|fontScale vào android:configChanges của StartupActivity và MainActivity.
+   - src/lib/browser/practice-sound-native.ts & ios/App/App/DharmaAudioPlugin.swift: mở hasNativePracticeSounds() cho cả iOS và cài đặt @objc public func practiceSound(_:) + lớp PracticeSounds (AVAudioPlayer ambient/mõ/gieo quẻ + tổng hợp WAV 16-bit mono 22050Hz cho bell/bowl/khánh chạy được khi khóa màn hình trên cùng AVAudioSession .playback).
+   - Cập nhật 3 test bị lệch sau phiên hợp nhất Web+Mobile: tests/unit/layout-session-load.test.ts, tests/component/practice/practice-preview-header-race.browser.spec.ts, tests/component/practice/personal-journal-draft.browser.spec.ts; bổ sung tests/unit/practice/audit-fixes-2026-12-05.test.ts.
+
+3. Kết quả kiểm chứng thực tế & đồng bộ:
+   - Unit tests mục tiêu: 4/4 files, 24/24 PASS.
+   - Component tests mục tiêu: 2/2 files, 37/37 PASS.
+   - npm run check (svelte-check): 0 errors, 0 warnings.
+   - npm run build:mobile: exit code 0 (đã đồng bộ đủ android/app/src/main/assets/public/ và ios/App/App/public/).
+   - npm run build (@sveltejs/adapter-cloudflare): exit code 0.
+   - npm run test:parity: 3/3 files, 25/25 PASS.
+   - npm run test:deployment: 23/23 files, 220/220 PASS.
+   - Cloudflare production (quangtu-web): upload & promote 100% version 1086a2f3-0d08-4a5f-88a3-9928458117b0 (đã xác minh đúng 45/45 bindings và NATIVE_APP_UPDATES=1).
+
+4. Phần chưa kiểm chứng thiết bị vật lý:
+   - Chưa biên dịch Xcode/chạy thực tế tiếng chuông thiền practiceSound trên iPhone thật (chỉ kiểm tra trên Windows qua mã Swift + unit test + test:parity).
+   - Chưa tự ý sửa TalkVideoViewer.svelte / VideoTransport.svelte cho lỗi tràn viền Kinh Địa Tạng AI trên iPhone; đã báo cáo chi tiết cho người dùng chờ xác nhận.
+
+---
+Cập nhật 08:49 +07, 05/12/2026 — Sửa toàn bộ lỗi tràn viền video Kinh Địa Tạng AI trên iPhone (iOS) và các lỗi UI/token/E2E còn lại:
+1. Lỗi tràn viền video toàn màn hình Kinh Địa Tạng AI & Pháp Thoại trên iPhone:
+   - src/lib/components/audio/VideoTransport.svelte: bổ sung env(safe-area-inset-left/right) và biến CSS --transport-* cho thanh điều khiển video (cả landscape vật lý lẫn portrait xoay 90°).
+   - src/lib/components/audio/TalkVideoViewer.svelte: đồng bộ màu nền WKWebView/system bars bằng nativeSystemBarsSurface khi expanded; thêm fallback 100vh/100vw trước 100dvh/100dvw (iOS 15.0–15.3) và container-type: size (100cqh/100cqw); chuyển safe-area vào trong .video-transport giúp nền gradient tối phủ kín viền và thu gọn chiều cao cụm điều khiển xoay 90° từ 222px (56,5%) xuống gọn chuẩn 44px; thêm safe-area ngang cho .background-hint và .video-error.
+   - src/lib/styles/tokens.css: đổi --video-surface sang var(--highlight-ink) (#24180c) tránh nền trắng trên chữ trắng khi dùng bảng màu Tím.
+   - src/lib/components/audio/AudioCatalog.svelte: thêm fallback 100vh trước 100dvh và safe-area trái/phải cho .pt-as-header và .landscape-album .pt-as-video-layout.
+2. Các lỗi UI/token & E2E còn lại:
+   - src/lib/styles/home-action-banner.css: cho phép .pbb-compact--journey .pbb-compact-title xuống dòng tự nhiên trên màn hẹp 320dp (hết cắt dấu "...").
+   - src/lib/components/library/ReaderBoundary.svelte: thay mã màu hex cứng trên .reader-resume-btn bằng CSS tokens (var(--gold2), var(--gold), var(--on-gold)).
+   - src/routes/tu-tap/chep-kinh/+page.svelte: mở điều kiện touchKeyboard cho navigator.maxTouchPoints > 0; tests/e2e/name-copying.spec.ts: cập nhật assertion EN mới.
+3. Kiểm chứng & phát hành:
+   - Unit + đo tọa độ thực tế WebKit iPhone 15 Pro (talk-video-ios-safe-area, audit-fixes-2026-12-05, home-journey-banner, mobile-video-albums): 4/4 files, 27/27 PASS.
+   - Component (talk-video-hud.browser.spec.ts): 8/8 PASS; svelte-check: 0 lỗi / 0 cảnh báo.
+   - Playwright E2E name-copying (EN): PASS.
+   - npm run build:mobile (đồng bộ đủ Android & iOS): exit code 0.
+   - npm run build, test:parity (25/25 PASS), test:deployment (220/220 PASS).
+   - Cloudflare production (quangtu-web): deploy version 24716262-d3fe-4762-a04a-b6eb36ec5cb9 @ 100% (xác minh 45/45 bindings, NATIVE_APP_UPDATES=1), live check / , /phap-thoai, /tu-tap/tim-hieu-phat-phap đều 200 OK.
+
+---
+[2026-12-05 09:48 +07:00] Cập nhật quy chuẩn dự án (AGENTS.md & GEMINI.md):
+- Đã chốt quy tắc hợp nhất 1 codebase `tutam-mobile`: tính năng mới của App có thể đẩy lên Web `quangtu.vn`, nhưng giao diện mặc định giữ nguyên hiện trạng App riêng — Web riêng (cô lập bằng `isNativeApp()` / `:root[data-native-app='true']`), chỉ sửa giao diện bên còn lại khi người dùng yêu cầu rõ.
+- Đã thêm quy tắc bắt buộc: trước mọi lần đẩy Web `quangtu.vn` (`quangtu-web`) luôn phải hỏi người dùng và chờ đồng ý rõ ràng; khi deploy phải dùng `wrangler versions upload` xác minh đủ bindings (kể cả KV `NATIVE_APP_UPDATES`) + kiểm tra live `/api/app-version`, chạy `node --use-system-ca` trên Windows.
+- Đã sửa 3 điểm lệch/lỗi thời & bổ sung 5 quy tắc đặc thù vào cả `AGENTS.md` và `GEMINI.md`: cấm chạy trần `npx cap sync` (bắt buộc `npm run build:mobile` để bảo toàn bộ lọc iOS/Android), đổi URL đối chiếu sang `https://quangtu.vn`, chuẩn hóa `appId: vn.quangtu.tutam` và cây `src/routes/`, đối xứng plugin nội bộ Android Java ↔ iOS Swift (`DharmaAudioPlugin`, `AppSystemBars`, `CapacitorHttp`), safe-area 4 cạnh fullscreen iOS + ngoại lệ chọn chữ/IME `Chép kinh`, chính sách dung lượng offline On-Demand, khôi phục máy ảo `Pixel_7` sau test và đồng bộ mục `tutam-main` hàng ngày + `Pixel_7` sang `GEMINI.md`.
+- Kiểm tra: `git --no-optional-locks diff -- AGENTS.md GEMINI.md` (chỉ sửa tài liệu quy tắc, không chạy build/test theo mục 0b).
+
+[2026-12-05 09:53 +07:00] Bổ sung quy tắc rà soát tiêu chuẩn Google Play / Apple App Store mới nhất:
+- Cập nhật `AGENTS.md` (mục `5` và tiểu mục `Rà soát tiêu chuẩn Google Play & Apple App Store mới nhất trước khi đóng gói lên cửa hàng`) và `GEMINI.md` (mục `0.12` và `5.6`): bắt buộc tra cứu & đối chiếu các tiêu chuẩn kỹ thuật/chính sách mới nhất của Google/Apple mỗi khi người dùng yêu cầu build AAB hoặc đẩy GitHub build IPA lên Apple, rồi báo cáo rõ cho người dùng có cần nâng cấp SDK/Xcode hay điều chỉnh tính năng/cấu hình gì để được duyệt lên cửa hàng hay không.
+- Kiểm tra: `git --no-optional-locks diff -- AGENTS.md GEMINI.md` (docs-only, không chạy build/test theo mục 0b).
+
+[2026-12-05 10:00 +07:00] Tạo Sổ cái Tổng quan & Nhật ký Toàn app `docs/APP_LOG.md` và gắn bắt buộc cho mọi AI (Codex / Gemini / Claude / Cursor):
+- Tạo mới `docs/APP_LOG.md`: bản đồ đầy đủ toàn dự án (định danh/phiên bản/hạ tầng, ranh giới App vs Web, toàn bộ routes người dùng/Admin/API, `src/lib/*`, backend server/worker/jobs/40 migrations, đối xứng native Android Java ↔ iOS Swift + widgets, scripts build/sync/deploy/test) + Phần II Nhật ký thay đổi tích lũy (có mẫu ghi chuẩn vị trí file + chức năng).
+- Gắn quy tắc bắt buộc đọc `docs/APP_LOG.md` đầu tiên (không quét lại toàn bộ app), tự tái tạo nếu thiếu, và luôn cập nhật sau mọi thay đổi/thêm chức năng vào cả 4 file quy chuẩn AI: `AGENTS.md` (Codex), `GEMINI.md` (Gemini/Antigravity), `CLAUDE.md` (Claude Code) và `.cursorrules` (Cursor/Windsurf).
+- Kiểm tra: `git --no-optional-locks status --short` + xác nhận tham chiếu `docs/APP_LOG.md` trong cả 4 file quy tắc (chỉ sửa tài liệu, không chạy build/test theo mục 0b).
+
+[2026-12-05 10:15 +07:00] Cập nhật quy tắc test Android mặc định trên máy ảo Android Studio (`Pixel_7`):
+- Cập nhật `AGENTS.md` (mục `4.9` & `5`), `GEMINI.md` (mục `0.12`, `5.6` & `5.9`) và `docs/APP_LOG.md` (mục `1.6` & Phần II): quy định mọi bản test Android mặc định đều cài (`gradlew installDebug` / `adb install -r` giữ dữ liệu cũ) và chạy trực tiếp trên máy ảo Android Studio `Pixel_7` có cửa sổ GUI hiển thị (không `-no-window`) để người dùng dễ kiểm tra trực tiếp; đồng thời vẫn không tự xuất file `.apk`/`.aab` phát hành rời khi chưa có yêu cầu.
+- Kiểm tra: `git --no-optional-locks diff --stat -- AGENTS.md GEMINI.md docs/APP_LOG.md` (docs-only, không chạy build/test theo mục 0b).
+
+[2026-12-05 10:17 +07:00] Bổ sung quy tắc vòng đời APK test Android:
+- Cập nhật `AGENTS.md` (mục `4.9`, `5`, `13`), `GEMINI.md` (mục `0.12`, `5.6`, `5.9`) và `docs/APP_LOG.md` (mục `1.6` & Phần II): các file `.apk` phục vụ test Android trên máy ảo Android Studio `Pixel_7` được phép tự động tạo không cần hỏi trước, nhưng **sau khi test xong bắt buộc phải tự động xóa sạch** (`android/app/build/outputs/apk/**/*.apk` và mọi file `.apk` tạm của lần test).
+- Kiểm tra: `git --no-optional-locks diff --stat -- AGENTS.md GEMINI.md docs/APP_LOG.md` (docs-only, không chạy build/test theo mục 0b).
+
+[2026-12-05 10:19 +07:00] Gỡ bỏ toàn bộ quy tắc tham chiếu `tutam-main`:
+- Đã xóa sạch toàn bộ quy tắc bảo vệ & rà soát hằng ngày `tutam-main` khỏi `AGENTS.md` (xóa mục `0.9`, mục `0c`, cập nhật `4.9`, `4.11`, `5`, `14`), `GEMINI.md` (xóa mục `0.1`, `0.15`, `10.1`, đánh số lại sạch sẽ và cập nhật `5.9`), và `docs/APP_LOG.md` (Phần I `1.1` & Phần II) vì cả App và Web hiện dùng duy nhất `tutam-mobile`.
+- Kiểm tra: `Select-String -Path AGENTS.md,GEMINI.md,CLAUDE.md,.cursorrules -Pattern 'tutam-main'` (0 kết quả), docs-only không chạy build/test.
+
+[2026-12-05 11:32 +07:00] Khắc phục lỗi Android Studio không mở được app trên máy ảo `Pixel_7`:
+- Nguyên nhân gốc (từ `AndroidStudio2026.2.1/log/idea.log` lúc 11:24:30 & `adb devices`): Gradle `:app:assembleDebug` build thành công (exit code 0), nhưng máy ảo `Pixel_7` bị treo ngầm ở chế độ ẩn cửa sổ (`PID 14748 emulator.exe` + `PID 20576 qemu-system-x86_64.exe` chạy `-qt-hide-window`), `emulator-5554` rơi sang trạng thái `offline` và giữ khóa `hardware-qemu.ini.lock`/`multiinstance.lock`, khiến Android Studio báo lỗi `AvdIsAlreadyRunningException(avdName=Pixel 7, pid=20576)` khi bấm Run.
+- Cách xử lý: Dừng tiến trình emulator bị treo, xóa 2 file `.lock` cũ (không wipe dữ liệu AVD), khởi động lại `adb` server, bật lại `Pixel_7` ở chế độ có cửa sổ hiển thị GUI (`emulator-5554 device`, 1080x2400 @ 420dpi), cài cập nhật bản debug mới nhất (`adb install -r`, giữ dữ liệu cũ) và mở sẵn `vn.quangtu.tutam/.MainActivity` (xác minh `mCurrentFocus=vn.quangtu.tutam/.MainActivity`, 0 crash của app).
+- Dọn dẹp bắt buộc: Đã tự động xóa sạch `android/app/build/outputs/apk/debug/app-debug.apk` (`Test-Path = False`) ngay sau khi cài/kiểm tra xong.

@@ -1,0 +1,30 @@
+# Session Handoff Log — 2026-12-05 08:59:10 (+07:00)
+
+## 1. Mục tiêu
+- Kiểm tra và khắc phục hiện tượng giao diện Web mobile bị lệch/cắt nhẹ mép phải (~17px) khi xem giả lập iPhone trên Chrome Windows (`https://quangtu.vn/`).
+
+## 2. Nguyên nhân gốc (đối chiếu ảnh chụp & so sánh với `tutam-main`)
+- Toàn bộ 6 trang chính (`/`, `/kinh-sach`, `/tu-tap`, `/phap-thoai`, `/ca-nhan`, `/huong-dan`) ở cả Tiếng Việt và Tiếng Anh từ `320px` đến `430px` đều không có phần tử nội dung nào tràn ngang.
+- Hiện tượng cắt ~17px ở mép phải trên Chrome Windows khi chuyển từ màn PC sang chế độ giả lập iPhone (DevTools) đến từ 3 điểm khác biệt của `tutam-mobile` so với `tutam-main`:
+  1. `src/lib/styles/global.css`: rule `@media (hover: none) and (pointer: coarse)` áp dụng `* { scrollbar-width: none !important }` và `*::-webkit-scrollbar { display: none !important; width: 0 !important }` lên cả `:root`/`html` và `body` trên Web, khiến khi bật DevTools iPhone từ tab PC đang có thanh cuộn dọc Windows (~17px), `html.clientWidth` và khung hiển thị `visualViewport.width` bị lệch nhau đúng 17px.
+  2. `src/lib/styles/master-shell.css`: `html` đặt `overflow-y: auto` và `body` đặt `overflow-x: clip; overflow-y: visible` trên cả Web thay vì chỉ giới hạn cho `:root[data-native-app='true']`.
+  3. `src/lib/components/layout/MasterShell.svelte`: chưa theo dõi `window.visualViewport` để kẹp `--mobile-vv-width` khi `layoutWidth` lệch `2–40px` so với `visualViewport.width` ở `scale ≈ 1` lúc đổi chế độ PC -> Mobile mà chưa tải lại trang.
+
+## 3. Thay đổi đã thực hiện (TDD Red -> Green)
+- `tests/unit/web-layout-and-admin-fixes.test.ts`: thêm test kiểm tra phạm vi ẩn scrollbar trên Web, `overflow` chuẩn cho Web/Native và cơ chế đồng bộ `--mobile-vv-width` (xác nhận FAIL trước khi sửa, PASS sau khi sửa).
+- `src/lib/styles/global.css`: thu hẹp rule `@media (hover: none) and (pointer: coarse)` từ `*` sang `body *` / `body *::-webkit-scrollbar` (giữ nguyên `:root[data-native-app='true'] *` cho app native).
+- `src/lib/styles/master-shell.css`: giữ `html { overflow-x: hidden }` chuẩn Web như `tutam-main`, giới hạn `overflow-y: auto` (`html`) và `overflow-x: clip; overflow-y: visible` (`body`) vào `:root[data-native-app='true']`, đồng thời thêm `max-width: var(--mobile-vv-width, 100%)` cho `.qts-shell` và `.qts-bottom-nav` trên Web.
+- `src/lib/components/layout/MasterShell.svelte`: bổ sung listener `window.visualViewport?.addEventListener('resize', sync)` (có cleanup) để đặt `--mobile-vv-width` khi `!isNativeApp()` và `visualViewport` (`scale ≈ 1`) hẹp hơn `clientWidth` từ `2–40px` trên màn mobile (`<= 520px`).
+
+## 4. Xác minh & Deploy
+- Unit & shell component tests (`web-layout-and-admin-fixes`, `app-typography`, `small-screen-android-layout`, `native-selection-lock`, `master-shell`): `32/32 PASS`.
+- `npm run check`: `svelte-check found 0 errors and 0 warnings`.
+- `npm run test:parity`: `25/25 PASS`.
+- `npm run test:deployment`: `220/220 PASS`.
+- Mobile sync (`$env:TUTAM_BUNDLE_SYNCED='1'; node scripts/build-mobile.mjs`): exit code `0`, đồng bộ sạch cả iOS & Android (`✓ Kiểm tra SHA-256: 2465 tài nguyên android`).
+- Production Web build & deploy (`https://quangtu.vn`):
+  - **Current Version ID:** `b0005956-def9-48fe-9952-0981c9eea7da`
+  - **Previous Version ID (rollback):** `f647420c-ed17-4d01-bbde-40eb06d3c339`
+- Live smoke verification (`verify-sveltekit-production.js https://quangtu.vn`): PASS.
+- Live browser verification (`1366x900` -> resize trực tiếp sang `390x844` và `375x812` không reload): mọi thẻ (`.home-app-store`, `.pbb-compact`, `.buddhist-daily-art-card`, `.weekly-lunar-strip`) đều có lề trái/phải đối xứng tuyệt đối `16.00px`, thanh điều hướng đáy 5 mục (gồm `"Cá nhân"`) nằm gọn hoàn toàn trong khung hiển thị, `0` lỗi console.
+- Dự án `tutam-main` giữ nguyên vẹn (chỉ đọc tham khảo).

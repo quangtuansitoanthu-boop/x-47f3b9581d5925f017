@@ -1,0 +1,42 @@
+Thời gian: 2026-12-03 19:27:14 +07:00
+Yêu cầu: Kiểm tra app vì người dùng Android máy yếu bị đơ/chậm khi gõ Chép kinh; người dùng xác nhận cả Chữ mờ và Chữ thường. Phạm vi là điều tra, chưa triển khai sửa ứng dụng.
+
+Hướng dẫn và baseline:
+- Đã đọc AGENTS.md, dùng skill android-performance + android-emulator-qa. Không gọi Antigravity.
+- Đã dùng lại log rà main ngày 2026-12-03, không quét lại hoặc ghi tutam-main/backend dùng chung.
+- Checkout có rất nhiều WIP sẵn có. Phiên này không sửa source app/native, không reset/stash/commit/push, không build/sync, không tạo APK/AAB/IPA hoặc deploy.
+- Source package/Android config: 1.2.38 (43). Pixel_7 hiện cài debug 1.2.37 (42), Android 17. Chưa xác định phiên bản/mẫu điện thoại của những người báo lỗi. Không coi app cài trong emulator là source mới nhất hoặc là bản Store hiện tại.
+- Log docs/session-logs/2026-12-03_android-copying-input-performance.txt đã mô tả cache source index và che thông báo đọc cloud thất bại; đối chiếu thấy cache hiện có. Tối ưu này không loại các điểm nghẽn dưới đây.
+
+Phát hiện:
+1. Đo được điểm nghẽn khôi phục con trỏ với bản chép dài ở cả hai hình dạng DOM.
+   Owner: src/lib/browser/copying-rich-text.ts:49-90. setRichCopySelection duyệt tree, clone và serialize toàn prefix cho mỗi điểm; lặp tìm cho start và end ngay cả khi selection thu gọn. Chi phí tăng theo số node, có dạng bậc hai với số dòng/node.
+   Caller: src/lib/components/RichCopyEditor.svelte:270-295 khi phải render lại và phục hồi selection; còn khi focus/di chuyển/đặt lại range. KHÔNG khẳng định hàm đặt caret chạy ở mọi phím Chữ thường: editor có đường domMatchesCopyRuns/domMatchesFreeformLines tránh render, và giữ DOM khi đang composing.
+   Đo helper hiện tại trên WebView Pixel_7 bằng CDP, DOM thử riêng, dùng tiền tố nội dung Địa Tạng phẩm 12. Chữ thường dùng đúng cấu trúc runs freeform của page; Chữ mờ dùng formatGhostRuns với layout source. Không ghi hoặc thay đổi nháp người dùng.
+   2 warmups, 7 mẫu đặt caret; số dưới là trung vị, một lượt đo mỗi điều kiện. Không phải end-to-end gõ Gboard.
+   Không throttle: 100 từ thường/mờ = 0.5/1.4 ms; 750 từ = 5.1/4.7 ms; 1500 từ = 33.2/17.0 ms; 3000 từ = 315.0/203.0 ms.
+   CPU throttle 4x qua CDP (mô phỏng, không phải điện thoại yếu thật): 3000 từ thường/mờ = 413.2/247.4 ms. Không suy ra chậm đúng 4 lần; emulator/JIT và scheduler gây nhiễu.
+   Một lần đặt caret cuối 3000 từ gọi Range.cloneContents 558 lần, tạo tổng 78,678 element bản sao ở Chữ thường và 117,320 ở Chữ mờ; đây là tổng lượng cấp phát tạm, KHÔNG phải số node tồn tại đồng thời hoặc số MB RAM.
+
+2. Xử lý lại cả bản chép và completion trên đường nhập.
+   src/routes/tu-tap/chep-kinh/+page.svelte:993-1045: Chữ thường split toàn text (:1024); caretAtBlock (:1538-1541) và checkTypingAutoAdvance (:149) có thể split lại. Chữ mờ mergeSectionCopyIntoBlocks (:1032), rồi tính vị trí caret bằng rangeSources và split nữa (:1037).
+   src/lib/domain/practice/copying-completion-progress.ts:184-190: findIndex bắt đầu từ phần tử 0 mỗi từ, điều kiện idx>=cursor không tránh callback duyệt prefix. Cache chỉ mục nguồn hiện tại không tránh các vòng duyệt này.
+   Page syncView (:689), chapterCompletion (:598), sectionCompletion (:1613) tính từ snapshot mới; copyingChapterCompletion chạy so khớp từng block, cả những block không đổi. CPU benchmark helper 3000 từ, throttle 4x: riêng split trung vị 51.8ms và completion 22.6ms; đây là các phép đo tách rời, không cộng thành latency mỗi phím hoặc kết luận cho mọi sách/điện thoại.
+   Nguy cơ phù hợp phản ánh: bản chép dài, nhiều dòng/block, CPU yếu. Chưa đo tổng số lần thực thi và CPU profile của toàn input thực tế trên điện thoại của người báo lỗi.
+
+3. Autosave có thêm chi phí nhưng chưa xác nhận mức độ ảnh hưởng.
+   src/lib/browser/scripture-copying-workspace.ts:37 clone JSON toàn draft trước coalesce; :113 clone snapshot/stringify so sánh; page saveFormatSpans :1718-1723 ghi/remove localStorage khi gõ Chữ thường.
+   Native storage dùng đọc/hash/ghi/xác minh nhiều bước để bảo toàn dữ liệu. Có coalesce edit chờ, không thấy bằng chứng queue vô hạn. Chưa đo độ trễ I/O Filesystem trên máy yếu, nên không kết luận đây là nguyên nhân chính và không đề nghị bỏ cơ chế an toàn dữ liệu.
+
+Kiểm tra thực chạy trong phiên:
+- npx --no-install vitest run --config tests/unit/vitest.config.ts tests/unit/practice/copying-rich-text.test.ts tests/unit/practice/copying-ghost-trace.test.ts tests/unit/practice/copying-completion-progress.test.ts tests/unit/practice/scripture-copying-storage.test.ts tests/unit/practice/scripture-copying-native-storage.test.ts
+  PASS: 5 files, 78 tests.
+- npx --no-install vitest run --config tests/component/practice/vitest.config.ts tests/component/practice/copying-editor.browser.spec.ts tests/component/practice/copying-editor-fixed-ghost.browser.spec.ts
+  PASS: 2 files, 151 tests, 9.38s. JSdom/component với các kiểm tra geometry Chromium hiện có; không phải Android IME vật lý.
+- Artifact: .artifacts/android-copying-audit-20261203/helper-measurements.json. Script đo tạm được dọn sau khi hoàn tất; artifact JSON giữ làm bằng chứng.
+- Thử helper không thêm HTTP/API/D1/SQL/rows hoặc đổi contract/storage. Không dùng production làm môi trường thử. Không coi request startup hiện có của app là đã kiểm đếm trong phép đo helper.
+
+Giới hạn và bước tiếp theo:
+- Có bằng chứng điểm nghẽn hiệu năng, chưa tái hiện toàn luồng IME/ANR trên máy yếu thật, chưa thu log/profile từ người báo lỗi. Chưa kiểm thử iOS native, web toàn app, cold start, toàn bộ tính năng hoặc toàn core gate trong phiên chỉ điều tra này.
+- Ưu tiên sửa owner đặt caret để tránh clone prefix lặp; dùng lại kết quả chia bản chép/caret trong cùng input và tránh completion lại ở block không đổi. Giữ Telex/composition, dòng trống, format, undo/redo, bản nháp cũ và offline; không đổi UI hoặc thêm dependency/request D1.
+- Sau khi được giao triển khai sửa, cần regression baseline, core gate, build:mobile sync Android/iOS đúng AGENTS; kiểm tra end-to-end trên Android RAM thấp thật. Không tạo file cài khi chưa được yêu cầu rõ.

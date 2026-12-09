@@ -1,0 +1,50 @@
+12:18 +07, 04/12/2026 — Phiên triển khai sửa lỗi tổng rà soát & viết lại văn phong dễ hiểu kèm chú thích cho 49 ngày "Tìm hiểu Phật pháp".
+Yêu cầu đã chốt:
+1. Triển khai sửa toàn bộ các lỗi đã rà soát (trọng tâm Chép kinh & Chép danh hiệu A1–A10; Bảo mật & Backend Cloudflare D1/R2 B1–B5; Frontend localStorage, i18n & Android asset C1–C3).
+2. Rà soát và viết lại toàn văn 49 ngày "Tìm hiểu Phật pháp" (499 cảnh trong src/lib/domain/dharma-journey/course.json + đồng bộ 2 bản HTML tại docs/previews/) theo văn phong tự nhiên, ấm áp, dễ hiểu, dễ tiếp thu cho người mới tìm hiểu Phật pháp và bổ sung chú thích ở các phần/thuật ngữ khó hiểu; giữ nguyên 100% key, scene.id, ảnh, evidence trích dẫn kinh gốc và ngưỡng >= 2.150 từ/ngày.
+3. Phối hợp an toàn sau khi luồng Codex đã dừng hẳn: giữ nguyên toàn bộ thay đổi đang có trong Git, không đụng ../tutam-main (đã đọc docs/journals/tutam-main/2026-12-04.txt), không sửa migrations/*.sql, không thêm dependency, không chạy wrangler --remote.
+
+Baseline trước sửa:
+- svelte-check: 0 errors, 0 warnings.
+- tests/unit/practice/copying-ghost-trace.test.ts: FAIL timeout 15,29s > 10s (A1).
+- sanitizeStoredHtml('<<x>img src=x onerror=alert(1)>'): trả nguyên thẻ <img src=x onerror=alert(1)> (B1).
+- Ngân sách D1 dự kiến: sửa A9 giảm 1 PUT /api/sync khi lưu phẩm Chép kinh; B4 thêm cache ngắn + tối ưu thứ tự JOIN trên index idx_practice_sessions_accepted_completed; B5 khớp partial index idx_baiviet_clean_* trong 0046; phần Tìm hiểu Phật pháp (Bước 4) giữ nguyên 0 HTTP API / 0 SQL / 0 D1 rows.
+
+Tiến độ:
+- [Đang làm] Bước 1: Sửa cụm lỗi Chép kinh & Chép danh hiệu (A1–A10).
+- [Đã xong] Bước 1 (Chép kinh & Chép danh hiệu A1–A10): 31/31 file unit test PASS (535/535 test), copying-ghost-trace Phẩm 1 giảm từ 15,29s timeout xuống 448ms.
+- [Đã xong] Bước 2 (Bảo mật & Backend D1 B1–B5): security-audit-fixes.test.ts PASS, api-hook-cors PASS, book-import PASS, test:parity PASS 25/25, runtime-services.test.js PASS 57/57.
+- [Đã xong] Bước 3 (localStorage, i18n, Android MainActivity.java C1–C3): security-audit-fixes.test.ts PASS 5/5.
+- [Đã xong] Bước 4 (Toàn văn 49 ngày / 499 cảnh Tìm hiểu Phật pháp):
+  + 14/14 shard (Ngày 1–49) đạt VALIDATION PASSED, gộp vào `src/lib/domain/dharma-journey/course.json` (giữ nguyên 100% key, scene.id, thứ tự cảnh, ảnh, evidence gốc; >= 2.220 từ/ngày; >= 4 khối chú thích `term`/ngày cho người mới; chuẩn hóa toàn bộ tiêu đề khó hiểu, danh xưng cung kính chư Phật/Bồ Tát/Thánh Tăng và trích dẫn nguyên văn lời thoại Kinh điển).
+  + Ngày 49 (`bi-hoa-ban-nguyen`): nối bản nguyện chọn cõi Ta-bà của Phạm chí Bảo Hải trong Kinh Bi Hoa (T157) với lời Đức Phật Thích Ca Mâu Ni tuyên bố nguyên văn đã tám ngàn lần đến cõi Ta-bà trong Kinh Phạm Võng Bồ Tát Giới (Phẩm Bồ Tát Tâm Địa, T1484, quyển Hạ, Hòa thượng Thích Trí Tịnh dịch), kèm chú thích `term` và mục đối chiếu kinh văn thứ 3.
+  + Đồng bộ đầy đủ 2 bản HTML xem trước (`docs/previews/bon-canh-gap.html`: 499 articles, 678 data-art, 723 scripts; `docs/previews/cuoc-doi-duc-phat-ban-doc.html`: 499 articles, 1 script) kèm CSS 3D Pha lê, không làm sai lệch bất kỳ tranh base64 hay script nào.
+- [Đã xong] Đồng bộ Banner Trang chủ & Nâng cấp 3D Pha lê cho toàn bộ các phần giao diện mới:
+  + `src/lib/components/practice/DharmaJourneyBanner.svelte`, `src/lib/styles/home-action-banner.css`, `src/routes/+page.svelte`: thêm chế độ `compact` cho Trang chủ (`.pbb-compact--journey` 3D Pha lê vàng sa-frăng, icon tròn 40×40px `<BookOpen size={22} />`, mũi tên `→`, khoảng cách 12px khớp 3 banner còn lại); nâng cấp bản đầy đủ trên `/tu-tap` sang 3D Pha lê; cập nhật `tests/e2e/android-ui-refresh.spec.ts` và thêm TDD `tests/unit/styles/home-journey-banner.test.ts`.
+  + `src/lib/styles/dharma-journey.css` & `src/lib/components/practice/dharma-journey/JourneySceneReading.svelte`: nâng cấp 3D Pha lê cho thẻ mở đầu, khung tranh, thẻ chú thích `.journey-term` & ví dụ `.journey-example`, khung đối chiếu kinh văn, mục lục 49 ngày, thẻ tự suy ngẫm, đồng hồ đếm ngược 24h và thanh điều hướng.
+  + `src/lib/components/practice/dialog/RemoteScriptureDownloadDialog.svelte`: nâng cấp 3D Pha lê cho hộp thoại tải kinh ngoại tuyến (giữ nguyên hình học căn giữa <= 401px và vùng chạm >= 44×44px).
+
+Kết quả kiểm tra thực tế (13:21 +07, 04/12/2026):
+- `npm run check`: PASS (0 errors, 0 warnings).
+- `dharma-journey-content.test.ts` + `dharma-journey-progress.test.ts`: PASS (2/2 files, 12/12 tests).
+- `home-journey-banner.test.ts` + `practice-card-palette.test.ts`: PASS (2/2 files, 29/29 tests).
+- `npm run test:migration`: PASS (4/4 files, 9 passed, 2 skipped).
+- `npm run test:parity`: PASS (3/3 files, 25/25 tests).
+- `npm run test:worker`: PASS (5/5 files, 55/55 tests).
+- `npm run test:jobs`: PASS (1/1 file, 14/14 tests).
+- `npm run test:deployment`: PASS.
+- `npm run test:api`: PASS (18/18 files, 237/237 tests — đã giữ tương thích ngược app native cũ trên `POST /api/personal-events`).
+- `npm run test:auth`, `npm run test:pwa`, `npm run test:server`: PASS.
+- `npm run test:copying-editor`: PASS (35/35 files, 622/622 tests).
+- `npm run test:unit`: PASS (416/416 passed, 1 skipped — 4.355 passed, 1 skipped).
+- `npm run build`: PASS (Cloudflare web build).
+- `npm run build:mobile`: PASS (đồng bộ 1.804 tài nguyên Android & iOS, SHA-256 verified; `build/_app/version.json`, `android/app/src/main/assets/public/_app/version.json`, `ios/App/App/public/_app/version.json` đều khớp `{"version":"1796365201044"}`).
+
+Ngân sách D1 & An toàn:
+- Chép kinh (A9): giảm 1 `PUT /api/sync` trùng lặp mỗi lần lưu phẩm.
+- Cộng đồng & Admin (B4, B5): dùng index `idx_practice_sessions_accepted_completed` và khớp partial index `0046`; gộp truy vấn xếp hạng admin còn 1 câu `UNION ALL`.
+- Tìm hiểu Phật pháp & 3D Pha lê UI: tăng 0 HTTP API, 0 lượt D1, 0 SQL, 0 rows đọc/ghi, 0 dependency mới.
+- Không đụng `../tutam-main`, không sửa `migrations/*.sql`, không build APK/AAB, không deploy Cloudflare production.
+
+Việc còn lại / lưu ý kiểm tra thủ công:
+- Chưa chạy Playwright E2E trên trình duyệt/thiết bị thật (Android/iOS) để kiểm tra trực quan Sáng/Tối ở khổ 320px/375px/desktop và cảm giác gõ thực tế ở Chép kinh; chỉ build APK/AAB hoặc deploy Cloudflare khi người dùng yêu cầu rõ.

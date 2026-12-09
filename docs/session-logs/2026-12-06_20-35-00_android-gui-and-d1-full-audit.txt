@@ -1,0 +1,106 @@
+=== SESSION LOG: 2026-12-06 20:35 +07:00 — Android GUI Full Feature Audit & Backend D1 Audit ===
+
+1. Phạm vi & Ranh giới:
+   - Yêu cầu: Kiểm thử trực tiếp từng chức năng 1 trên máy ảo Android Studio Pixel_7 (emulator-5554, GUI hiển thị rõ), kết hợp quét lỗi (typecheck, test suites, logcat, WebView CDP) và kiểm định Backend trên D1 (local D1 migrations/schema/EXPLAIN QUERY PLAN + read-only HTTPS GET tới live backend), sau đó xuất Báo cáo đề xuất fix lỗi.
+   - Ranh giới: KHÔNG sửa mã nguồn ứng dụng trong lượt này; KHÔNG chạy wrangler --remote hay deploy production; giữ nguyên toàn bộ git status hiện có; sau khi test Android bắt buộc xóa sạch mọi file .apk sinh ra và reset trạng thái máy ảo.
+
+2. Tiến trình & Mốc thực hiện:
+   - [20:35] Khởi tạo phiên kiểm thử, nạp skill systematic-debugging và workers-best-practices.
+   - [20:37] Hoàn tất `npm run build:mobile` (PASS, sync sạch Android + iOS, 2495 tài nguyên Android SHA-256 verified, bootstrap 1i487ay).
+   - [20:38] Hoàn tất `gradlew testDebugUnitTest installDebug` (JDK 21 `C:\Users\Admin\.jdks\jbr-21.0.11`) lên `Pixel_7` (`emulator-5554`): BUILD SUCCESSFUL.
+   - [20:42–20:47] Hoàn tất kiểm thử trực tiếp 14 cụm chức năng trên `Pixel_7` GUI kết hợp `uiautomator` offset, WebView CDP, ảnh chụp màn hình và `logcat` lọc theo PID app:
+     * Phát hiện các lỗi thực tế:
+       1) `/kinh-sach`: Gọi trùng `GET /api/reading/progress?limit=50` 3 lần trong 708ms (4 lần trong 7s).
+       2) `/tu-tap/chep-kinh`: Bị chặn bởi dialog "Lưu bản chép trước khi rời?" ngay ở Bước 1 khi chưa gõ chữ; 30 `console.error` do `Filesystem.stat` (`OS-PLUG-FILE-0008`) từng slot thay vì `readdir`.
+       3) `/kinh-sach` Book Reader: Nút nổi `Công cụ` đè lên mục #4 của Mục lục; nút `.reader-resume-btn` cao `31px` (<44px).
+       4) `/tu-tap/tim-hieu-phat-phap` (`JourneyAudioBar`): Nút `-10s`/`+10s` và `Thử lại` bị rớt chữ thành 2 dòng; audio R2 chưa upload/deploy trả về `ERR_BLOCKED_BY_ORB` + `404` (fallback chữ ổn định).
+       5) `/ca-nhan`: `.cn-practice-rank` cao `24px` (<44px).
+   - [20:48] Hoàn tất kiểm tra read-only Live Backend (`quangtu-web.quangtu-ansitoanthu.workers.dev` vs `quangtu.vn`) + `verify-sveltekit-production.js https://quangtu.vn`: PASS (`database: sealed`), 2 origin khớp nhau; `/api/articles?limit=3` trả về `497,299 bytes` (`Cache-Control: no-store`).
+   - [20:51] Hoàn tất kiểm định Local D1 (`wrangler d1 migrations apply DB --local`, `audit-d1-backend.mjs`, `check-cascade.mjs`):
+     * Phát hiện `facebook-repository.ts:1106` bị `SCAN auth_identities` (thiếu `issuer` trong WHERE).
+     * Phát hiện `0060_vegan_feature.sql` nằm ngoài `migrations/` nên `vegan_menu_preferences`, `vegan_streaks`, `vegan_logs` không tồn tại trên D1; lệch `vegan/weeks/v1` (server) vs `v5` (client).
+     * Xác minh 22/24 bảng user-owned đã có `ON DELETE CASCADE` tốt; chỉ còn `analytics_pageviews.principal_id` chưa ẩn danh trong `account-deletion.ts`.
+   - [20:52] Dọn dẹp bắt buộc hoàn tất: xóa sạch `.apk` (`Remaining APKs: 0`), `adb forward --remove-all`, `wm size/density reset`, `font_scale 1.0`, `wifi/data enable`; không sửa bất kỳ file code ứng dụng nào.
+   - [20:55] Kết quả các bộ kiểm thử tự động:
+     * `npm run check`: PASS (0 errors, 0 warnings)
+     * `npm run test:migration`: PASS (4/4 files, 9 passed | 2 skipped)
+     * `npm run test:parity`: PASS (3/3 files, 25/25 passed)
+     * `npm run test:auth`: PASS (21/21 files, 278/278 passed)
+     * `npm run test:api`: PASS (18/18 files, 237/237 passed)
+     * `npm run test:server`: PASS (13/13 files, 177/177 passed)
+     * `npm run test:jobs`: PASS (1/1 files, 14/14 passed)
+   - [20:56] Xuất báo cáo đề xuất fix lỗi đầy đủ tại artifact `audit_report_android_d1.md`.
+
+3. Trạng thái cuối & Bước tiếp theo:
+   - Hoàn tất kiểm thử & báo cáo đề xuất fix lỗi; chưa sửa mã nguồn ứng dụng, chưa deploy Web `quangtu.vn`.
+   - Chờ người dùng duyệt danh sách hạng mục muốn triển khai fix (Gói A Client App và/hoặc Gói B Backend Worker/D1).
+
+4. Giai đoạn 2 — Triển khai toàn bộ 10 bản fix (20:59 – 21:23 +07:00):
+   - Viết bộ test TDD Red `tests/unit/audit/full-stability-fixes-2026-12-06.test.ts` (xác nhận 6/6 FAIL trước khi sửa).
+   - Triển khai đầy đủ bản fix tối giản:
+     * `src/lib/browser/reading-activity-client.ts`: coalescing + TTL 4s cho `listProgress`.
+     * `src/routes/tu-tap/chep-kinh/+page.svelte`: thêm `activeWriteVisited` chặn cảnh báo rời trang giả ở Bước 1.
+     * `src/lib/browser/scripture-copying-storage.ts`: thêm `Filesystem.readdir` index 1 lần xóa 30 lỗi `OS-PLUG-FILE-0008`.
+     * `src/lib/components/library/ReaderBoundary.svelte`, `src/lib/styles/dharma-journey.css`, `src/routes/ca-nhan/+page.svelte`: vùng chạm >= 44px, khoảng trống cuộn đáy mobile Reader, chống rớt 2 dòng `-10s`/`+10s`/`Thử lại`.
+     * `migrations/0051-optimize-d1-indexes-and-vegan-schema.sql`, `src/lib/server/db/migrations/0060_vegan_feature.sql`: 5 chỉ mục tối ưu + 3 bảng `vegan_*` có `ON DELETE CASCADE`.
+     * `src/lib/server/repositories/facebook-repository.ts`, `article-media-cleanup-repository.ts`, `src/routes/api/vegan-week/+server.ts`, `src/lib/server/services/account-deletion.ts`.
+   - Kết quả kiểm tra thực tế (100% PASS):
+     * TDD + unit mục tiêu (`full-stability-fixes-2026-12-06`, `account-deletion*`, `scripture-copying`, `dharma-journey-audio`): 5/5 files, 63/63 PASS.
+     * Local D1 apply `0051`: thành công (11 lệnh), `audit-d1-backend.mjs`: 0 SQL Explain Errors, 70 tables, 110 indexes; `check-cascade.mjs`: `analytics_pageviews` `[CODE-DEL]`, 3 bảng `vegan_*` `[FK-CASCADE]`.
+     * `npm run check`: 0 errors, 0 warnings.
+     * `test:migration`: 4/4 (9 passed, 2 skipped), `test:parity`: 25/25, `test:auth`: 278/278, `test:api`: 237/237, `test:server`: 177/177, `test:jobs`: 14/14, `test:deployment`: 220/220.
+     * `npm run build:mobile`: PASS (sync sạch cả Android & iOS).
+     * `gradlew testDebugUnitTest installDebug` (JDK 21): BUILD SUCCESSFUL.
+     * Kiểm chứng trực tiếp trên `Pixel_7` GUI (`verify-fixes-pixel7.mjs`): `readerResumeBtn = 99x44px`, `chepKinhConsoleErrors = 0` (trước: 30), `chepKinhLeftCleanly = true`, `journeyAudioButtons = [-10s 46x44, +10s 48x44, Thử lại 58x44]`, `totalConsoleErrors = 0`, `totalExceptions = 0`.
+     * Đã xóa sạch toàn bộ `.apk` test (`Remaining APKs: 0`) và khôi phục `Pixel_7`.
+   - Đã cập nhật `docs/APP_LOG.md`.
+   - Chưa áp migration `0051` lên production và chưa deploy `quangtu.vn` (chờ người dùng xác nhận).
+
+=== PHASE 3 (2026-12-06 22:32 +07:00): KINH KIM CANG IN CHEP KINH & 1 FULL BIEN PHAP HOA (28 PHAM, 535 BLOCKS) AUDIT ===
+1. Added Kinh Kim Cang Bat Nha Ba La Mat (id: 'kim-cang', 1 quyen, articleId: 'tt_1781359043077', HT. Thich Tri Tinh viet dich):
+   - Generator: scripts/books/build-kim-cang-copying.mjs
+   - VI: src/lib/data/scripture-copying/kim-cang.json (56 blocks, nfc-v1-4025b877140d77d5182b, embedded layouts, 0 hyphens, 0 stray **)
+   - EN: src/lib/data/scripture-copying/kim-cang-en.json (50 blocks, en-v1-2b6e0b71495156516974, 0 VI_STRICT_RE matches, 0 single *)
+   - Wired: src/lib/domain/practice/scripture-copying.ts, src/lib/browser/scripture-copying-sources.ts, src/lib/domain/practice/scripture-copying-sources.ts (enables D1 cloud-save with 0 schema changes).
+2. Two real bugs discovered & fixed via TDD during the 28-chapter Phap Hoa audit:
+   - Bug #1: src/lib/domain/practice/scripture-copying.ts (maskParenthesizedNotes) masked unclosed '(' through end of chapter (breaking EN Lotus Sutra Ch. 3 block 43 -> blocks 44..52 wiped). Fixed with balanced-pair stack.
+   - Bug #2: src/routes/tu-tap/chep-kinh/+page.svelte (finishCopying(true)) called startAfterFinish() while restarting===true, causing early-return no-op that left user on step='ended' at chapter 28 instead of step='mode' at chapter 1. Fixed directly inside finishCopying().
+3. Verification:
+   - npm run check: 0 errors, 0 warnings.
+   - Unit tests: kim-cang-and-phap-hoa-full-run.test.ts (5/5), scripture-copying-sources (6/6), english-packs-clean (3/3), copying-reference (43/43), scripture-copying-book-runs (13/13), copying-completion (13/13), test:api (237/237).
+   - Sync: npm run build:mobile (Android 2637 SHA-256 assets + iOS synced).
+   - Live Pixel_7 GUI E2E:
+     * Kinh Kim Cang: Step 1 card '05 KINH KIM CANG BAT NHA BA LA MAT 1 quyen', Ghost mode centered title & Huong Tan (0 hyphens), live typing & cold-restart persistence PASS.
+     * Kinh Dieu Phap Lien Hoa (28 pham, 535 blocks): seeded Ph 1..27 + Ph 28 prefix -> live-typed final word 'Nhon.' -> completion banner & 'Da chep xong 1 bien kinh' dialog appeared -> PracticeStorage recorded { type: 'Chep kinh', count: 1, note: 'Kinh Dieu Phap Lien Hoa' } -> 'Bat dau luot 2' archived 28 chapters cleanly in 8043ms -> 'Chon cach chep kinh' -> Run #2 empty editor & 'Xem luot chep gan nhat' rendered 27,261 chars of Run #1 -> 0 console errors, 0 exceptions.
+   - Cleanup: Restored Pixel_7 user data & overrides, deleted all APKs (Remaining APKs: 0). Web quangtu.vn NOT deployed (awaiting user confirmation).
+
+=== PHASE 4 (2026-12-06 23:18 +07:00): PRODUCTION WEB DEPLOYMENT (https://quangtu.vn) & REMOTE D1 MIGRATIONS ===
+1. Pre-deploy D1 backup & remote migration (npm run migrate:production):
+   - Backup verified: .artifacts/backups/2026-12-06T16-13-12-257Z-FsOrrM/database.sql (143,690,260 bytes, sha256=8314c1bb67dc966565509eeba6a6f731ec3c867521793cfe0c783e0a5c48c669)
+   - Applied pending idempotent migrations: 0048, 0050, 0051 -> 0 pending migrations on quangtu-db.
+   - Verified all 10 schema objects on remote quangtu-db (5 new indexes + idx_scripture_copy_latest + app_feature_flags + vegan_menu_preferences, vegan_streaks, vegan_logs).
+2. Production Worker build & deploy:
+   - CLOUDFLARE_ENV=production npm run build: PASS (49.60s)
+   - npm run test:deployment: 23/23 files, 220/220 tests PASS.
+   - wrangler versions upload -> Worker Version ID: 8a5ebb00-eba0-435f-b05c-7c15df1fdc01 (Startup Time: 19 ms, all bindings intact).
+   - wrangler versions deploy 8a5ebb00-eba0-435f-b05c-7c15df1fdc01@100%: SUCCESS (0.68s). Rollback version: 635f5b96-bb3e-4acd-b16d-4ecb2352aa86.
+3. Live verification (https://quangtu.vn):
+   - npm run verify:production: PASS (health, auth, download gate, presence, manifest, PWA).
+   - npm run verify:production-ownership: PASS (quangtu-jobs d0fa65c2-fcfd-4fe0-a7e3-bd4063edfd7a).
+   - GET /api/app-version: latestBuild=1796573670617, ios=1.1.0, android=1.2.38 build 43 (NATIVE_APP_UPDATES intact).
+   - GET /tu-tap/chep-kinh: 200 OK, hasKimCang=true.
+   - GET /tu-tap/tim-hieu-phat-phap: 307 -> /tu-tap (App-only Web isolation intact).
+
+=== PHASE 5 (2026-12-06 23:50 +07:00): FULL AUDIT OF CHEP KINH & PHAP THOAI VIDEO (WEB + ANDROID PIXEL_7) ===
+1. Automated test suites: 65/65 PASS (talk-video-ios-safe-area 2/2, copying-ui-regression 18/18, kim-cang-and-phap-hoa-full-run 5/5, talk-video-hud 8/8, audio-download-session 32/32).
+2. Live Web (https://quangtu.vn) Playwright audit (Desktop 1440x900 & Mobile 375x812):
+   - /tu-tap/chep-kinh: 5/5 books incl. Kinh Kim Cang, Ghost & Normal modes, Ra soat 0 errors, Muc luc, guest Luu prompt, 0 overflow, all buttons >= 44x44px.
+   - /phap-thoai Video: 16:9 Landscape (VIDEO AI KINH DIA TANG, 854x480, readyState=3, +30s -> 33.44s, rotated 90deg mobile fullscreen bad=[]) & Portrait (SU MENH THAY PHAP, 480x854, readyState=3, expanded=true). 0 console/page/network errors.
+3. Live Android Pixel_7 GUI audit & 1 real bug found + fixed via TDD:
+   - Bug found: Pressing Android hardware Back once while watching fullscreen video (.album-overlay.video-full) closed the entire album dialog instead of exiting fullscreen first because native-back-button.ts matched .pt-as-back inside <header inert>.
+   - Fix: src/lib/browser/native-back-button.ts now skips [inert] elements and dispatches Escape on .album-overlay.video-full before falling through to closeBtn.
+   - Re-verified on Pixel_7 after npm run build:mobile + installDebug:
+     * Native Chép kinh: 5/5 books, 0 overflow, smallBtns=[], Step 1 Back -> /tu-tap without false leave dialog.
+     * Landscape Video (KINH DIA TANG, 854x480, readyState=4): +30s -> 36.53s, rotated fullscreen bad=[], 1st Back -> {expanded:false, albumOpen:true}, 2nd Back -> {albumOpen:false, path:'/phap-thoai'}.
+     * Portrait Video (SU MENH THAY PHAP, 480x854, readyState=4): 1st Back -> {expanded:false, albumOpen:true}, 2nd Back -> {albumOpen:false, path:'/phap-thoai'}.
+     * 0 CDP console errors, 0 exceptions. Restored Pixel_7 data & overrides, deleted all APKs (Remaining APKs: 0).
