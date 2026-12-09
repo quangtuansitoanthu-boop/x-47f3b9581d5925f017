@@ -1,0 +1,83 @@
+Thời gian: 2026-12-04 21:30:15 +07:00 (Asia/Ho_Chi_Minh)
+Phạm vi: Hợp nhất luồng Web (quangtu.vn) và Mobile (Android/iOS) vào một codebase duy nhất trong `tutam-mobile` (giữ `tutam-main` chỉ đọc, không chỉnh sửa):
+1. Đồng bộ `.dev.vars` cục bộ và cấu hình Wrangler/Worker production (`wrangler.sveltekit.jsonc`, `request-guard.ts`, `BOT_PROBE_REGEX`, `handleFetch`, env typings) từ `tutam-main` sang `tutam-mobile`.
+2. Tự động chuyển giao diện Web sang Tiếng Anh (`en`) khi IP ngoài Việt Nam (`cf-ipcountry !== 'VN'`) bằng metadata Cloudflare (0 D1, 0 SQL, 0 API ngoài), giữ cookie + localStorage khi người dùng tự đổi `VI/EN`, và loại trừ bot tìm kiếm/preview (Googlebot, Facebook, Zalo...) để bảo toàn SEO Tiếng Việt.
+3. Giữ giao diện PC/Laptop Web (`>= 1100px`) với Sidebar trái thu gọn được, thanh trên cùng có `[VI/EN]`, Sáng/Tối, Chuông, `[Đăng nhập]`, lưới 2 cột trang chủ + thẻ tải App Store / Google Play; giao diện Mobile Web (`<= 768px`) giữ 5 tab đáy giống App + nút `VI/EN` nhanh + thẻ tải Store.
+4. Ẩn các tính năng chỉ hợp với App trên Web (`ContentUpdateControl` `#content-updates` và tự động tải hàng loạt `EnglishPackDownload`) khi `!isNativeApp()`; giữ nguyên 100% hành vi App Android/iOS (`isNativeApp()`).
+
+Ngân sách D1 / HTTP API:
+- Mở trang Web (IP VN / nước ngoài): 0 HTTP API mới, 0 lượt D1, 0 SQL, 0 rows đọc/ghi (giảm request R2/content-updates trên Web do tắt tự tải offline).
+- Chuyển ngôn ngữ VI/EN: 0 HTTP API, 0 D1, 0 SQL (reactive Svelte 5 + localStorage + cookie).
+
+Tham chiếu nhật ký rà soát `tutam-main`: Đã có `docs/journals/tutam-main/2026-12-04.txt` trong ngày.
+Trạng thái: Đang triển khai Bước 1 (tạo log & đồng bộ `.dev.vars`).
+
+Cập nhật hoàn tất (21:43 +07, 04/12/2026):
+1. File đã tạo/cập nhật trong `tutam-mobile` (không sửa bất kỳ file nào của `tutam-main`):
+   - `.dev.vars` (sao chép cục bộ từ `tutam-main/.dev.vars`, đã được `.gitignore` chặn commit, không in giá trị khóa).
+   - `wrangler.sveltekit.jsonc`: bổ sung 5 edge rate-limiter (`REQUEST_RATE_LIMITER`, `WRITE_RATE_LIMITER`, `CLIENT_RATE_LIMITER`, `CLIENT_WRITE_RATE_LIMITER`, `AUTH_NETWORK_RATE_LIMITER` cho cả default, `production-remote`, `production`), `REQUEST_GUARD_ENABLED`, `OAUTH_START_GLOBAL_LIMIT`, `LOCAL_PUBLIC_DRIVE_AUDIO_PROXY` (giữ `PRESENCE_ENABLED: "false"`).
+   - `src/lib/server/cloudflare-context.ts`, `src/app.d.ts`: khai báo đầy đủ env/binding Cloudflare và `App.Locals.locale`.
+   - `src/lib/server/auth/sessions.ts`: export `readSessionToken`.
+   - `src/lib/server/http/request-guard.ts`: port bộ lọc `guardRequest` / `guardAuthenticatedRequest` từ `tutam-main`.
+   - `src/lib/domain/web-locale.ts`: logic thuần xác định ngôn ngữ Web (`?lang=` -> cookie `tutam_locale` -> loại trừ crawler/bot SEO giữ `vi` -> `cf-ipcountry !== 'VN'` tự động `en`).
+   - `src/hooks.server.ts`: thêm `handleFetch` chuyển tiếp `cf-connecting-ip` và `cf-ipcountry`, `BOT_PROBE_REGEX`, `guardRequest`/`guardAuthenticatedRequest`, gắn `event.locals.locale` và cập nhật `<html lang="en">` lúc SSR.
+   - `src/routes/+layout.server.ts`: trả `initialLocale` và header `Vary: CF-IPCountry, Cookie`.
+   - `src/lib/stores/locale.svelte.ts` & `src/routes/+layout.svelte`: hydrate từ `initialLocale` của server và đồng bộ cookie `tutam_locale` + `localStorage` trên Web khi người dùng đổi ngôn ngữ.
+   - `src/lib/components/layout/LanguagePicker.svelte`: nút chuyển nhanh `VI/EN` (44x44px, dùng `.nav-lang-btn`, cập nhật reactive không reload trang, ẩn trên native app).
+   - `src/lib/components/layout/SiteHeader.svelte` & `src/lib/styles/master-shell.css`: bổ sung Sidebar PC thu gọn được (`qts-desktop-sidebar`, `>= 1100px`, chỉ hiện trên Web), nút `VI/EN` trên Header Web (PC + Mobile) và `SessionStatus` (`Đăng nhập`) trên Header Web PC/Tablet; ẩn toàn bộ trên `:root[data-native-app='true']`.
+   - `src/lib/components/layout/EnglishPackDownload.svelte`: chỉ tự động tải hàng loạt gói sách Tiếng Anh khi `isNativeApp() === true`.
+   - `src/routes/+page.svelte`: thêm thẻ mời tải App Store / Google Play (`home-app-store`) và bố cục lưới 2 cột PC (`>= 1100px`) trên Web; ẩn `ContentUpdateControl` (`#content-updates`) trên Web, giữ nguyên trên Native App.
+   - Tests: `tests/unit/web-locale.test.ts`, `tests/unit/request-guard.test.ts`, `tests/component/shell/master-shell.test.ts`; cập nhật mock native `window.Capacitor` trong `tests/e2e/content-updates-mobile-layout.spec.ts`, `tests/e2e/remaining-components.spec.ts`, `tests/e2e/talks-search-layout.spec.ts`.
+
+2. Kết quả kiểm tra thực tế:
+   - Targeted unit & component tests (`web-locale`, `request-guard`, `master-shell`, `small-screen-android-layout`, `home-journey-banner`): PASS (5/5 files, 34/34 tests).
+   - `npm run test:parity`: PASS (3/3 files, 25/25 tests).
+   - `npm run test:deployment`: PASS (23/23 files, 220/220 tests).
+   - `npm run test:auth`, `npm run test:api`, `npm run test:server`: PASS (exit code 0).
+   - `npm run check`: PASS (0 errors, 0 warnings).
+   - `npm run build` (`@sveltejs/adapter-cloudflare`): PASS (exit code 0).
+   - `npm run build:mobile`: PASS (exit code 0; đồng bộ đủ `android/app/src/main/assets/public/` [2463 tài nguyên, bootstrap `1un1y2e`] và `ios/App/App/public/`).
+
+3. Phần chưa kiểm chứng & lưu ý triển khai sau này:
+   - Chưa chạy Playwright E2E toàn phần và chưa test thực tế trên thiết bị Android/iOS thật hoặc deploy lên Cloudflare production (`quangtu.vn`).
+   - Khi chính thức chuyển `quangtu.vn` sang deploy từ `tutam-mobile`: cần chạy migration mới của `tutam-mobile` (như `0050-app-feature-flags.sql`) và đối chiếu secrets trên Cloudflare Worker `quangtu-web` khi bạn cho phép deploy production.
+
+Cập nhật mở bản Web local & sửa lỗi chuyển tiếp `+layout.ts` (22:03 +07, 04/12/2026):
+- Sửa `src/routes/+layout.ts` để chuyển tiếp `...data` (`initialLocale`, `phapBaoEnabled`) từ `+layout.server.ts` sang `+layout.svelte`, bổ sung test hồi quy trong `tests/component/shell/master-shell.test.ts` (18/18 PASS).
+- Chạy lại `npm run check` (0 errors, 0 warnings), `npm run build:mobile` (sync đủ Android & iOS), và `npm run build` (Web Cloudflare).
+- Chạy Cloudflare Worker local tại `http://127.0.0.1:4173/` (`wrangler dev --config wrangler.sveltekit.jsonc --local --ip 127.0.0.1 --port 4173`) và mở trực tiếp trong trình duyệt tích hợp: xác minh giao diện PC hiển thị Sidebar trái 5 mục, thanh trên cùng có nút `VI`, Sáng/Tối, Chuông, `Đăng nhập`, khung tải App Store / Google Play và đã ẩn thẻ "Cập nhật nội dung" trên Web.
+
+Cập nhật thứ tự banner & giải thích dữ liệu D1 local (22:12 +07, 04/12/2026):
+- Đưa `<aside class="home-app-store">` lên trực tiếp trên `<div class="home-action-banners">` (`DharmaJourneyBanner`) trong `src/routes/+page.svelte` (đổi `grid-row: 2` cho `.home-app-store`, `grid-row: 3` cho `.home-action-banners`).
+- Xác minh `tests/component/shell/master-shell.test.ts` (18/18 PASS), `npm run check` (0 lỗi), `npm run build:mobile` (sync Android & iOS), `npm run build`, khởi động lại `wrangler dev --local` tại `http://127.0.0.1:4173/` và xác nhận trực quan trong trình duyệt tích hợp.
+- Kiểm tra SQLite D1 local xác nhận `baiviet = 0`, `phap_thoai = 0` nên `/kinh-sach` và `/phap-thoai` trên Web local chưa có dữ liệu; chờ người dùng chọn nạp seed local hay bật `production-remote`.
+
+Cập nhật dữ liệu local D1 & kiểm tra /kinh-sach, /phap-thoai (22:18 +07, 04/12/2026):
+- Thử `npx wrangler dev --config wrangler.sveltekit.jsonc --env production-remote` -> bị chặn do token OAuth Wrangler trên máy đã hết hạn (`npx wrangler whoami`: `Not logged in. Your auth token has expired`).
+- Đã nạp dữ liệu cục bộ vào SQLite `.wrangler` (không sửa file nào của repo): 106 kinh sách (`baiviet`), 3.252 chương (`tap_noi_dung`), 64 album pháp thoại (`phap_thoai`) + đăng ký `media_objects`, và khởi động `wrangler dev --local --var MEDIA_PUBLIC_BASE_URL:https://media.quangtu.vn --ip 127.0.0.1 --port 4173`.
+- Kiểm chứng trong trình duyệt tích hợp: cả `/kinh-sach` và `/phap-thoai` đều trả HTTP 200, 0 lỗi console, hiển thị đầy đủ bìa sách, chương đọc và 64 album pháp thoại.
+
+Deploy production lên https://quangtu.vn (23:49 +07, 04/12/2026):
+1. Ẩn tính năng "Tìm hiểu Phật pháp cho người mới" trên bản Web (giữ nguyên 100% trên App Android/iOS):
+   - `src/routes/+page.svelte`: bọc `<DharmaJourneyBanner compact />` trong `{#if nativeApp}`.
+   - `src/lib/components/practice/catalog/PracticeCatalog.svelte`: bọc `<DharmaJourneyBanner />` trong `{#if nativeApp}`.
+   - `src/routes/tu-tap/tim-hieu-phat-phap/+page.server.ts` & `+page.svelte`: chuyển hướng 307 sang `/tu-tap` khi mở trên Web; giữ nguyên trên native.
+   - `src/routes/huong-dan/+page.svelte`: lọc bỏ mục `tim-hieu-phat-phap-hanh-trinh` và link `/tu-tap/tim-hieu-phat-phap` trên Web (`!inApp`).
+   - `static/.assetsignore`: thêm `/dharma-journey` để không tải 1.335 ảnh thử nghiệm lên Cloudflare Workers Static Assets (vẫn đóng gói đầy đủ trong `npm run build:mobile` cho Android/iOS).
+   - `scripts/deploy/verify-sveltekit-runtime.js`: đồng bộ kiểm tra `/api/content-updates` và `presence.enabled === false`.
+2. Kiểm thử & đồng bộ trước deploy:
+   - Targeted tests (`master-shell`, `home-journey-banner`, `guide-page`, `guide-dharma-destination`, `guide-content`, `current-app-guide`): PASS (6/6 files, 42/42 tests).
+   - `npm run check`: PASS (0 errors, 0 warnings).
+   - `npm run build:mobile`: PASS (đồng bộ Android & iOS giữ nguyên tính năng Tìm hiểu Phật pháp).
+   - `CLOUDFLARE_ENV=production npm run build` & `wrangler deploy --dry-run`: PASS.
+   - Preflight: `release-preflight.js` PASS, `verify-jobs-ownership.js production deployed` PASS, kiểm tra read-only D1 xác nhận `practice_progress_snapshots`, `app_public_stats`, `app_feature_flags` đã tồn tại sẵn trên `quangtu-db` (không chạy `migrate:production` để tránh đụng `0026-member-status.sql` vs `0028-member-status-and-suspension.sql`).
+3. Kết quả Deploy & Xác minh thực tế trên `https://quangtu.vn`:
+   - Worker: `quangtu-web` (`quangtu.vn`, custom domain).
+   - Version ID mới: `79abf6d1-5c35-4348-baf4-f7a581379be2`.
+   - Version ID trước khi deploy (dùng để rollback nếu cần): `bc1d459c-5643-4888-b096-c07a9cf1ed34`.
+   - `node scripts/deploy/verify-sveltekit-production.js https://quangtu.vn`: PASS.
+   - `GET https://quangtu.vn/` -> 200 (`Vary: CF-IPCountry, Cookie`, có `home-app-store` và `language-picker`, không có `tim-hieu-phat-phap`, không có `content-updates`).
+   - `GET https://quangtu.vn/tu-tap/tim-hieu-phat-phap` -> 307 `/tu-tap`.
+   - `GET https://quangtu.vn/kinh-sach`, `/phap-thoai`, `/tu-tap` -> 200.
+   - `GET https://quangtu.vn/api/app-version` -> 200, giữ nguyên toàn bộ `NATIVE_APP_UPDATES` (`ios 1.1.0`, `android 1.2.38 build 43`).
+   - Ngân sách D1: 0 migration/ghi DB phát sinh; 0 HTTP API/D1/SQL mới.

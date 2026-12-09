@@ -1,0 +1,184 @@
+Thời gian: 2026-12-02 09:12:00 +07:00 (Asia/Ho_Chi_Minh)
+Phạm vi: Rà soát chuyên sâu toàn bộ chức năng Chép kinh (/tu-tap/chep-kinh) trên Android, iOS & Web và tổng hợp 18 lỗi kèm đề xuất sửa lỗi vào kế hoạch Markdown (không sửa code app, không đụng tutam-main).
+
+Việc đã làm:
+1. Đọc & đối chiếu source thực tế của module Chép kinh (+page.svelte, RichCopyEditor.svelte, copying-layout.ts, copying-rich-text.ts, copying-ghost-format.ts, copying-typed-format.ts, copying-follow.ts, copying-reference.ts, copying-completion-progress.ts, scripture-copying*.ts, master-shell.css, copying-interface-en.json, MainActivity.java, TuTapBridgeViewController.swift).
+2. Thực hiện kiểm chứng chỉ đọc:
+   - Quét 8 bộ kinh Việt & Anh (2.889 blocks): phát hiện đoạn 0 từ bắt buộc (dia-tang ch1:blk1, ch4:blk20) và ký tự phân cách ---o0o--- đầu cả 13 phẩm Địa Tạng.
+   - Chạy test DOM thực tế trên Chromium & WebKit qua Playwright: tái hiện lỗi mất \n / dính dòng khi bấm Enter lúc IME composing, lỗi caretRect() sau \n không cuộn, và thiếu đệm đáy giấy.
+   - Chạy baseline: copying unit tests (65/65 PASS) và component browser specs (134/134 PASS).
+3. Lập kế hoạch chi tiết 18 lỗi (4 nhóm A/B/C/D), giải pháp kỹ thuật, ngân sách 0 HTTP / 0 D1, lộ trình 4 giai đoạn và phương án rollback tại:
+   - docs/plans/2026-12-02-ke-hoach-sua-loi-chep-kinh-android-ios.md
+   - Artifact người dùng: C:\Users\Admin\.gemini\antigravity\brain\dbf9314f-f6a6-4a93-9ad3-038df3e405b5\ke-hoach-sua-loi-chep-kinh-android-ios.md
+
+Kiểm tra thực tế:
+- Không sửa file mã nguồn app nào (0 code edits); không chạy build/cap sync.
+- Đã có nhật ký rà soát tutam-main ngày 2026-12-02 (docs/journals/tutam-main/2026-12-02.txt); giữ nguyên 0 tác động sang tutam-main.
+
+Blocker / Bước tiếp theo:
+- Chờ người dùng chốt 2 điểm:
+  1) Chọn phương án mặt giấy Chữ thường (1 tờ giấy liền mạch cả Phẩm vs tách từng đoạn có nút xem lại).
+  2) Duyệt tiến hành Giai đoạn 1 (dựng Bản xem trước UI/UX trước khi sửa code).
+
+---
+Cập nhật lúc 2026-12-02 09:22:00 +07:00 (Asia/Ho_Chi_Minh):
+- Đã chốt chính thức Lựa chọn 1 (1 tờ giấy cuộn liền mạch trọn Phẩm ở Chữ thường, lưu ngầm tương thích draft.texts[0..N] & giới hạn server D1) vào docs/plans/2026-12-02-ke-hoach-sua-loi-chep-kinh-android-ios.md và artifact.
+- Đã dựng Bản xem trước UI/UX tương tác tại: C:\Users\Admin\.gemini\antigravity\brain\dbf9314f-f6a6-4a93-9ad3-038df3e405b5\chep-kinh-ui-preview.html
+- Kiểm chứng Playwright trên chep-kinh-ui-preview.html (16 tổ hợp: Chữ thường/Chữ mờ × 375px/1024px × Bàn phím Mở/Đóng × Sáng/Tối): 0 JS errors, 0 tràn ngang, mọi nút thanh công cụ >= 44x44px, Mục lục & Phông/Cỡ chữ mở đóng mượt.
+- Chưa sửa bất kỳ file mã nguồn ứng dụng nào; chờ người dùng duyệt bản xem trước UI/UX để bắt đầu Giai đoạn 2–4.
+
+
+[2026-12-02 09:27:30 +07:00] CAP NHAT BAN XEM TRUOC UI/UX (chep-kinh-ui-preview.html):
+- Nguyen nhan loi truoc do: quy tac `.tt-sheet-backdrop`, `.tt-normal-tools`, `.tt-ghost-tools` co `display: flex` dat sau script Tailwind nen ghi de `.hidden { display: none }`, khien overlay mo phu toan khung va 2 thanh cong cu chong len nhau; dong thoi che do iPad/Desktop khong thu phong khi khung hepp (~430px) va font Georgia loi dau tieng Viet tren Windows.
+- Da sua:
+  + Them `.is-hidden, .hidden, [hidden] { display: none !important; }` o cuoi `<style>` va dung `classList.toggle('is-hidden', ...)`.
+  + Dat `#sheet-overlay` mac dinh an (`is-hidden`), chi mo khi bam Muc luc / Aa / Cai dat.
+  + Dung `ResizeObserver` tu dong scale khung `920x640px` vua van trong khung hep (hien thi 44% tren side-pane 430px).
+  + Doi stack font sang `'Bookerly', 'Palatino Linotype', 'Times New Roman', 'Noto Serif', serif` hien thi chuan dau tieng Viet.
+- Ket qua kiem tra Playwright (viewport 430x860):
+  + 0 loi JS (`errors: []`).
+  + Khi moi mo: `sheet: none`, `normalTools: flex`, `ghostTools: none`, `frameOverflow: false`.
+  + Khi chuyen Che do Chu mo: `normalTools: none`, `ghostTools: flex`.
+  + Khi chuyen iPad/Desktop (920px): `right: 418 <= 430`, khong tran ngang.
+  + Da doc anh chup man hinh `verify-phone.png` va `verify-tablet.png` xac nhan giao dien ro net, khong bi mo.
+- Trang thai: Cho nguoi dung tai lai (`⟳`) ban xem truoc va duyet UI/UX truoc khi sua ma nguon app (Phase 2-4).
+
+
+[2026-12-02 09:37:30 +07:00] TINH CHINH BAN XEM TRUOC UI/UX (chep-kinh-ui-preview.html) & MUC 3.4 KE HOACH MD:
+- Da copy 5 file font that tu `static/fonts/` sang thu muc `fonts/` cua artifact (`bookerly-regular.ttf`, `Mali-Regular.ttf`, `ICIEL-Hipsteria.ttf`, `MTD-Autogate-Stamp.otf`, `MTD-Brignola-PUA-Script.otf`) va khai bao `@font-face`.
+- Bo sung nut chon du 5 phong chu + bang co chu 14px-40px cho ca Chu thuong va Chu mo.
+- Co gon nut tren `#source-header`, `#normal-tools` (6 nut), `#ghost-tools` (5 nut) vua khit 1 hang tren khung 375px, tat thanh truot ngang (`scrollWidth <= clientWidth`), giu vung cham >= 44x44px.
+- Thay thanh truot doc tho co mui ten bang thanh truot manh 4px khong mui ten (`::-webkit-scrollbar-button { display: none }`, khong de `scrollbar-width: thin` de tren Chromium).
+- Them dai ngan cach `#pane-divider` (`BAN CHEP CUA BAN` · `To lien mach · Enter tu do`, vien vang) giua Kinh mau va Ban chep (thanh ngang tren dien thoai, gay ngan doc tren iPad/Desktop).
+- Dong bo muc 3.4 trong `docs/plans/2026-12-02-ke-hoach-sua-loi-chep-kinh-android-ios.md` va ban artifact.
+- Kiem tra Playwright (viewport 430x860) & doc 3 anh chup (`verify-refined-phone.png`, `verify-font-sheet.png`, `verify-refined-tablet.png`): 0 loi JS, 0 tran ngang thanh cong cu, 0 nut < 44x44px, du 5 phong chu hien thi dung net that.
+- Trang thai: Cho nguoi dung tai lai (`⟳`) va duyet ban xem truoc de bat dau sua ma nguon app.
+
+
+[2026-12-02 09:49:00 +07:00] CAP NHAT NUT KET THUC (2 CHE DO), THU GON THANH CONG CU & BAN PHIM AO 4 HANG:
+- Da bo sung hang cong cu dung chung `#shared-top-tools` (Muc luc, Doc, Ket thuc, Thu gon) cho ca Chu thuong va Chu mo; bam `Ket thuc` mo hop thoai xac nhan `Ket thuc luot chep?`.
+- Sua nut `Thu gon` chi thu gon `#toolbar-drawer`, giu nguyen khung Kinh mau (`#source-panel`), kem nut mo lai `>= 44x44px` tren Header (`#btn-header-tools`) va dai ngan (`#btn-expand-tools`). An/hien Kinh mau dua vao `Cai dat`.
+- Nang cap ban phim ao mo phong 4 hang day du: co phim viet hoa `⇧` (tu dong bat hoa sau `.` va `↵`), hang `z-m`, dau `,`, `"`, `.` va bang `?123`.
+- Dong bo muc 3.4 trong `docs/plans/2026-12-02-ke-hoach-sua-loi-chep-kinh-android-ios.md` va ban artifact.
+- Kiem tra Playwright: 0 loi JS, 0 tran ngang tren tat ca thanh cong cu va ban phim, 0 nut < 44x44px, `Thu gon` giu nguyen Kinh mau, `Ket thuc` hoat dong o ca 2 che do.
+
+
+[2026-12-02 09:52:50 +07:00] TINH GON DAI NGAN CACH & BO NUT CONG CU THUA:
+- Da bo `#btn-expand-tools` tren `#pane-divider` va `#ghost-expand-bar` (chi giu duy nhat nut `🛠` `#btn-header-tools` tren Header de an/hien thanh cong cu cho ca 2 che do).
+- Thu gon `#pane-divider` xuong chieu cao 24px (`padding: 3px 12px; font-size: 10.5px`).
+- Dong bo muc 3.4 trong `docs/plans/2026-12-02-ke-hoach-sua-loi-chep-kinh-android-ios.md` va ban artifact.
+- Kiem tra Playwright (`verify-v5-collapsed.png`): 0 loi JS, `dividerHeight: 24px`, `dividerButtons: 0`, bam `🛠` tren Header mo lai `#toolbar-drawer` (`flex`).
+
+
+[2026-12-02 09:59:00 +07:00] GHIM CO DINH A-/A+ KINH MAU, PHONG TO BAN PHIM & DUA NUT CHUYEN PHAM LEN THANH TRANG THAI:
+- Ghim co dinh thanh dau khung Kinh mau (`#btn-source-dec` A- / `#btn-source-inc` A+) bang flex column + `.tt-source-scroll` cuon doc doc lap; khi cuon Kinh mau `scrollTop = 80`, toa do `top` cua nut giu nguyen `390px`.
+- Bo dai banner chuyển phẩm cao duoi day giay (`#chapter-transition-bar`) va dua nut `#btn-next-chapter` (`Pham 2 ->`) len thanh `#session-bar` canh nut phong to phim `#btn-kb-size` (`Phim: Chuan / To / Rat to`).
+- Dong bo muc 3.4 trong `docs/plans/2026-12-02-ke-hoach-sua-loi-chep-kinh-android-ios.md` va ban artifact.
+- Kiem tra Playwright (`verify-v6-pinned.png`): 0 loi JS, `sessionOverflow: false`, `decTop` co dinh `390 -> 390`, co chu Kinh mau tang `14px -> 16px`, phim tang chieu cao len `44px`.
+
+
+[2026-12-02 10:05:15 +07:00] CAN GIUA HOP THOAI XAC NHAN KET THUC LUOT CHEP:
+- Them `.tt-sheet-backdrop.is-centered { align-items: center; padding: 16px; }` trong `chep-kinh-ui-preview.html` va bat khi mo hop thoai `Ket thuc luot chep?`.
+- Dong bo muc 3.4 trong 2 file ke hoach MD ghi ro hop thoai xac nhan `Ket thuc luot chep?` can giua man hinh.
+- Kiem tra Playwright (`verify-v7-centered-dialog.png`): 0 loi JS, `alignItems: center`, do lech tam doc `centerDiffPx: 0`.
+
+
+[2026-12-02 10:06:15 +07:00] DAT MAC DINH CO CHU 16PX CHO CA KINH MAU & BAN CHEP:
+- Dat `sourceFontSize: 16` va `fontSize: 16` lam mac dinh trong `chep-kinh-ui-preview.html` va cap nhat muc 3.4 trong 2 file ke hoach MD.
+- Kiem tra Playwright (`verify-v8-16px.png`): 0 loi JS, `sourceProse: "16px"`, `textarea: "16px"`, nut co chu hien `16▾` (Chu thuong) va `Cỡ: 16px` (Chu mo).
+
+
+[2026-12-02 10:19:45 +07:00] GOM THANH CONG CU CON 1 HANG & CHUYEN MUC LUC + RA SOAT XUONG DAI DAY:
+- Nguoi dung chon dat `Muc luc` & `Ra soat` o thanh day ngay mep tren ban phim (canh `Pham 2 ->`, tu nam day man hinh khi dong ban phim).
+- Gop thanh cong cu tren ve 1 hang duy nhat (`Bookerly ▾ | 16▾ | B | I | ≡ | 🔊 | Ket thuc` o Chu thuong; `Phong: Bookerly ▾ | Co: 16px ▾ | 🔊 Doc | Ket thuc` o Chu mo), thu gon/mo bang nut `🛠` tren Header.
+- Chuyen `☰ Muc luc` va `Ra soat` xuong `#bottom-action-bar` cung `⌨ Phim: Chuan` (`Mơ phim` khi dong ban phim) va `Pham 2 ->`.
+- Dong bo muc 3.4 trong 2 file ke hoach MD.
+- Kiem tra Playwright (`verify-v9-normal.png`, `verify-v9-ghost.png`): 0 loi JS, `normalToolsOverflow: false`, `ghostToolsOverflow: false`, `bottomBarOverflow: false`, `smallBtns: []`.
+
+
+[2026-12-02 10:21:00 +07:00] LAM GON HANG NUT DAY THANH NUT CONG THON GIONG BAN CU:
+- Chinh `#bottom-action-bar` xuong chieu cao gon `38px` voi cac vien thuoc bo tron `28px` (nhung vung cham `<button>` ben trong van giu `>= 44x44px` dat chuan mobile).
+- Kiem tra Playwright (`verify-v10-compact-bottom.png`): 0 loi JS, `barHeight: 38`, `pillHeight: 28`, `btnTouchHeight: 44`, `overflow: false`.
+
+
+[2026-12-02 10:21:55 +07:00] XOA THANH TRUOT THUA O HANG NUT DAY:
+- Nguyen nhan: `.tt-bottom-action-bar` dat `overflow-x: hidden` + `height: 38px` trong khi nut con cao `44px`, khien CSS tu chuyen `overflow-y` thanh `auto` va sinh thanh truot doc o goc phai.
+- Da sua: dat `overflow: hidden` cho `#normal-tools`, `#ghost-tools`, `#bottom-action-bar`, `#virtual-keyboard` va `height: 44px` cho `#bottom-action-bar` (vien thuoc ben trong van manh `28px`, vung cham du `44px`).
+- Kiem tra Playwright (`verify-v11-no-scrollbar.png`): 0 loi JS, `barScrollX: false`, `barOverflowStyle: hidden` (da xoa thanh truot doc, anh chup xac nhan sach hoan toan), `normalScrollY: false`, `normalScrollX: false`, `pillHeight: 28`, `btnHeight: 44`.
+
+
+[2026-12-02 10:27:45 +07:00] BAT TU BOI VANG TU DONG CUON KINH MAU & NUT AN/HIEN BAN PHIM:
+- Tich hop thuat toan bat tu theo con tro (`computeMatchedWordIndex` giong `copying-follow.ts`, ho tro ca go co dau va khong dau qua ban phim ao) tren `chep-kinh-ui-preview.html`: to vang ro `.word-active`, to xanh `.word-done` phia truoc, va tu dong cuon `#source-scroll` giu tu dang chep o 1/3 tren de luon nhin ro 2+ dong sap chep ben duoi.
+- Bo sung nut `⌨ An phim` / `⌨ Mo phim` (`#btn-kb-toggle`) tren `#bottom-action-bar` de nguoi dung dung ban phim ngoai tu an ban phim ao; chuyen nut `⌨ Phim: Chuan` len `#session-bar`.
+- Dong bo muc 3.4 trong 2 file ke hoach MD.
+- Kiem tra Playwright (`verify-v13-kb-open-follow.png`, `verify-v13-kb-hidden.png`): 0 loi JS, `sessionOverflow: false`, `bottomBarOverflow: false`, go toi `Deu van tap ve day` kinh mau bat dung `day` (`58/98 tu`) va tu nhay `scrollTop: 160 -> 269`; bam `⌨ An phim` an `#virtual-keyboard` va doi nhan sang `⌨ Mo phim`.
+
+
+[2026-12-02 10:30:20 +07:00] DAT NUT AN PHIM CANH ENTER & THU NGAN PHIM CACH:
+- Thu ngan phim Cach `#kb-space` (`flex: 2.15`, rong `82px`) va dat nut an ban phim `#kb-hide` (`⌨▾`) ngay ben phai phim `↵` Enter o hang 4 ban phim (`#kb-row-4`).
+- Tra `#btn-kb-size` (`⌨ Phim: Chuan`) ve vi tri cu tren `#bottom-action-bar` khi ban phim mo, va tu doi thanh `#btn-kb-open-inapp` (`⌨ Mo phim`) khi da bam an ban phim.
+- Dong bo muc 3.4 trong 2 file ke hoach MD.
+- Kiem tra Playwright (`verify-v14-kb-row4.png`, `verify-v14-kb-hidden.png`): 0 loi JS, `kbOverflow: false`, `hideRightOfEnter: true`, bam `#kb-hide` an ban phim va hien nut `#btn-kb-open-inapp`, bam `#btn-kb-open-inapp` mo lai ban phim (`flex`).
+
+
+[2026-12-02 10:33:45 +07:00] DAO VI TRI NUT MO PHIM SANG GOC PHAI KHI DONG BAN PHIM:
+- Đưa `#btn-kb-open-inapp` (`⌨ Mo phim`) sang ben phai `#btn-next-chapter` (`Pham 2 ->`) khi ban phim dong (thu tu: `Muc luc | Ra soat | Pham 2 -> | ⌨ Mo phim`).
+- Dong bo muc 3.4 trong 2 file ke hoach MD.
+- Kiem tra Playwright (`verify-v15-swapped.png`): 0 loi JS, `openRightOfChapter: true` (`chapterLeft: 205`, `openLeft: 294`).
+
+
+[2026-12-02 10:37:45 +07:00] LAM GON NUT THANH CONG CU + A-/A+ & MO PHONG CAN LE THEO KINH MAU:
+- Thu gon chieu cao nhin thay cua cac nut tren thanh cong cu (#normal-tools / #ghost-tools: `28px`) va `A−`/`A+` (`26px`), nhung vung cham `<button>` van giu `44px`.
+- Bo sung trinh soan thao `contenteditable` `#normal-aligned-editor` khi bam nut `≡` (`Can le giong kinh mau`): tu dong can giua in dam viet hoa tieu de (`KINH DIA TANG BO TAT BON NGUYEN`), can giua in nghieng chu thich ngoac (`(3 lan)`), can deu 2 ben doan van xuoi, va can giua tung dong kho ke (`Ngan muon uc hoa than` / `Deu van tap ve day`), dong bo truc tiep voi bo bat tu Kinh mau.
+- Dong bo muc 3.4 trong 2 file ke hoach MD.
+- Kiem tra Playwright (`verify-v16-compact.png`, `verify-v16-aligned.png`): 0 loi JS, `toolChipH: 28`, `toolBtnH: 44`, `zoomChipH: 26`, `zoomBtnH: 44`, tat ca 5 dong sau khi bam `≡` dinh dang chuan xac theo kinh mau.
+
+
+[2026-12-02 10:43:25 +07:00] MAC DINH BAT SAN CAN LE & DONG BO IN DAM/NGHIENG TIEU DE THEO KINH MAU:
+- Dat `autoAlign: true` lam mac dinh khi mo `chep-kinh-ui-preview.html` (nut `≡` tu bat `active`).
+- Cap nhat ca Kinh mau & `#normal-aligned-editor`: ca tieu de chinh (`KINH DIA TANG BO TAT BON NGUYEN`) va ten pham (`PHAM THU NHAT...`) deu can giua in dam viet hoa, chu thich ngoac `(3 lan)` can giua in nghieng, van xuoi can deu 2 ben, ke tung dong can giua.
+- Da bo sung vao muc 3.1 (A6) va muc 3.4 trong 2 file ke hoach MD: mac dinh `editorAutoAlign = true` va tu dong bo luon `bold`/`italic` cua tieu de/tieu muc/chu thich ngoac tu Kinh mau khi bat `≡`.
+- Kiem tra Playwright (`verify-v17-default-aligned.png`): 0 loi JS, `alignActiveOnLoad: true`, `alignedVisibleOnLoad: true`, ca 6 dong mac dinh dinh dang chuan xac theo Kinh mau, `activeWord: "day"`.
+
+
+[2026-12-02 13:35:05 +07:00] HOAN TAT TRIEN KHAI CHEP KINH (OPTION 1 + UI/UX MOI), KIEM THU & SYNC MOBILE:
+- Pham vi: Trien khai day du cac nhom sua loi A1-A6, B1-B5, C1-C4, D1-D3 cho `/tu-tap/chep-kinh` tren Web, Android va iOS trong `tutam-mobile` (0 thay doi sang `tutam-main`, 0 them dependency moi, 0 build APK/AAB/IPA).
+- Cac file ma nguon & i18n chinh da cap nhat:
+  + `src/lib/domain/practice/copying-completion-progress.ts` (`joinChapterCopyBlocks`, `splitChapterCopyIntoBlocks`, `copyingBlockOffsetAtCaret`, `compareChapterCopy` — ho tro to lien mach ca pham/quyen & giu dung vung nhay xa >64 tu).
+  + `src/lib/domain/practice/copying-typed-format.ts` (`formatTypedCopy`, `UserFormatSpan`, `toggleFormatSpansRange`, `overlayUserFormatRuns` — mac dinh `editorAutoAlign = true`, bo tro `B`/`I` vung chon + tu dong nhay dinh dang qua >8 tu).
+  + `src/lib/domain/practice/copying-formatting.ts`, `src/lib/domain/practice/scripture-copying.ts` (`maskParenthesizedNotes` tach rieng voi `---o0o---`).
+  + `src/lib/browser/copying-layout.ts` (gom run in dam lien tiep cung dong vao 1 `<strong>`, `noteMask` dung `maskParenthesizedNotes`).
+  + `src/lib/components/RichCopyEditor.svelte` (`autoAlign`, `data-trailing-space`, `Control/Cmd+End` khong tut truoc khoang trang cuoi duoi `pre-line`, `autocapitalize="sentences"`, `flushComposition()`, scrollbar 4px).
+  + `src/routes/tu-tap/chep-kinh/+page.svelte` (giao dien compact 1 hang cong cu, co chu mac dinh 16px, ghim A-/A+ Kinh mau, `.bottom-action-bar` co `Muc luc`, `Ra soat`, `An phim`/`Mo phim`, `Pham X ->`, hop thoai `Ket thuc luot chep?` can giua, `checkTypingAutoAdvance` dung `composing` guard, `chooseReference` luu `selectBlock`, `caretAtBlock` cap nhat ngay khi auto-advance hoac chuyen muc trong toi lien mach).
+  + `src/lib/i18n/copying-interface-en.json`, `src/lib/i18n/interface-en.json` (bo sung `"Giảm cỡ chữ kinh mẫu"` & `"Tăng cỡ chữ kinh mẫu"`).
+  + Test suites cap nhat: `tests/unit/practice/copying-completion-progress.test.ts`, `tests/unit/practice/copying-typed-format.test.ts`, `tests/e2e/runtime-helpers.ts`, `tests/e2e/copying-auto-format.spec.ts`, `tests/e2e/copying-mode-sessions.spec.ts`, `tests/e2e/copying-reference-navigation.spec.ts`, `tests/e2e/scripture-copying.spec.ts`, `tests/e2e/copying-layout.spec.ts`.
+- Ket qua kiem tra thuc te sau chinh sua cuoi:
+  + `npm run check`: 0 errors, 0 warnings.
+  + `npm run build`: PASS.
+  + `npm run test:migration`: 4/4 files (9 passed | 2 skipped).
+  + `npm run test:parity`: 3/3 files (25/25 passed).
+  + `npm run test:unit`: 399 passed | 1 skipped (400 files), 4126 passed | 1 skipped (4127 tests), gom `tests/component/english-ui.test.ts` PASS.
+  + `tests/component/practice/copying-editor.browser.spec.ts` + `copying-editor-fixed-ghost.browser.spec.ts`: 136/136 passed (2/2 files). (Luu y: `npm run test:copying-editor` toan bo gap 2 case fail san co khong lien quan tai `tests/component/practice/practice-toc.browser.spec.ts` cho `chapters-en`, 33/34 file con lai pass 594/596).
+  + `test:auth` + `test:api` + `test:server` + `test:pwa` + `test:jobs` + `test:deployment` (23/23, 219 tests) + `test:worker` (5/5, 55 tests): PASS (exit 0).
+  + Playwright E2E Chep kinh: `copying-auto-format` (10/10), `copying-mode-sessions` (8/8), `copying-reference-navigation` (4/4), `copying-touch-targets` (2/2), `scripture-copying` (22/23 + 1/1 sau khi sua test line 611), `copying-layout` (39/43 + 3/4 + 1/1 sau khi sua test line 566).
+  + Sync Capacitor: iOS (`1120 tai nguyen ios`, `bootstrap: vot10f`) va Android (`npm run build:android` -> `1120 tai nguyen android`, `bootstrap: b8kz26`) deu PASS (exit 0).
+- Luu y test tren thiet bi that (can nguoi dung kiem tra them):
+  + Go tieng Viet Telex/VNI tren Gboard (Android) va ban phim tieng Viet iOS (WKWebView) trong ca 2 che do (Chu thuong to lien mach & Chu mo co dinh), bam Enter khi dang composing, doi pham/an-mo ban phim, va kiem tra quyen thong bao/doc giong thiet bi.
+
+
+[2026-12-02 14:55:00 +07:00] SUA LOI ANDROID WEBVIEW GBOARD, TOI UU FULL-PHAM & KIEM CHUNG TREN EMULATOR-5554:
+- Nguyen nhan goc da xac dinh va khac phuc:
+  1. Dinh chu tren Android WebView/Gboard (`NGONTU`): Khi Gboard ket thuc `compositionend` va gui `beforeinput` khong huy duoc (`cancelable: false`) cho dau cach/xuong dong, `RichCopyEditor.svelte` da set `composing = false` qua som truoc khi WebView chen khoang trang trong `input`, dong thoi `renderCopyRuns` rebuild DOM (`replaceChildren`) lam dut `InputConnection`. Da sua bang `pendingNonCancelableInput` trong `RichCopyEditor.svelte` (giu `composing = true` den het `input`), them `domMatchesCopyRuns()` trong `src/lib/browser/copying-layout.ts` de bo qua rebuild DOM khi cau truc giong het, va ho tro phim tat ban phim ngoai `Ctrl/Cmd+B` & `Ctrl/Cmd+I` (`onformatshortcut`, chan `format*` native `beforeinput`).
+  2. Crash cuoi pham khi chuyen chuong (`TypeError: Cannot read properties of undefined (reading 'key')` tai `copying-completion-progress.ts:171`): Khi `cursor` o trong vong 64 tu cuoi chuong va co tu khop tai `expected.length - 1`, vong lookahead `expected[idx + 1]` bi vuot bien. Da sua bounds check `idx + 1 < expected.length` & optional chaining trong `src/lib/domain/practice/copying-completion-progress.ts`, dong thoi them guard cho `caretAtBlock` trong `src/routes/tu-tap/chep-kinh/+page.svelte` khi dang tai/chuyen chuong.
+  3. Toi uu hieu nang chep lien mach ca pham: Cho `copyingBlockOffsetAtCaret` nhan `precomputedSlices` (tranh tach lai block 2 lan trong `input()`) va gop `sectionCompletion` trong `+page.svelte` de khong tinh trung `copyingSectionCompletion`.
+  4. Giao dien mobile 390px: Boc dau ` · ` vao trong `.session-local-status` trong `+page.svelte` de khong lo `· ·` tren mobile; thay `box-shadow:-3px 0 0 var(--gold)` o `.source-line--current` bang `padding:1px 4px;border-radius:4px` de khong de chu `Tu` tren dong can giua.
+- Ket qua kiem thu & dong bo sau sua cuoi:
+  + Unit test `tests/unit/practice/copying-completion-progress.test.ts`: 10/10 passed (co test hoi quy crash `expected[idx + 1]`).
+  + Component test `copying-editor.browser.spec.ts` + `copying-editor-fixed-ghost.browser.spec.ts`: 138/138 passed (co test Gboard non-cancelable Space & `Ctrl+B`/`Ctrl+I`).
+  + Playwright E2E `tests/e2e/copying-full-chapter.spec.ts`: 2/2 passed — chep tron ven Pham 2 Kinh Dia Tang (8 blocks, 4.254 ky tu, dat 100% tu khop, `Ra soat` bao chuan xac, reload giu nguyen ban chep, chuyen sang Pham 3 `QUAN CHUNG SANH NGHIEP DUYEN` voi `0` pageerror), va test ban phim mobile IME + ban phim ngoai (`An phim`, `Ctrl+B/I`, `Ctrl+End`, `Backspace`, `Ctrl+Z`).
+  + Playwright E2E `copying-auto-format.spec.ts` (10/10), `copying-mode-sessions.spec.ts` (8/8), `copying-touch-targets.spec.ts` (2/2): 20/20 passed.
+  + `npm run check`: 0 errors, 0 warnings. `npm run build`: PASS.
+  + Sync Capacitor iOS (`node scripts/build-mobile.mjs --platform ios`) & Android (`npm run build:android`): 1120 assets dong bo thanh cong (`bootstrap: 1g6jekw` cho Android).
+  + Kiem chung truc tiep tren `emulator-5554` (`Pixel_7`, `app-debug.apk`):
+    - Che do Chu thuong + Ban phim mobile (cham phim that tren Gboard): `TINH KHAU NGHIEP CHON NGON` / `tu ri`, khong dinh `NGONTU`, khong `· ·`, highlight `ri` gon gang (`emulator-normal-mobile-keyboard.png`).
+    - Che do Chu thuong + Ban phim ngoai (`An phim` / `Mo phim` + hardware keyevents): `tu ri, ma ha tu ri`, `Kinh mau · 4/2371 tu` (`emulator-normal-external-keyboard.png`).

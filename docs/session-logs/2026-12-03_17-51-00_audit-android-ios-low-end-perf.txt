@@ -1,0 +1,57 @@
+Thoi gian: 2026-12-03 17:51:00 +07:00 (Asia/Ho_Chi_Minh)
+Pham vi: Tong ra soat tinh trang loi Android/iOS va danh gia do muot tren may yeu trong tutam-mobile (chi doc, khong sua code ung dung/native, khong dung tutam-main).
+
+Ket qua kiem tra da chay thuc te:
+1. npm run check (svelte-kit sync && svelte-check): PASS (0 errors, 0 warnings).
+2. npm run test:unit: 401 file pass | 1 file skipped (402); 4153 tests pass | 1 test skipped (4154) trong 118.05s (skip tests/unit/durable-reminder-fixtures.test.ts do bien GENERATE_ANDROID_REMINDER_FIXTURES chua bat).
+3. npm run test:copying-editor: 34/34 file pass, 611/611 tests pass trong 53.33s.
+4. npm run test:parity: 3/3 file pass, 25/25 tests pass trong 36.66s.
+5. npm run test:pwa: 4/4 file pass, 30/30 tests pass trong 742ms.
+6. npm run test:auth: 21/21 file pass, 278/278 tests pass trong 25.42s.
+7. .\android\gradlew.bat -p android :app:testDebugUnitTest: KHONG CHAY DUOC (mac dinh PATH khong co java; JBR cua Android Studio la OpenJDK 25.0.3 khong tuong thich Gradle 8.11.1, loi configure DefaultReportContainer > Type T not present).
+8. Chua kiem chung: thiet bi Android/iOS vat ly (dac biet may RAM 2-3 GB), macOS Xcode / iOS Simulator, release AAB/IPA, Playwright E2E, va test:deployment (tranh goi build-mobile.mjs lam thay doi build/).
+
+Cac loi, lech dong bo va rui ro ky thuat phat hien:
+1. [LECH DONG BO BUILD - CAN CHAY SYNC LAI KHI BUILD]
+   - android/app/src/main/assets/public/_app/version.json van o phien ban cu "1796275868034" (mtime 2026-12-03T05:32:12Z), trong khi build/_app/version.json va ios/App/App/public/_app/version.json la "1796293876654" (mtime 10:31-10:32Z).
+   - Diff giua build vs android: only1=33, only2=36, diff=3 (non-_app chi lech cordova/mobile-assets-manifest.json). Diff giua build vs ios: non-_app lech chu-lang-nghiem-dieu-am-tinh-tuan-20261023.mp3 vs chu-lang-nghiem.mp3 (do scripts/build-mobile.mjs:142 tach ten file theo platform dau tien trong danh sach). Neu build Android ngay ma khong sync lai se dong goi asset web cu 5 gio truoc.
+2. [LOI FAILOVER OFFLINE - src/hooks.client.ts:102-109]
+   - Trong nhanh catch (loi mang/DNS o origin chinh), code tra ve `workerRes` ngay khi `if (workerRes) return workerRes;` ma khong kiem tra `workerRes.ok && !isHtmlResponse(workerRes)` nhu nhanh 5xx/HTML o dong 89-95. Neu workers.dev tra 5xx/429 hoac trang HTML loi khi origin chinh rot mang, client khong roi ve readOfflineApiResponse().
+3. [LOI I18N - src/lib/browser/native-back-button.ts:193]
+   - Thong bao thoat app tren Android dang hardcode tieng Viet `showToast('Nhấn Back lần nữa để thoát ứng dụng')` ca khi app dang chon tieng Anh.
+4. [RUI RO CACHE UNHASHED ASSETS - android/.../MainActivity.java:246-252, 289-299]
+   - Trong ban release (`!isDebug`), WebView dung `LOAD_DEFAULT`, nhung `shouldInterceptRequest()` tra header `Cache-Control: max-age=31536000, immutable` cho ca file JSON/manifest khong bam ten (`/offline-bundled-articles.json`, `/manifest.json`, `/offline-data/*`). Can kiem tra thuc te tren Android WebView xem HTTP disk cache co giu ban cu sau khi nang cap app hay khong.
+5. [RUI RO TREO MANG PLUGIN GOOGLE AUTH - scripts/patch-google-auth.mjs:265-279]
+   - `verifyToken()` dung `HttpURLConnection` goi toi endpoint verify cua Google nhung khong dat `setConnectTimeout()` / `setReadTimeout()`. Tuy nhien qua rà soát `rg` toan bo `src/`, khong co loi goi `GoogleAuth.refresh()` tu frontend hien tai (chi `initialize`, `signIn`, `signOut` trong `src/lib/browser/native-auth.ts`).
+6. [CHAT LUONG KIEM THU & BUILD CONFIG]
+   - android/app/build.gradle:56-59 dat `abortOnError false`, co nguy co bo qua loi Android Lint khi build release.
+   - ios/App/AppUITests/NativeGuestSmokeTests.swift:1185-1194 thu keo dong sheet Browse View (Picker) mot lan (dy 0.01 -> 0.94) khi nut Cancel khong phai accessibility element, khong co retry neu thao tac keo truot tren iOS 26.
+   - Diem da khac phuc tot so voi truoc: MainActivity.java:289,322 da co `.wav` (`audio/wav`) va `/fonts/`, `/vegan/`, `/practice-badges/`; DharmaPlaybackService.java:309-328 da tach `WAKE_MODE_LOCAL` cho file cuc bo va `WAKE_MODE_NETWORK` cho stream HTTP/HTTPS.
+
+Danh gia do muot tren MAY YEU (Android RAM 2-3 GB, chip tam thap/cu; iPhone doi cu A10-A12):
+- Tong quan: Cac tinh nang co ban (nghe Phap thoai cuc bo, doc kinh van ban ngan, chep kinh ngan, bo dem co ban) chay on vi app da tat phan lon `backdrop-filter`/animation tren `data-native-app='true'`/`data-performance='efficient'`, gioi han RosaryWater WebGL 30fps va dung `content-visibility: auto` o mot so danh sach. Tuy nhien, KHOI DONG LANH, MO THAO TAC DAU VA CAC MAN NANG VAN SE KHUNG / TON RAM TREN MAY YEU do 5 nhom nguyen nhan sau:
+1. Cold start nang va cho lau:
+   - `MainActivity.java:22` ep `STARTUP_MIN_READING_MS = 3000` (toi thieu 3 giay cho man chao); Android giai ma anh WebP full-size dong bo tren UI thread qua `BitmapFactory.decodeStream` trong `StartupArtworkView.java:79-115`; iOS khong co plugin native startup nen dung `#app-startup` HTML voi `filter: blur(26px)` (`src/app.html:107-110`).
+   - `index.html` preload `90` asset (~`1.22 MB` / `1247 KB`, chunk lon nhat `DbHtkyM6.js` `247 KB`).
+   - `+layout.svelte:378-388` khoi chay dong thoi: `startBuddhistCalendarWidgetSync` (tinh 400 ngay am duong trong `buddhist-calendar-widget.ts:106`), `startPracticeWidgetSync`, `startReminderSystemSync` -> `buildDurableReminderPlan` lap `1,416` to hop thang/ngay/nhuan (`practice-reminder-service.ts:531`) khong co fingerprint bo qua khi khong doi, va chay lai moi khi app tro lai foreground (`visibilitychange` o dong 736).
+   - Neu thiet bi tung tai it nhat 1 PDF offline, `retireBundledPdfBooks()` (`+layout.svelte:105`, `pdf-book-transition.ts:155-156`) import dong `offline-bundled-articles.json` (`chunks/G1tcGqfA2.js`, `1723 KB`) + `offline-content-versions.json` ngay sau khi mo app.
+2. Bundle route & JSON don le qua lon (ton RAM parse JS/GC pause tren chip yeu):
+   - Route `/tu-tap`: chunk `nodes/22.DeHpbg6m.js` nang `828 KB`; `/tu-tap/giai-mong`: `476 KB`; `/tu-tap/chep-kinh`: `331 KB`.
+   - `chunks/G1tcGqfA2.js` (`1723 KB`), `chunks/GBDNDXsK.js` (`901 KB`), `chunks/D2DslCX-.js` (`532 KB`), `chunks/BG6tiNOo2.js` (`513 KB`), v.v.
+   - Mot so tep JSON chuong sach trong `public/offline-data/chapters/` lon: `tt_kinh_tieu_bo.json` (`6806 KB`), `tuyen-tap-phap-facebook-quang-tu.json` (`5132 KB`), `tt_kinh_hoa_nghiem.json` (`4112 KB`), `tt_kinh_trung_bo.json` (`3519 KB`).
+3. Nguy co tran RAM / WKWebView Jetsam khi mo sach PDF hoac anh lon:
+   - Anh `assets/book-content/converted/268725c9641f94df2a94218a5103efe185f5229fdc7f7b4879624020ea9562ab.webp` nang `7470 KB` (`7.30 MB`), do phan giai `2575 x 5669` (~58 MB RGBA bitmap khi giai ma); co them 1 anh PNG `1453 KB` (`1277 x 1937`) va 1 WebP `1422 KB` (`1440 x 2037`), tong cong 57 file anh > 200 KB trong `ios/App/App/public`.
+   - `PdfCanvasReader.svelte:1362-1365, 1476-1479`: khi mo PDF offline hoac fallback full fetch, doc toan bo binary vao `ArrayBuffer` + `Uint8Array` trong JS heap (gioi han toi 80 MiB) truoc khi dua sang worker; `IntersectionObserver` giu `rootMargin: '800px 0px'` (nhieu canvas PDF do phan giai cao + DOM `TextLayer` song song).
+4. Khung hinh khi cuon / tuong tac / go tren CPU-GPU yeu:
+   - `PdfCanvasReader.svelte:1119-1138`: `onScroll()` chay dong bo tren moi su kien `scroll` (khong co `requestAnimationFrame` throttle), goi `pageAtReadingMarker()` quet vong lap `getBoundingClientRect()` qua cac trang PDF -> gay forced reflow.
+   - `library.css:64-77` va `ArticleCard.svelte` tren `/kinh-sach`: `kinh-sach/+page.svelte:517` render toan bo `filtered` (106 bai trong `offline-bundled-articles.json`) khong virtualize, moi card deu co `.art-cat-badge` va `.art-thumb::before` gan `backdrop-filter: var(--dialog-glass-filter)` (`blur(22px)`), CHUA duoc tat trong `interaction-performance.css` khi `data-native-app='true'` / `data-performance='efficient'`.
+   - `[data-dialog-glass]` (`dialog-glass.css:15`) va `.meditation-sound-sheet` / `.meditation-sound-sheet-backdrop` (`MeditationScreen.svelte:783, 810`) van giu `backdrop-filter` khi `data-performance='efficient'` (chi tat khi user tu tat motion `data-ui-motion='off'`).
+   - `RosaryScreen.svelte:348` va `MeditationScreen.svelte:306` van bat WebGL canvas (cong them `gl.finish()` luc khoi tao o `rosary-water.ts:107` va `box-shadow: 0 0 80px` / `drop-shadow(0 0 18px)` o `MeditationScreen.svelte:652-653`) mac dinh tren may yeu, chi tat khi nguoi dung tat thu cong hieu ung dong (`$uiMotion.effective`).
+   - `RichCopyEditor.svelte:231, 270`: khi `composing` ket thuc hoac thay doi noi dung chep kinh dai, `$effect` goi `JSON.stringify` mang runs/ghost.
+   - `global.css:152-173, 184-193`: bo chon rong `*::-webkit-scrollbar` va `:root[data-native-app='true']:has(...)`.
+5. Dung luong bo cai sat tran nguong Store:
+   - `build/` nang `185.18 MB` (1126 file), `android/app/src/main/assets/public/` va `ios/App/App/public/` deu `185.34 MB` (gom `.json` 68.46 MB, audio `.m4a`/`.mp3` ~35.58 MB, anh lon va font `PlaypenSans-Variable.ttf` 1.49 MB). Tuy duoi 200 MB nhung tren may gia re bo nho trong 32-64 GB van rat nang khi tai va cai dat.
+
+Ket luan & Huong xu ly tiep theo:
+- Khong thay doi code ung dung/native hay `tutam-main` trong phien nay.
+- Cho nguoi dung xem bao cao va quyet dinh co muon sua cac diem loi (dac biet `hooks.client.ts`, `native-back-button.ts`, sync lai Android assets, va cac diem nghẽn may yeu nhu tat WebGL/backdrop-filter theo `data-performance='efficient'`, throttle `PdfCanvasReader` scroll, nen anh `7.30 MB`, giam thoi gian cho/tai startup).

@@ -1,0 +1,53 @@
+export const mindfulCommunityCopy = {
+  vi: {
+    notificationUnavailable: 'Bài chia sẻ không còn khả dụng hoặc không thuộc tài khoản hiện tại.',
+    title: 'Cộng đồng tu học', repentance: 'Phát lồ sám hối', good: 'Tùy hỷ thiện lành', mine: 'Bài của tôi',
+    period: 'Thời gian bài chia sẻ', today: 'Hôm nay', all: 'Tất cả',
+    privacy: 'Chỉ hiển thị biệt danh cộng đồng, không hiển thị tên tài khoản, email hay ảnh đại diện cá nhân.',
+    loading: 'Đang tải…', empty: 'Chưa có bài chia sẻ.', disabled: 'Cộng đồng hiện chưa mở. Nhật ký riêng trên máy vẫn sử dụng được.',
+    unavailable: 'Máy chủ chưa sẵn sàng cho tính năng cộng đồng. Sổ quán chiếu riêng trên máy vẫn sử dụng được.',
+    guest: 'Đăng nhập để tùy hỷ, gửi lời nguyện và xem bài của mình.', offline: 'Đang ngoại tuyến. Vui lòng kết nối mạng để xem nội dung mới.',
+    failed: 'Chưa thực hiện được. Vui lòng thử lại.', retry: 'Thử lại', more: 'Xem thêm', pray: 'Gửi lời cầu nguyện', rejoice: 'Tùy hỷ công đức',
+    prayed: 'Đã gửi lời cầu nguyện', rejoiced: 'Đã tùy hỷ', prayers: 'Lời cầu nguyện', rejoices: 'Lời tùy hỷ',
+    select: 'Chọn lời mẫu', send: 'Gửi', cancel: 'Hủy', nickname: 'Biệt danh cộng đồng', noNickname: 'Hãy đặt biệt danh trong Sổ quán chiếu để tùy hỷ hoặc gửi lời nguyện.',
+    once: 'Mỗi người chỉ gửi một lần trên mỗi bài. Không có bình luận tự do.', delete: 'Gỡ bài', deleteTitle: 'Gỡ bài của tôi?',
+    deleteDescription: 'Bài này sẽ không còn hiển thị trên bảng tin. Nhật ký riêng trên máy được giữ nguyên.', close: 'Đóng',
+    deleteRejectedDescription: 'Bài bị từ chối sẽ được gỡ khỏi Bài của tôi. Nhật ký riêng trên máy được giữ nguyên.',
+    withdraw: 'Rút bài', withdrawTitle: 'Rút bài đang chờ duyệt?',
+    withdrawDescription: 'Bài sẽ rời hàng chờ duyệt. Nhật ký riêng trên máy được giữ nguyên.',
+    removeUnavailable: 'Bài này không còn ở trạng thái có thể rút hoặc gỡ.',
+    noReactions: 'Chưa có lời nguyện.', hidden: 'Bài đã được ẩn.',
+  },
+  en: {
+    notificationUnavailable: 'This post is no longer available or does not belong to the current account.',
+    title: 'Practice community', repentance: 'Repentance', good: 'Rejoicing in merit', mine: 'My posts',
+    period: 'Post period', today: 'Today', all: 'All',
+    privacy: 'Only community nicknames are shown, without account names, email addresses or personal avatars.',
+    loading: 'Loading…', empty: 'No posts yet.', disabled: 'The community is not available yet. Your private journal remains available on this device.',
+    unavailable: 'The server is not ready for the community feature. Your private journal remains available on this device.',
+    guest: 'Sign in to rejoice, send prayers and view your posts.', offline: 'You are offline. Connect to view new content.',
+    failed: 'Unable to complete this action. Please try again.', retry: 'Try again', more: 'Show more', pray: 'Send a prayer', rejoice: 'Rejoice in merit',
+    prayed: 'Prayer sent', rejoiced: 'Rejoiced', prayers: 'Prayers', rejoices: 'Words of rejoicing',
+    select: 'Choose a prayer', send: 'Send', cancel: 'Cancel', nickname: 'Community nickname', noNickname: 'Choose a nickname in your personal journal to rejoice or send a prayer.',
+    once: 'Each person can respond once per post. Free-text comments are not available.', delete: 'Remove post', deleteTitle: 'Remove my post?',
+    deleteDescription: 'This post will no longer appear in the feed. Your private journal on this device is kept.', close: 'Close',
+    deleteRejectedDescription: 'The rejected post will be removed from My posts. Your private journal on this device is kept.',
+    withdraw: 'Withdraw post', withdrawTitle: 'Withdraw this pending post?',
+    withdrawDescription: 'The post will leave the review queue. Your private journal on this device is kept.',
+    removeUnavailable: 'This post can no longer be withdrawn or removed.',
+    noReactions: 'No prayers yet.', hidden: 'This post is hidden.',
+  },
+} as const;
+
+const MINDFUL_REACTION_TEMPLATES_EN: Record<string, string> = {
+  'tam-bao': 'Namo Amitabha Buddha. May the Triple Gem bless you so karmic obstacles are eradicated and body and mind abide in peace.',
+  'bo-de': 'Rejoicing in your pure heart of repentance. May past faults cease completely and your Bodhi mind remain steadfast.',
+  'quan-am': 'May Greatly Compassionate Avalokiteshvara Bodhisattva bless you with growing merit and wisdom, never repeating past faults.',
+  'hoan-hy': 'Namo Joyful Treasury Bodhisattva — rejoicing in your wholesome merit.',
+  'thien-can': 'May your blessings be fulfilled and your wholesome roots ever grow.',
+};
+
+export function mindfulReactionTemplateText(templateId: string, fallbackText: string, isEn: boolean): string {
+  if (!isEn) return fallbackText;
+  return MINDFUL_REACTION_TEMPLATES_EN[templateId] ?? fallbackText;
+}

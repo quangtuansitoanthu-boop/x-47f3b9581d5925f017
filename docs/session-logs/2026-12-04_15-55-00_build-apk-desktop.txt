@@ -1,0 +1,15 @@
+15:58 +07, 04/12/2026 — Build Release APK đã ký ra Desktop và đo dung lượng app hiện tại.
+- Lệnh build: `.\gradlew.bat assembleRelease --no-daemon` (JDK 21 `C:\Users\Admin\.jdks\jbr-21.0.11`, chỉ assembleRelease, không bundleRelease AAB, không upload Play, không sửa `../tutam-main` hay Cloudflare).
+- Kết quả: BUILD SUCCESSFUL in 1m 16s.
+- File Desktop: `C:\Users\Admin\Desktop\TuTap-1.2.38-43.apk`
+- Định danh: `vn.quangtu.tutam`, `versionName='1.2.38'`, `versionCode='43'`.
+- Kiểm định:
+  + `apksigner verify --verbose`: PASS (APK Signature Scheme v2, 1 signer).
+  + `assets/public/_app/version.json` trong APK: `{"version":"1796365201044"}` (khớp bản sync mới nhất).
+  + SHA-256 khớp giữa `android/app/build/outputs/apk/release/app-release.apk` và `C:\Users\Admin\Desktop\TuTap-1.2.38-43.apk`: `D357461BED27D574FDB718F6486A9CC1EDEEFF4A5F9B7FA07739D21210BEF80D`.
+- Dung lượng thực tế:
+  + File APK cài đặt: 182.47 MiB (191.33 MB thập phân / 191,333,808 bytes).
+  + Tổng nội dung giải nén trong APK (~dung lượng cài ban đầu): 251.10 MiB (263.30 MB).
+  + Gói web iOS (`ios/App/App/public`, chưa nén): 244.43 MiB (256.30 MB).
+  + Phân bổ nén chính trong APK: `assets/public/assets` (72.34 MiB), `assets/public/dharma-journey` (57.17 MiB — 678 tranh 49 ngày), `assets/public/offline-data` (16.41 MiB nén / 65.54 MiB giải nén), `assets/public/covers` (12.45 MiB), `assets/public/images` (8.56 MiB), `assets/public/_app` (4.46 MiB), `res` (3.34 MiB), `vendor` (2.34 MiB), `fonts` (2.33 MiB), `classes.dex` (1.24 MiB).
+- Lưu ý: APK dùng để kiểm tra trực tiếp trên máy Android, chưa phát hành Store và chưa đổi `NATIVE_APP_UPDATES`.

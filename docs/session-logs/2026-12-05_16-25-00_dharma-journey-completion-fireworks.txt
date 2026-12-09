@@ -1,0 +1,14 @@
+SESSION HANDOFF LOG — 2026-12-05 16:45 +07:00
+Topic: Dharma Journey Completion Screen — Full-Screen Viewport-Locked Scroll-Following Gold & 7-Color Tinsel Fireworks (No Image Border Spin)
+
+1. CHANGES (0 HTTP API / 0 D1 / 0 SQL; 0 new dependencies; 0 hardcoded hex colors; zero artwork files touched)
+- Updated `src/lib/components/practice/dharma-journey/JourneyCompletionFireworks.svelte` (167 lines, Svelte 5 runes, SSR-safe): portals `<canvas>` directly to `document.body` (`position: fixed; inset: 0; 100vw/100dvw × 100vh/100dvh; pointer-events: none; z-index: 60`) so continuous Gold + 7-Color Tinsel (`ribbon`, `foil`, `star`) fireworks cover the ENTIRE visible viewport wherever the user scrolls on the conclusion page, plus a throttled passive `'scroll'` listener firing responsive bursts while scrolling; cleans up `canvasEl.remove()`, RAF, observers, and listeners on unmount.
+- Removed `.journey-completion-art-frame` spinning border and 4 corner stars from `JourneyReader.svelte` and `dharma-journey.css` so the Buddha completion painting remains clean and serene.
+- Updated TDD test `tests/unit/practice/dharma-journey-completion-fireworks.test.ts`.
+
+2. VERIFICATION
+- Vitest (5 Dharma Journey suites): 32/32 PASS.
+- `npm run check` (`svelte-check`): 0 errors, 0 warnings.
+- `npm run build:mobile`: Synced both iOS and Android.
+- Live Android `Pixel_7` GUI test + mandatory `.apk` cleanup.
+- Web `quangtu.vn`: NOT deployed.

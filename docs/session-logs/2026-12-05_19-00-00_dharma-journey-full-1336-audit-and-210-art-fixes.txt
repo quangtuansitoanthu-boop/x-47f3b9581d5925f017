@@ -1,0 +1,18 @@
+SESSION HANDOFF LOG — 2026-12-05 19:00 +07:00
+Topic: Dharma Journey (Tìm hiểu Phật pháp) — Full-Resolution 1,336-Image Visual Audit & 210 Verified Artwork Fixes (Paused at 495 Remaining on HTTP 429 Quota)
+
+1. SUMMARY OF CHANGES (0 HTTP API / 0 D1 / 0 SQL / 0 rows)
+- Completed full-resolution visual & content audit of all 1,336 images in `static/dharma-journey/art/` (1,335 scene images across 35 two-chapter slices + `vien-man-hanh-trinh.jpg`) against story prose, captions, Buddhist iconography, ancient Indian architecture, anatomy, and lineless classical oil-tempera painting style.
+- Fixed & atomically installed 210 verified 576x576 JPEG (q82) artworks into `static/dharma-journey/art/` and synced 1-to-1 base64 in `docs/previews/bon-canh-gap.html` and `docs/previews/cuoc-doi-duc-phat-ban-doc.html`:
+  - 3 user-highlighted anchor artworks: `roi-cung-tiep.jpg` (complete 4-legged white horse Kanthaka in carved-sandstone palace courtyard with tearful Channa & royal Prince Siddhartha), `roi-cung.jpg` (Sanchi-style North Gate + devas supporting hooves + Indra's parasol), `vien-man-hanh-trinh.jpg` (replaced black-outlined cartoon with lineless classical oil-tempera Buddha on golden lotus throne & golden lotus pond).
+  - 48 additional freshly generated & independently full-resolution visually verified Priority-1 artworks (including `a-nan-bat-nuoc.jpg`, `canh-1.jpg`, `d05-dan-roi.jpg`, `d01-voi-o-cong-thanh.jpg`, `di-mau-minh-hoa.jpg`, `xu-thich-ca-minh-hoa.jpg`, `d01-me-va-vien-ngoc.jpg`, `d01-me-va-vien-ngoc-minh-hoa.jpg`, `d01-loi-nhan-nguoi-chau-minh-hoa.jpg`, `thanh-dao.jpg`, `ma-vuong.jpg`, `phohien-*`, etc.).
+  - 159 full-resolution visually verified staged artworks promoted from `.artifacts/dharma-art-225-20261205/workers/`.
+- Added TDD regression suite `tests/unit/practice/dharma-journey-art-integrity.test.ts` enforcing 1,336 valid unique-SHA256 JPEGs, known-defect hash blacklist, 100% base64 parity across both preview HTMLs, and 100% SHA-256 parity across Android & iOS mobile bundles.
+- Saved full audit report and exact remaining 495-image queue (346 P1 + 149 P2) to `.artifacts/dharma-art-audit-20261205/remaining-493-queue.json` and `master-audit-report.json` so generation can resume immediately once `image-generator` quota resets (did NOT switch models per policy).
+
+2. VERIFICATION
+- Vitest (6 Dharma Journey suites): 36/36 PASS.
+- `npm run check` (`svelte-check`): 0 errors, 0 warnings.
+- `npm run build:mobile`: PASS — synced both Android (2,467 assets) and iOS bundles.
+- Android Studio `Pixel_7` (`emulator-5554`): installed debug build, verified launch, and deleted all generated test `.apk` files.
+- Web `quangtu.vn`: NOT deployed (Dharma Journey is Native-App-only and Web deployment requires explicit user approval).

@@ -1,0 +1,5 @@
+03/12/2026 — Chép kinh Android
+Ẩn cảnh báo khi tự đọc bản lưu máy chủ thất bại; có thể tiếp tục nháp trên thiết bị. Không đổi luồng Lưu thủ công.
+Dùng lại chỉ mục từ theo mảng đoạn nguồn với WeakMap và đối chiếu nội dung khi mảng đổi; không lưu nội dung người dùng trong chỉ mục. Tăng 0 HTTP/API/D1/SQL/rows.
+Pixel_7 WebView bản cài 1.2.37 (42), đo hàm nguồn trước/sau bằng CDP, 4 lượt làm nóng + 22 mẫu mỗi trường hợp. Địa Tạng phẩm 1, 6/400/750 từ: trung vị trước 24,7/23,2/28,6 ms, sau 1,9/7,0/12,6 ms. Phẩm 12: trước 8,5/12,5/18,4 ms, sau 0,3/5,4/10,1 ms. Không đo toàn luồng IME trên điện thoại thật. Không kiểm thử iOS native.
+npm test đạt (611 kiểm thử copying-editor, 4154 unit đạt/1 bỏ qua). Playwright runtime local rộng 375px: GET latest 503, không có banner, nội dung gõ lưu vào IndexedDB, đạt. npm run build:mobile đạt, đã xác minh mã cập nhật trong Android/iOS assets. Chưa tạo file cài đặt và chưa phát hành Store.

@@ -1,0 +1,22 @@
+Session Log — Dharma Journey Phase C (+526 Illustrations -> 2,002 Total, Min 3 per Scene)
+Timestamp: 2026-12-07 08:27 +07:00
+
+1. Summary of Changes
+- Generated, 100% visually inspected via read_file, and atomically installed +526 new Ajanta-mural tempera & gouache 576x576 JPEG illustrations into static/dharma-journey/art/.
+- Total Dharma Journey artwork library increased from 1,476 -> 2,002 unique SHA-256 JPEG files (2,001 scene artworks + 1 completion artwork vien-man-hanh-trinh.jpg).
+- Updated src/lib/domain/dharma-journey/course.json strictly by inserting picture blocks (and spacing one adjacent picture pair in suy-ngam-11/baka-an-than) without altering any prose, headings, terms, examples, or evidence — preserving 100% of existing .m4a audio speech fingerprints.
+- Updated tests/unit/practice/dharma-journey-content.test.ts (min 3 illustrations per scene, min 24 per day) and tests/unit/practice/dharma-journey-art-integrity.test.ts (2,002 unique SHA-256 JPEGs, preview HTML base64 parity, Android/iOS bundle parity).
+- Updated docs/previews/bon-canh-gap.html, docs/previews/cuoc-doi-duc-phat-ban-doc.html, and docs/APP_LOG.md.
+- No Svelte UI/CSS changes, no R2 pack loader changes yet, no Web quangtu.vn deployment.
+
+2. Verification Results
+- Zero-Gap Audit: {"missingPhase3":0,"totalArtOnDisk":2002,"days":70,"scenes":667,"sceneArtCount":2001,"scenesUnder3":0,"adjacentPictures":0,"daysUnder24":0}
+- Mobile Sync: `npm run build:mobile` -> exit 0 (Android & iOS synced separately, 3,163 SHA-256 verified resources).
+- Vitest Unit Suite: `npm run test:unit -- tests/unit/practice/dharma-journey-art-integrity.test.ts tests/unit/practice/dharma-journey-content.test.ts tests/unit/practice/dharma-journey-audio.test.ts tests/unit/practice/dharma-journey-progress.test.ts` -> 4 files / 37 tests PASS (14 progress + 13 audio + 6 content + 4 art-integrity).
+- Typecheck: `npm run check` -> 0 errors and 0 warnings.
+- Headless Android Pixel_7 Verification (projector-safe `-no-window -no-audio -no-boot-anim`, `-WindowStyle Hidden`):
+  - BOOT_COMPLETED=1
+  - gradlew.bat installDebug -> BUILD SUCCESSFUL (GRADLE_INSTALL_EXIT=0)
+  - am start -W -n vn.quangtu.tutam/.MainActivity -> Status: ok (LaunchState: COLD)
+  - FATAL_COUNT=0
+  - Headless emulator terminated (`emu kill`) and all generated .apk files immediately deleted (`REMAINING_APK_COUNT=0`).

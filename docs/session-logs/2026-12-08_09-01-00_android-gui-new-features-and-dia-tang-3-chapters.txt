@@ -1,0 +1,91 @@
+Session Log — 2026-12-08 09:01 +07:00
+Chủ đề: Kiểm thử trực quan các chức năng mới trên máy ảo Android Studio (Pixel_7 GUI) & Săn lỗi Chép kinh 3 phẩm Kinh Địa Tạng (Chữ mờ / Chữ thường)
+
+1. Yêu cầu & Ranh giới
+- Chạy máy ảo Android Studio Pixel_7 ở chế độ GUI hiển thị trực tiếp trên màn hình (KHÔNG -no-window, KHÔNG -wipe-data).
+- Kiểm thử trực quan toàn bộ các chức năng mới gần nhất (2026-12-06 -> 2026-12-08):
+  * Trang chủ & banner lóng lánh "Tìm hiểu Phật pháp cho người mới", modal native.
+  * Hành trình 70 ngày Tìm hiểu Phật pháp (35 gói R2 TJPACK01 1 gói = 2 chương, 2.002 tranh minh họa, giọng đọc & nhạc nền 20%, tự ẩn thanh tiến độ, Mục lục & dọn gói cũ, ảnh hoàn mãn Đức Phật Thích Ca).
+  * Kho Pháp thoại (100% Archive.org & R2 64/64 album, Video AI Kinh Địa Tạng .mp4 Archive.org + nút Back cứng Android lần 1 thoát toàn màn hình / lần 2 đóng album, tải offline + khớp cache key native).
+  * Trình đọc Kinh sách (tương phản nút .reader-resume-btn trên các nền giấy Trắng/Kem/Xám/Tím/Tối, dedupe /api/reading/progress).
+- Kiểm thử chuyên sâu & săn lỗi Chép kinh (/tu-tap/chep-kinh):
+  * Bước 1 Chọn kinh (5 bộ kinh gồm Kinh Kim Cang, 0 lỗi OS-PLUG-FILE-0008, nút Back cứng thoát sạch).
+  * Chép trọn 3 phẩm Kinh Địa Tạng (Phẩm 1, Phẩm 2, Phẩm 3 + kiểm tra ranh giới chia đôi block 19) ở cả 2 chế độ: Chép chữ mờ (ghost) và Chép chữ thường (normal).
+- Dọn sạch 100% file .apk sinh ra sau cài đặt/test, giữ cửa sổ Pixel_7 mở sẵn app vn.quangtu.tutam, không deploy Web quangtu.vn.
+
+2. Tiến trình
+- [09:01] Đã đọc docs/APP_LOG.md và nhật ký phiên gần nhất. Bắt đầu khởi động Pixel_7 GUI và chạy npm run build:mobile.
+
+3. Kết quả kiểm thử thực tế trên máy ảo Android Studio Pixel_7 GUI (09:05 – 09:24 +07:00)
+- Build & cài đặt:
+  * `npm run build:mobile`: PASS (exit 0, sync 1.219 tài nguyên Android SHA-256 + iOS).
+  * Khởi động `Pixel_7` GUI hiển thị trực tiếp (`emulator-5554`, tắt chế độ máy bay còn sót `AIRPLANE=1 -> 0`, `ping 1.1.1.1` ~38ms).
+  * `gradlew.bat installDebug` (JDK 21 `jbr-21.0.11`): BUILD SUCCESSFUL in 31s (`GRADLE_INSTALL_EXIT=0`).
+  * Đã xóa sạch `.apk` ngay sau cài đặt và xác minh lại cuối phiên: `REMAINING_APK_COUNT=0`.
+  * Trạng thái màn hình mặc định: `Physical size: 1080x2400`, `Physical density: 420`, `font_scale=1.0`.
+  * Logcat (`APP_PID=10420`): 0 FATAL, 0 AndroidRuntime crash, 0 Uncaught JS exceptions.
+  * Lưu ý môi trường máy ảo: ngày hệ thống máy ảo/host là `2026-12-08` nên một số kết nối HTTPS ra ngoài (Cloudflare/Archive.org chứng chỉ 90 ngày) gặp `net_error -202` trên WebView máy ảo; không phải lỗi code ứng dụng.
+
+- Phần 1 — Kiểm thử trực quan các chức năng mới (2026-12-06 -> 2026-12-08):
+  * Trang chủ (`/`): `isNative: true`, `overflowX: false`, 5 tab đáy, banner "Tìm hiểu Phật pháp cho người mới" chạy mượt hiệu ứng lóng lánh `journeySparkleSpin` + `journeyGlitterTwinkle`.
+  * Tìm hiểu Phật pháp (`/tu-tap/tim-hieu-phat-phap`): Chương 1 phát giọng đọc offline (`00:01 / 01:20`) + nhạc nền 20%, khay điều khiển 100% nút cao `44px` (`-10s` `46×44`, `+10s` `48×44` gọn 1 dòng); Mục lục hiển thị `Bộ nhớ ngoại tuyến trên máy: 27.5 MB`, nút `Dọn gói cũ đã học xong` và thẻ `Sẵn trong máy`; ảnh hoàn mãn Đức Phật Thích Ca `720×1080` hợp lệ.
+  * Kho Pháp thoại (`/phap-thoai`): hiển thị 61 album, mở `CÔ BA CHÁO GÀ DU ĐỊA NGỤC` và phát Track 1 trên mini-player không lỗi toast.
+  * Trình đọc Kinh sách (`/kinh-sach`): mở sách văn bản trong `ReaderBoundary` ổn định.
+
+- Phần 2 — Kiểm thử chuyên sâu & săn lỗi Chép kinh (`/tu-tap/chep-kinh`):
+  * Bước 1 Chọn kinh: đủ 5 bộ kinh (gồm `05 KINH KIM CANG BÁT NHÃ BA LA MẬT · 1 quyển`), 0 lỗi `OS-PLUG-FILE-0008`, nút Back cứng thoát sạch về `/tu-tap` không bật nhầm hộp thoại rời trang.
+  * Lượt 1 — Chép chữ mờ (`ghost`) trọn 3 phẩm Kinh Địa Tạng (`Phẩm 1`, `Phẩm 2`, `Phẩm 3`):
+    - Gõ sai chủ ý (`saiword`) -> hiện gợi ý `Cần gõ: KINH`, không làm lệch chữ mờ.
+    - Đổi phông chữ trong 5 font (`Playwrite VN`, `Playpen Sans`, `Bookerly`, `Mali (viết tay)`, `Patrick Hand`) -> độ lệch lớp chữ mờ và lớp gõ `dx=0, dy=0, dw=0`.
+    - Phẩm 1 (`Phẩm 2/15`, `12.661` ký tự, chia đôi `block 19`): `scrollTop=0`, `Rà soát` -> `"Đoạn này đã chép đúng bản kinh."` (`0` lỗi, chặn `autoAdvanceTimer` `600ms` khi hộp thoại đang mở, `outlineStyle=none`).
+    - Phẩm 2 (`Phẩm 3/15`, `4.260` ký tự): `Rà soát` -> `"Đoạn này đã chép đúng bản kinh."` (`0` lỗi).
+    - Phẩm 3 (`Phẩm 4/15`, `6.020` ký tự): `Rà soát` -> `"Đoạn này đã chép đúng bản kinh."` (`0` lỗi).
+    - Mục lục hiển thị đủ 3 dấu `✓` (`Phẩm 1 ✓`, `Phẩm 2 ✓`, `Phẩm 3 ✓`); mở lại Phẩm 1 giữ nguyên vẹn `12.616` ký tự trên `block 19`.
+  * Lượt 2 — Chép chữ thường (`normal`) trọn 3 phẩm Kinh Địa Tạng (`Phẩm 1`, `Phẩm 2`, `Phẩm 3`):
+    - Kết thúc lượt Chữ mờ -> mở lượt mới Chữ thường, test `Ẩn phím`/`Mở phím` (`inputmode="none"` <-> `"text"`).
+    - Nhảy thẳng từ Mục lục vào `PHẨM 1` (bỏ qua `Lời nguyện trước khi tụng kinh` ở đầu `block 19`), chép đủ `12.677` ký tự -> `.source-sync-stat` đạt `2780/2780 từ`, `Rà soát` báo `"Đoạn này đã chép đúng bản kinh."` (`0` lỗi, KHÔNG báo lỗi thiếu giả ở đầu `block 19`).
+    - Phẩm 2 (`4.254` ký tự): `.source-sync-stat` đạt `934/934 từ`, tự động chuyển phẩm sau `600ms` mượt sang Phẩm 3 (`Phẩm 4/15`).
+    - Phẩm 3 (`6.007` ký tự): cố tình gõ sai `lui ra.` -> `luii ra.` -> `.source-sync-stat` báo `1321/1322 từ`, `Rà soát` bắt chính xác `1 vị trí cần rà soát` (`Bạn gõ: luii / Kinh mẫu: lui`) -> bấm `Về chỗ cần sửa` nhảy đúng con trỏ -> sửa thành `lui` -> `Rà soát` báo `0` lỗi -> Mục lục hiển thị đủ 3 dấu `✓` (`Phẩm 1 ✓`, `Phẩm 2 ✓`, `Phẩm 3 ✓`).
+  * Không phát hiện lỗi code ứng dụng nào cần sửa; không thay đổi mã nguồn dự án và không deploy Web `quangtu.vn`.
+  * Đã gỡ `adb forward --remove-all` và giữ cửa sổ `Pixel_7` GUI mở sẵn app `vn.quangtu.tutam` cho người dùng tiếp tục xem.
+
+4. Xử lý điểm #1 theo yêu cầu người dùng (09:38 – 09:44 +07:00): Ẩn AudioMiniPlayer trong màn viết Chép kinh
+- TDD Red: Thêm test vào `tests/unit/practice/copying-ui-regression.test.ts` -> chạy `npm run test:unit -- tests/unit/practice/copying-ui-regression.test.ts` xác nhận 1 failed / 19 tests.
+- TDD Green: Sửa 2 dòng trong `src/routes/tu-tap/chep-kinh/+page.svelte` (thêm `.pt-mini-player,.pt-mp-restore-float` vào `shellElements` và CSS `:global(.copying-workspace-open ...)`).
+- Kết quả kiểm tra thật:
+  * `copying-ui-regression.test.ts`: 19/19 PASS.
+  * `npm run check`: 0 errors, 0 warnings.
+  * `npm run build:mobile`: exit 0, đồng bộ 1.219 tài nguyên SHA-256 Android & iOS (bootstrap `l23p9a`).
+  * `gradlew.bat installDebug` trên `Pixel_7` GUI: BUILD SUCCESSFUL in 45s (`GRADLE_INSTALL_EXIT=0`, `REMAINING_APK_COUNT=0`).
+  * Xác minh trực quan trên `Pixel_7` GUI (`verify-miniplayer-hidden-in-copying.mjs` + ảnh `19_copying_no_miniplayer_overlap.png`):
+    - Trước khi vào Chép kinh: `.pt-mini-player` `display=block, inert=false`.
+    - Trong màn viết Chép kinh (`copying-workspace-open=true`): `.pt-mini-player` `display=none, inert=true`, khung giấy sạch thoáng không bị đè.
+    - Sau khi thoát màn viết về Bước 1 (`copying-workspace-open=false`): `.pt-mini-player` tự hiện lại `display=block, inert=false`.
+  * Ngân sách: 0 HTTP API, 0 D1, 0 SQL. Đã cập nhật `docs/APP_LOG.md`, gỡ `adb forward --remove-all`, giữ cửa sổ `Pixel_7` GUI mở sẵn. Chưa deploy Web `quangtu.vn`.
+
+5. Nén ảnh bìa covers cho mobile & Tạo bản xem trước UI/UX Quản lý tải về (10:00 – 10:04 +07:00)
+- TDD Red -> Green `tests/unit/mobile-cover-optimization.test.ts`: 1/1 PASS.
+- `scripts/lib/mobile-assets.mjs` (`optimizeMobileCovers`) + `scripts/build-mobile.mjs`: nén ảnh bìa `<= 360x540` trong `build/covers/` trước khi tạo manifest SHA-256 (giữ nguyên `static/covers/` cho Web).
+- `npm run build:mobile`: exit 0; iOS covers `12.39 MB -> 3.43 MB` (giảm `8.96 MB`), Android covers `12.38 MB -> 6.42 MB` (giảm `5.96 MB`), đồng bộ 1.219 tài nguyên SHA-256.
+- Tạo bản xem trước UI/UX `docs/previews/ca-nhan-quan-ly-tai-ve.html` cho màn "Quản lý tải về" trong `/ca-nhan` (chờ người dùng duyệt trước khi code vào `src/`).
+
+6. Triển khai chức năng "Quản lý tải về" trong /ca-nhan (10:09 – 10:14 +07:00)
+- TDD Red -> Green `tests/unit/downloads-manager.test.ts` (5/5 PASS), cùng `remote-scripture-cache.test.ts` và `dharma-journey-packs.test.ts` (tổng 14/14 PASS).
+- Files: `src/lib/browser/{remote-scriptures,english-pack,downloads-manager}.ts`, `src/lib/i18n/downloads-manager.ts`, `src/lib/components/settings/DownloadsManagerPanel.svelte`, `src/routes/ca-nhan/+page.svelte`, `docs/previews/ca-nhan-quan-ly-tai-ve.html` (đã bỏ khung dữ liệu bảo vệ).
+- `npm run check`: 0 errors, 0 warnings.
+- `npm run build:mobile`: exit 0, đồng bộ 1.220 tài nguyên SHA-256 cho Android & iOS.
+- Ngân sách: 0 HTTP API, 0 D1, 0 SQL, 0 dependency mới. Đã cập nhật `docs/APP_LOG.md`. Chưa deploy Web `quangtu.vn`.
+
+7. Tối ưu D1 pt_player_sync & Mở "Tìm hiểu Phật pháp cho người mới" 100% online trên Web (10:28 – 10:45 +07:00)
+- Phần 1 (D1 `pt_player_sync`):
+  - `src/lib/browser/audio-player-controller.ts`: nâng chu kỳ sync nền khi đang nghe từ 30s -> 180s (`PERIODIC_REMOTE_SYNC_INTERVAL_MS`), giữ local save 2s và debounced 1,5s cho `pause`/`close`/`ended`, immediate cho `visibilitychange`/`pagehide`. TDD `audio-player-controller.test.ts`: 50/50 PASS.
+  - `migrations/0052-optimize-player-sync-triggers.sql`: thêm partial index `idx_player_sync_items_deleted`, tối ưu `player_sync_ingest_snapshot` bằng `prev_*` để chỉ upsert mục thay đổi, `NULLIF(..., '{}')`, chặn self-write lần 2 lên `pt_player_sync`, thu hẹp `library_update` trigger. TDD `runtime-services.test.js`: 58/58 PASS; `npm run test:migration`: 9/9 PASS (2 skipped).
+- Phần 2 (Tìm hiểu Phật pháp 100% online trên Web):
+  - `src/lib/server/http/public-media.ts`: mở allowlist `dharma-journey/art/[a-z0-9-]+\.jpg`.
+  - `src/lib/browser/{dharma-journey-packs,dharma-journey-audio}.ts`: thêm `ensureJourneyChapterOnline` + `journeyOnlineArtUrl` + `onlineOnly` stream Range vào RAM giới hạn 6 cảnh (`0` CacheStorage). TDD `dharma-journey-packs.test.ts` (13/13) & `dharma-journey-audio.test.ts` (13/13).
+  - Mở route & banner Web: `src/routes/tu-tap/tim-hieu-phat-phap/{+page.server.ts,+page.svelte}`, `JourneyReader.svelte`, `JourneySceneReading.svelte`, `JourneyAudioBar.svelte` (<= 200 dòng), `DharmaJourneyBanner.svelte`, `+page.svelte`, `PracticeCatalog.svelte`, `huong-dan/+page.svelte`, `master-shell.test.ts`.
+  - Tạo `scripts/deploy/upload-dharma-journey-ch1-r2.mjs` (chưa chạy lên production).
+- Production rollout đã hoàn tất (10:53 +07:00):
+  - R2: `node --use-system-ca scripts/deploy/upload-dharma-journey-ch1-r2.mjs` -> 56/56 file (42 `.jpg` + 14 `.m4a` Chương 1) verified `HEAD 200`.
+  - D1 backup (`2026-12-08T03-50-21-903Z-9ArTYl`, `144.322.578` bytes) + migration `0052-optimize-player-sync-triggers.sql` applied lên `quangtu-db` (verified `idx_player_sync_items_deleted`, `player_sync_ingest_snapshot`, `pt_player_sync_ingest_legacy_update`).
+  - Web deploy `quangtu-web` -> version `d55a33c8-96fc-4ebd-a669-40ea7a830107` @ `https://quangtu.vn` (smoke live PASS: `/` 200 `hasBanner=true`, `/tu-tap/tim-hieu-phat-phap` 200 `hasJourney=true`, `/ca-nhan` 200, `/phap-thoai` 200, `/api/app-version` 200, `media.quangtu.vn` art/audio 200, `pack-01` Range 206 `TJPACK01`).

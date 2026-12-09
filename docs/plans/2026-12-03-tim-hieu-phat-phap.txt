@@ -1,0 +1,738 @@
+TÌM HIỂU PHẬT PHÁP CHO NGƯỜI MỚI — KẾ HOẠCH & ĐỀ XUẤT UI/UX
+03/12/2026, Asia/Ho_Chi_Minh. Trạng thái: đã duyệt triển khai trong tutam-mobile, kiểm tra theo nhật ký phiên.
+
+1. MỤC TIÊU VÀ PHẠM VI
+Giúp người mới hiểu những nền tảng Phật pháp, nhận ra sinh–lão–bệnh–tử và tính vô thường, biết nguyên nhân của khổ và bắt đầu thực hành hướng đến giải thoát, nuôi dưỡng từ bi, lợi ích chúng sinh.
+Hành trình có 49 ngày. Trong mỗi ngày, người học đi qua từng cảnh rồi dành 24 giờ suy ngẫm trước khi mở ngày kế tiếp. Quản trị viên đăng nhập với vai trò đã được xác minh có thể xem toàn bộ ngay qua mục lục, với vị trí xem riêng.
+Thông điệp kết: “Nhận ra vô thường để trân quý hiện tại; bớt chấp trước, siêng tu giới–định–tuệ, nuôi lớn từ bi và cùng hướng đến giải thoát.” Giải thích rõ buông chấp không phải bỏ trách nhiệm gia đình, công việc hay chăm sóc sức khỏe.
+
+2. LỐI VÀO VÀ ĐIỀU HƯỚNG
+Trang chủ: banner Tìm hiểu Phật pháp cho người mới đặt ngay sau Thỉnh kinh và pháp bảo; mục cùng tên trong nhóm Hướng dẫn & Lịch tu tập dẫn tới cùng tuyến /tu-tap/tim-hieu-phat-phap. Tiến độ lưu tại thiết bị theo người đọc.
+Lần đầu vào hành trình, người đọc xem lời giới thiệu Đức Phật, Phật giáo và lời mời của Quang Từ trên màn mở đầu riêng. Bấm “Bắt đầu tìm hiểu” để vào cảnh đầu ngày 1. Trong ngày học, người đọc đi qua từng cảnh có tranh và chữ, đến lời mời tự suy ngẫm rồi chờ 24 giờ trước chặng kế tiếp. Khi quay lại từ Trang chủ hoặc Tu tập, người đã bắt đầu có thể tiếp tục từ vị trí đã lưu.
+
+3. KHUNG MỖI BÀI
+Mỗi cảnh đặt một trích đoạn kinh cạnh tranh minh họa, ghi rõ tên kinh, quyển/phẩm và trang–dòng hoặc số đoạn. Chọn đoạn có diễn biến rõ, dịch sáng nghĩa, dùng […] cho chỗ lược. Mọi màn suy ngẫm có nội dung giáo pháp cũng phải dẫn kinh.
+Phía trên mỗi màn có “Quay lại” để trở về màn vừa xem. Dưới mỗi cảnh và lời nhắc suy ngẫm có ba nút theo thứ tự “Cảnh trước”, “Mục lục”, “Cảnh tiếp theo”. Mục lục liệt kê các cảnh theo ngày và tôn trọng tiến độ trong chế độ học. Không ép lướt nhanh hay dùng thời gian chờ giả.
+Cuối mỗi bài có một câu hỏi mở về cảm nhận, gắn với cảnh vừa đọc. Người học tự suy ngẫm. Mở màn cuối ngày lần đầu sẽ bắt đầu 24 giờ chờ, không cần nhập hay gửi câu trả lời.
+Tóm tắt một ý mang về; tên bài ngày sau và điều kiện mở khóa. Trong ngày có thể tiếp tục đọc dở hoặc ôn bài cũ, không mở thêm bài mới.
+
+4. HÀNH TRÌNH 49 NGÀY
+Ngày | Chủ đề | Các cảnh | Câu suy ngẫm
+1 | Từ vườn Lâm-tỳ-ni đến cuộc sống trong cung | Quê hương và song thân · Viên ngọc trong lòng bàn tay · Đản sinh tại vườn Lâm-tỳ-ni · Vì sao chư thiên vui đến thế? · Giọt nước mắt của tiên A-tư-đà · Lời dặn mang ra khỏi cửa cung · Di mẫu nuôi Thái tử · Buổi học chữ của Thái tử · Con voi đứng trước đường đi · Nước rưới trên đầu người kế vị · Dưới cây Diêm-phù · Thái tử thành hôn · La-hầu-la, con của Thái tử | Sau khi xem và đọc hết câu chuyện đản sinh, lời tiên A-tư-đà dặn cháu và những năm Thái tử lớn lên giữa dòng họ Thích-ca thì bạn có cảm nghĩ gì?
+2 | Bên ngoài cửa thành | Ba tòa cung điện · Dưới chiếc lọng trắng · Thái tử xin ra vườn · Người già ngoài thành · Sợi tóc nằm trong bàn tay vua · Điều nhà vua gửi lại trong rừng xoài · Bốn khu vườn bên ngoài bốn cửa · Gặp người bệnh · Không ai biết người bệnh từ đâu đến · Sợi tơ sen và núi Tu-di | Sau khi xem và đọc hết hai chuyến đi gặp người già, người bệnh và chuyện sợi tóc bạc trong tay vua Makhādeva thì bạn có cảm nghĩ gì?
+3 | Điều khiến Thái tử muốn lên đường | Lời dặn trước chuyến đi cửa tây · Đoàn người đưa tang · Người bạn được vua gửi theo · Hai lời thưa về cùng một chuyến đi · Lần này vua cho con đi ngựa · Gặp vị Tỳ-kheo · Những người đứng xa đã thấy gì? · Lời Thái tử xin xuất gia · Bốn điều người cha không thể ban · Bảy ngày canh cổng | Sau khi xem và đọc hết câu chuyện đoàn đưa tang ở cửa tây, vị tu sĩ ở cửa bắc và lời Thái tử xin vua cha cho xuất gia thì bạn có cảm nghĩ gì?
+4 | Rời cung tìm thầy | Người đi tìm điều mình chưa có · Thái tử rời cung · Lời gửi về hoàng cung · Tấm áo mượn lòng tin của đàn nai · Các ông mong được quả gì? · Lời nhà vua gửi đến dưới gốc cây · Nhà vua đi bộ lên sườn núi · Đi tìm pháp dứt sinh tử · Lời mời chia nhau chăm sóc học chúng · Lời mời của Uddaka | Sau khi xem và đọc hết câu chuyện Thái tử rời nhà, gặp các ẩn sĩ, trả lời sứ giả của vua cha và học với hai vị thầy rồi tiếp tục tìm đường giải thoát thì bạn có cảm nghĩ gì?
+5 | Bên sông Ni-liên-thiền | Một nơi vừa đủ để tinh tấn · Tìm lửa trong ba khúc gỗ · Gắng sức đến vậy, vì sao thân chưa an? · Những giọt nước đậu · Bên sông Ni-liên-thiền · Vì sao phải sợ niềm vui ấy? · Bát cháo sữa · Cỏ làm tòa ngồi · Ma vương đến dưới cội cây · Tiếng đàn rơi khỏi tay Ác ma | Sau khi xem và đọc hết câu chuyện bên sông Ni-liên-thiền, từ ba khúc gỗ, những ngày khổ hạnh đến bát cháo sữa và cuộc đối đáp với Ma vương thì bạn có cảm nghĩ gì?
+6 | Đêm thành đạo, hội Hoa Nghiêm và mười hai nhân duyên | Trước khi hướng tâm đến ba minh · Ba canh đêm thành đạo · Nhận ra việc cần làm đã xong · Dưới cội bồ-đề trong Kinh Hoa Nghiêm · Tiếng kệ giữa hội chúng Chủ Dược · Bảy ngày dưới cội bồ-đề · Mười hai nhân duyên · Khổ hình thành thế nào? · Thế nào mới xứng gọi là Bà-la-môn? · Mái che giữa cơn mưa trái mùa · Bốn chiếc bát từ bốn phương · Hai người xin nương tựa | Sau khi xem và đọc hết câu chuyện đêm thành đạo, pháp hội Hoa Nghiêm, mười hai nhân duyên và những người tìm đến Đức Phật trong những ngày đầu thì bạn có cảm nghĩ gì?
+7 | Vườn Nai · Tứ diệu đế và Bát chánh đạo | Lời thỉnh dưới cây đa · Người rẽ sang đường khác · Thuyết pháp ở vườn Nai · Tứ diệu đế · Bốn sự thật về khổ · Bát chánh đạo · Tám điều cùng tu tập · Người hiểu pháp ở vườn Nai · Năm người bạn nghe Kinh Vô Ngã Tướng · Đôi hài để lại ngoài chỗ ngồi · Người cha lần theo dấu con · Bữa cơm tại ngôi nhà Da-xá đã rời · Sáu mươi người, mỗi người một đường | Sau khi xem và đọc hết buổi thuyết pháp ở vườn Nai và câu chuyện đôi hài đưa cả gia đình Da-xá đến gặp Đức Phật thì bạn có cảm nghĩ gì?
+8 | Tăng đoàn và những người thân | Trước vua, Ca-diếp đứng dậy · Nhà vua dâng vườn Trúc Lâm · Lời hẹn của hai người bạn · Lời trách trên đường thành Vương Xá · Dưới bóng cha, đứa trẻ xin phần thừa kế · Tịnh Phạn nói về nỗi lòng người cha · Chiếc gương của La-hầu-la · Điều người quản tượng nhìn thấy · Người dì đứng ngoài cổng · Thiện Sinh lễ sáu phương · Ai sẽ ở lại chăm người bệnh? | Sau khi xem và đọc hết chuyện các gia đình đón nhận Tăng đoàn, điều vua Tịnh Phạn xin cho cha mẹ và lần Đức Phật tự tay chăm người bệnh thì bạn có cảm nghĩ gì?
+9 | La-hầu-la học nơi mặt đất | Câu hỏi trên đường khất thực · Người ghé qua gốc cây · La-hầu-la học nơi mặt đất · Nước rửa sạch cả những gì người ta ngại chạm · Ngọn lửa, cơn gió và khoảng trống · Khi lòng nổi giận thì nuôi dưỡng điều gì? · Khi thở vào, khi thở ra · Sống gần người hiền có còn biết quý nhau? · Mang tấm ngồi vào rừng Andhavana · Câu trả lời dưới tán rừng | Sau khi xem và đọc hết những lần La-hầu-la học nơi đất nước lửa gió, tập biết hơi thở và theo cha vào rừng để tự mình thấy con đường giải thoát thì bạn có cảm nghĩ gì?
+10 | Người cày ruộng và người chăn bò bên sông Mahī | Thửa ruộng của người ôm bát · Hạt giống của người tu · Bát cháo người cày ruộng mang đến · Bên dòng nước không có sinh vật · Nồi cơm chín bên sông Mahī · Cánh đồng cỏ và chiếc bè · Người đã cùng mình chung sống · Sợi dây lau mới bện · Khi nước tràn cả chỗ đất cao · Ai vui vì đàn bò, ai lo vì đàn bò? | Sau khi xem và đọc hết chuyện người cày Bhāradvāja hỏi về mùa gặt của người tu và gia đình Dhaniya tìm thầy trong cơn mưa bên sông Mahī thì bạn có cảm nghĩ gì?
+11 | Hai bài kinh về dấu chân voi | Cuộc gặp bên chiếc xe trắng · Nhìn theo dấu chân voi · Dấu đường trong đời người xuất gia · Đến chỗ tự mình biết · Vết chân đủ rộng · Chỗ một lời nặng chạm tới · Khi nước chẳng còn ướt đầu ngón chân · Ngọn lửa dừng lại ở đâu? · Chiếc lá quạt cuối mùa hạ · Khi nào khoảng trống được gọi là nhà? | Sau khi xem và đọc hết cuộc đi tìm dấu chân voi của Jāṇussoṇi và lời Xá-lợi-phất dẫn các thầy từ dấu chân lớn đến những điều kiện làm nên một nỗi khổ thì bạn có cảm nghĩ gì?
+12 | Những con vật được thả khỏi đàn tế | Bên những trụ tế · Hạt giống đến tay dân cày · Ba lần có thể tiếc của · Lễ vật đặt xuống, không con vật nào bị giết · Bốn phía quanh hố tế · Những con vật được thả khỏi đàn tế · Tấm vải vừa được gột sạch · Khi trời vừa tàn đêm · Từ trên lầu nhìn xuống con đường · Lời hỏi thăm sau bảy ngày | Sau khi xem và đọc hết câu chuyện Cứu-la-đàn-đầu thả đàn vật, tự tay cúng dường và xin theo Phật trong hai bản kinh thì bạn có cảm nghĩ gì?
+13 | Hai bàn tay rửa cho nhau | Người trên lầu gọi xuống · Người thầy ngại mất danh tiếng · Có thể bớt điều nào? · Ai sẽ đáp thay thầy? · Nếu đó là người cháu của tôi · Hai bàn tay rửa cho nhau · Khi người con trưởng giả nghe pháp · Lời chào từ trên xe · Chuyện ruộng đất và việc buôn bán · Một chỗ ngồi trong bữa ăn | Sau khi xem và đọc hết cuộc gặp Chủng Đức bên hồ, lời chào từ trên xe và chuyện Subha học về lòng rộng rãi thì bạn có cảm nghĩ gì?
+14 | Ngọn lửa của mỗi người | Người được cử đi mới mười sáu tuổi · Những người mẹ trong nhà Bà-la-môn · Cùng xuống một dòng sông · Ngọn lửa của mỗi người · Đứa con giống bên nào? · Giữa hai anh em, mời ai trước? · Người khách cầm gậy vàng · Có thể nhớ tới bảy đời chăng? · Hai người bạn cùng đi hỏi · Giọt nước trên lá sen | Sau khi xem và đọc hết lời Assalāyana đáp bên những ngọn lửa, chuyện bảy ẩn sĩ và cuộc gặp của hai người bạn trong rừng Icchānaṅgala thì bạn có cảm nghĩ gì?
+15 | Đứa trẻ trên đầu gối vương tử và lời nói lành | Câu hỏi có hai lưỡi móc · Sau khi Đức Phật đặt bát xuống · Đứa trẻ trên đầu gối vương tử · Còn lời người ta thích nghe thì sao? · Vương tử hiểu cỗ xe của mình · Khi nói về một việc làm · Điều có thật mà chưa nên kể · Để người bên kia kịp nghe · Bảy cách gọi một cái bát · Người đứng lên đọc kệ | Sau khi xem và đọc hết chuyện Vô Úy với em nhỏ trên đầu gối, lời dạy về chiếc bát và những câu kệ Vangīsa xin đọc thì bạn có cảm nghĩ gì?
+16 | Bó cỏ cháy và dòng sông Hằng | Khi ai đó chê người mình quý · Khi chiếc xe ngựa đã sẵn sàng · Người đến chăm rừng cây · Buổi sáng người giúp việc dậy trễ · Nếu thiếu chiếc y đã mong · Chiếc xẻng và mặt đất · Người cầm màu vẽ lên trời · Bó cỏ cháy và dòng sông Hằng · Chiếc túi đã thuộc mềm · Lời dặn về chiếc cưa | Sau khi xem và đọc hết lời Đức Phật dạy Phagguna, chuyện Kāli thử lòng bà chủ và những ví dụ về giữ tâm từ khi gặp lời khó nghe thì bạn có cảm nghĩ gì?
+17 | Từ lòng mẹ đến câu hỏi về dòng sông | Khi có người góp ý · Một bữa ăn vừa đủ · Chừa một chỗ cho cánh bướm · Qua khỏi tầm mắt · Giữ lòng khi trái ý · Vòng tay của người mẹ · Từ ngọn cây xuống tận mặt đất · Cho đến khi còn thức · Tấm vải trước khi xuống màu · Trong bát có gạo thơm · Dòng sông nào gột được việc ác? · Người hỏi đường ra sông xin ở lại tu | Sau khi xem và đọc hết bài học tâm từ nơi xóm gốm và cuộc gặp của Đức Phật với người muốn tắm sông để gột nghiệp thì bạn có cảm nghĩ gì?
+18 | Bảy ngày rời ngôi và tiếng reo giữa rừng | Khi nào xong việc đồng áng? · Điều kiện của người mẹ · Bảy năm rút còn bảy ngày · Những món trang sức gói trong tấm áo · Món quà treo trên cành cây · Xin cho người thợ cạo xuất gia trước · Tiếng reo của người từng làm vua · Các thầy đem chuyện đến hỏi Phật · Phía trong những lớp cửa thành · Lòng nhẹ như con thú rừng | Sau khi xem và đọc hết chuyện Bhaddiya hẹn bạn bảy ngày, cùng người thợ cạo đi xuất gia rồi cất tiếng reo an lạc giữa rừng thì bạn có cảm nghĩ gì?
+19 | Voi rừng và những người bạn biết sống cùng nhau | Đức Phật rời vườn Ghosita · Chỗ nước uống đã vẩn đục · Con voi rời đàn dưới gốc cây sa-la · Ngọn cỏ còn nguyên, dòng nước đã trong · Ba lần xin dừng cuộc tranh cãi · Lời kệ trước khi lên đường · Một chỗ ngồi cho khách bộ hành · Người giữ vườn chưa nhận ra khách · Khi một người không nhấc nổi ghè nước · Giữ một con chim trong tay | Sau khi xem và đọc hết niềm vui của voi ở rừng, cuộc tranh cãi tại Kosambī và cách ba vị tỳ-kheo san sẻ với nhau từ một ghè nước đến việc tu định thì bạn có cảm nghĩ gì?
+20 | Bát cơm, tấm y và hạnh biết đủ của Đại Ca-diếp | Sau bảy ngày trong hang Pipphali · Bát cơm từ ngôi nhà người thợ dệt · Khi người thợ dệt được gọi đúng tên · Lời vui bay lên từ Vương Xá · Người bộ hành tìm thấy thầy · Chiếc áo gấp tư bên đường · Bàn tay giữa khoảng không · Sau khi người nghe đã vui · Khi chiếc bát trở về rỗng · Vì người còn chưa đến | Sau khi xem và đọc hết chuyện người thợ dệt dâng cơm, buổi Đại Ca-diếp đổi y với Đức Phật và lý do vị trưởng lão già vẫn muốn mang tấm áo vải gai thì bạn có cảm nghĩ gì?
+21 | Tiếng tụng của Soṇa và lời thỉnh cầu từ miền Avanti | Ba lần xin rời nhà · Ba mùa mưa mới đủ mười thầy · Mang lời thăm hỏi đến Kỳ Viên · Tiếng tụng khi trời gần sáng · Năm vị ở miền biên địa · Những dấu móng bò trên nền đất · Tấm y chưa đến tay người nhận · Nước tràn vào lòng thuyền · Đàn cá giữa vũng nước cạn · Người đệ tử nhớ một đêm ở Kỳ Viên | Sau khi xem và đọc hết hành trình của Soṇa, những lời thỉnh cầu cho người tu miền xa và các câu kệ thầy đã gìn giữ thì bạn có cảm nghĩ gì?
+22 | Visākhā ở Đông Viên và tám điều xin được làm | Visākhā đến Đông Viên khi tóc còn ướt · Nếu cả Xá-vệ đều là con cháu · Bao giờ áo và tóc mới khô? · Một buổi sáng khác ở Đông Viên · Lời mời cho sáng hôm sau · Hai lần trở về từ Kỳ Viên · Hai bữa cơm ở hai đầu đường · Phần ăn của người ngồi bên giường · Tấm vải cho người xuống bến · Một người từng ghé Xá-vệ | Sau khi xem và đọc hết chuyện Visākhā để tang người cháu, việc bà phải đợi nhà vua và tám cách bà xin chăm lo người đang tu học thì bạn có cảm nghĩ gì?
+23 | Từ người mang gươm đến người giữ cửa nhà Upāli | Người chạy theo sau · Khi nhà vua xuống xe · Ba tấm y đã đủ · Người mang chiếc bát vỡ trở về · Một lần đến bên giường bệnh · Món quà người khách để lại · Bữa ăn vẫn dành cho khách cũ · Người giữ cửa nhà Upāli · Vòng hoa từ nhiều bông khác nhau · Bāhiya xin học giữa buổi khất thực | Sau khi xem và đọc hết chuyện Aṅgulimāla gặp vua Ba-tư-nặc, những cuộc đối đáp bên giường bệnh, ở vườn xoài và trên đường khất thực thì bạn có cảm nghĩ gì?
+24 | Từ mũi tên chưa rút đến ngọn lửa đã tắt | Những điều thầy vẫn muốn biết · Có ai từng hẹn điều ấy chăng? · Khi mũi tên còn chưa rút · Việc đang chờ ngay trước mắt · Một người khách ở Kỳ Viên · Khi cả bốn cách trả lời đều vướng · Cỏ khô và củi nuôi lửa · Ngọn lửa ấy đã về phương nào? · Cái còn lại trong thân cây · Lời nhắn gửi các bạn đồng tu | Sau khi xem và đọc hết chuyện Māluṅkyaputta bên mũi tên chưa rút và hành trình của Vacchagotta từ câu hỏi về ngọn lửa đến ngày tự chứng giải thoát thì bạn có cảm nghĩ gì?
+25 | Người đi tìm một nơi để hỏi | Lời dặn của một người thân thuở trước · Sáu lần tìm thầy · Một chỗ ngồi cho người còn nghi · Người đi tìm một nơi để hỏi · Ai đã thực sự tắm sạch? · Con voi trong câu hỏi của Sabhiya · Qua những thửa ruộng của đời · Nhìn đến tận gốc sợi dây · Lần này người khách đứng lên để tạ ơn · Bốn tháng, dù bốn năm | Sau khi xem và đọc hết hành trình tìm thầy của Sabhiya, những câu hỏi trong rừng trúc và lời xin ở lại tu học của ông thì bạn có cảm nghĩ gì?
+26 | Lời gọi bên bờ sông | Hai người bạn, hai người thầy · Những người đã có học trò · Người đứng đầu hàng đã thấy chưa? · Thấy được vầng trăng · Người con gái ở làng nào? · Chiếc thang ở ngã tư · Lời gọi bên bờ sông · Ai đang giữ người ấy bên bờ? · Hỏi đường một người lớn lên trong làng · Tiếng tù và đi khắp bốn phương | Sau khi xem và đọc hết chuyện hai người bạn hỏi đường đến Phạm thiên, những ví dụ bên sông và lời dạy về bốn tâm rộng lớn thì bạn có cảm nghĩ gì?
+27 | Người đầu tiên đứng dậy | Bóng nắng ngoài thành Vương Xá · Người đầu tiên đứng dậy · Chiếc áo vỏ cây · Người ăn ít có thể còn vướng điều gì? · Phần cơm người khác được cho · Tự tay mình và bàn tay người khác · Lòng người ngồi dưới gốc cây · Dấu vết của những đời đã qua · Lời xin nương tựa của Ni-câu-đà · Các ông cứ giữ vị thầy của mình | Sau khi xem và đọc hết cuộc gặp của Ni-câu-đà với Đức Phật, chuyện bát cơm, những lớp khổ hạnh và lời dặn về vị thầy cũ thì bạn có cảm nghĩ gì?
+28 | Tiếng đàn và những câu hỏi của Đế Thích | Ngọn núi sáng lên một màu lửa · Bài hát của Ban-giá-dực · Lời thăm gửi lại bên cửa · Người từng dâng cơm áo · Ba người nghe cùng một lời nhắc · Tiếng đàn trước hang núi · Có niềm vui nên nuôi lớn · Đế Thích tự trả lời về mắt và tai · Hai lần vui của một vị Thiên chủ · Lời cảm ơn trên đường trở về | Sau khi xem và đọc hết chuyện tiếng đàn của Ban-giá-dực, lời nhắc của Cù-di và hai niềm vui mà Đế Thích kể với Đức Phật thì bạn có cảm nghĩ gì?
+29 | Cánh chim tìm bờ và người chỉ đường | Ba lần thưa với Đức Phật · Một người thấy, một người nghe kể · Người nhồi bột trong thau đồng · Một câu hỏi đi qua nhiều tầng trời · Khi Đại Phạm thiên nắm lấy tay thầy · Cánh chim tìm bờ · Lời thưa của người hớt tóc · Nếu hoa lợi trong làng chỉ dành cho một người · Người nhổ cỏ trên ruộng dưa của người khác · Người được kéo lên bờ đất vững | Sau khi xem và đọc hết lời Đức Phật giảng cho Kiên Cố qua cánh chim tìm bờ và câu chuyện người hớt tóc đưa Lô-hi-gia đến với lời dạy thì bạn có cảm nghĩ gì?
+30 | Đức Phật thu phục Phạm thiên Baka và một cuộc gặp khác | Cõi trời mà Baka tin là vĩnh viễn · Điều Phạm thiên đã quên · Tiếng kệ giữa chỗ trống · Lời ngăn Đức Phật dạy người · Baka hỏi về việc lành mình từng làm · Chiếc thuyền trên sông Hằng và người học trò Kappa · Một vị Phạm thiên khác nhìn lên · Bốn người học trò đến từ Kỳ-đà · Bây giờ hiền giả còn nghĩ như trước chăng? · Lời nhắn mang về cõi Phạm thiên | Sau khi xem và đọc hết cuộc đối đáp, lần thử ẩn thân và tiền kiếp của Baka, cùng chuyện một vị Phạm thiên khác gặp Đức Phật và bốn người học trò thì bạn có cảm nghĩ gì?
+31 | Bước chân của vị vua già | Người ở lại khi hội chúng đã về · Lời hẹn với cha mẹ · Con đường từ Kỳ Viên trở lại quê nhà · Người nhận ra ông bên bát cháo cũ · Sau tấm màn là phần gia tài · Một chuyến du ngoạn đổi hướng · Bước chân của vị vua già · Khi bàn chân đặt trượt chỗ · Những người đứng quanh giường vua · Nếu có người từ bờ bên kia trở về | Sau khi xem và đọc hết hành trình Raṭṭhapāla từ hội chúng ở quê nhà đến cuộc trò chuyện với vua Koravya về tuổi trẻ, cơn đau, gia tài và miền đất bên kia biển thì bạn có cảm nghĩ gì?
+32 | Người khách ở nhà thợ gốm | Người khách ở nhà thợ gốm · Ngồi nghe mà chưa biết tên Thầy · Điều có thể nhận ra ngay trong thân · Khoảng trống trong một hơi thở · Vì sao chỗ hai que chạm nhau lại nóng? · Miếng vàng trong tay người thợ · Đứng trước một nơi có thể ở rất lâu · Khi chẳng còn ai châm thêm dầu · Thứ không mọc lại từ gốc cũ · Lời xin lỗi trong xưởng gốm | Sau khi xem và đọc hết đêm Pukkusāti nghe pháp trong xưởng gốm, từ ví dụ hai que gỗ, miếng vàng và ngọn đèn dầu đến lúc nhận ra Thầy rồi đi tìm y bát thì bạn có cảm nghĩ gì?
+33 | Điều A-nan ngỡ đã thấy rõ | Điều A-nan ngỡ đã thấy rõ · Muốn gỡ một cuộn chỉ rối · Lần theo điều kiện của già chết · Từ muốn có đến phải canh giữ · Trước khi một lời làm ta buồn · Một câu hỏi về đứa trẻ trong thai · Cái tôi mà mỗi người vẽ ra · Nếu niềm vui chính là tôi · Có nơi nào để ở mãi không? · Lúc A-nan đứng về phía người thực hành | Sau khi xem và đọc hết cuộc đối thoại của A-nan về già chết, tranh chấp, sự hình thành đời sống, cảm giác ta nhận là mình và những chỗ tâm có thể buông thì bạn có cảm nghĩ gì?
+34 | Lời gửi gắm trong Kinh Địa Tạng | Vì mẹ, Đức Phật nói pháp ở cung trời Đao Lợi · Người con gái đứng trước tượng Phật · Câu hỏi bên bờ biển nghiệp · Những người mang hương hoa đến hội · Hai người bạn làm vua · Bữa cơm của Quang Mục · Đứa trẻ chưa đầy ba ngày · Lời nguyện vượt khỏi một mái nhà · Ra khỏi đường hiểm · Đức Phật gửi gắm người mới gieo chút thiện lành | Sau khi xem và đọc hết chuyện người con gái Bà-la-môn, hai vị vua, Quang Mục cứu mẹ và lời Đức Phật gửi gắm người lạc đường cho Địa Tạng thì bạn có cảm nghĩ gì?
+35 | Kinh Đại Thừa Công Đức Tạo Tượng Phật | Sân hiên vắng bóng người · Khúc gỗ thơm trên vai nhà vua · Con trâu đi tìm cỏ nước · Món thưởng người thợ để lại · Đế Thích hỏi về lòng ganh · Bảy ngày nữa sẽ được gặp lại · Người lễ từ trong phòng · Pho tượng trước mặt Đức Phật · Khi người tạo tượng còn một món nợ · Vì sao Đức Phật thị hiện cơn đau? | Sau khi xem và đọc hết chuyện vua Ưu-đà-diên tạo tượng, buổi đón Phật trở về và lời Ngài giảng về việc bồi hoàn, thị hiện bệnh để độ sinh thì bạn có cảm nghĩ gì?
+36 | Lắng nghe và thăm bệnh | A-nan nhìn ra ngoài cửa giảng đường · Hai câu hỏi bên một quả chuông · Nhịp chày lọt vào giấc ngủ · Khi con cũng nhớ mẹ · Khi tiếng trống đã im · Văn-thù đến thăm người bệnh · Trong căn nhà trống, khách ngồi nơi đâu? · Những cánh hoa trên áo · Đến lượt vị chủ nhà · Bữa cơm cả hội cùng ăn | Sau khi xem và đọc hết chuyện tiếng chuông của La-hầu-la, lời dạy của các vị Bồ-tát và cuộc thăm bệnh có hoa trời, sự im lặng cùng bát cơm thơm trong nhà Duy-ma-cật thì bạn có cảm nghĩ gì?
+37 | Ánh sáng trên núi Bổ Đà Lạc Ca | Hội chúng trên núi Bổ Đà Lạc Ca · Khi các cõi đều thành sắc vàng · Ai vừa làm các cõi bừng sáng? · Lời xin nói chú Đại Bi · Nhà có người biết thương nhau · Một người lạ giữa núi sâu · Khi người chặn đường biết xót thương · Lời nhắn gửi người có quyền mở cửa ngục · A-nan xin một cái tên để nhớ · Vị Phật xưa trở lại trong hình tướng Bồ-tát | Sau khi xem và đọc hết chuyện vầng sáng trên núi, người chỉ đường giữa rừng, lời dặn nhà vua và lai lịch Quán Thế Âm mà Đức Phật kể cho A-nan thì bạn có cảm nghĩ gì?
+38 | Lời nguyện nghìn tay nghìn mắt và phẩm Phổ Môn | Lời nguyện nghìn tay nghìn mắt · Người vẫn vui khi được nghe lại · Trước câu chú đầu tiên · Đà-la-ni mang dáng vẻ nào? · Nếu có một người trên thuyền cất tiếng · Một người lên tiếng trước cả đoàn · Một lần lễ lạy nặng bao nhiêu? · Người đến nói pháp có thể là một em bé · Chuỗi ngọc Vô Tận Ý tháo khỏi cổ · Người đứng dậy sau bài kệ | Sau khi xem và đọc hết lời nguyện nghìn tay nghìn mắt, câu chuyện đoàn người buôn và hai phần chuỗi ngọc trong phẩm Phổ Môn thì bạn có cảm nghĩ gì?
+39 | Thiện Trụ đi tìm sự giúp đỡ | Tiếng gọi giữa đêm · Điều Đế Thích nhìn thấy khi định tâm · Đế Thích đưa Thiện Trụ đến vườn Cấp Cô Độc · Hào quang trở về, Đức Phật cất lời · Viên ngọc không dính bụi · Một ngôi tháp ở chỗ đường giao nhau · Ngước nhìn một lá phướn · Một nắm cát cho người thân đã khuất · Bảy ngày Thiện Trụ thọ trì · Trở lại tạ ơn | Sau khi xem và đọc hết chuyện Đế Thích đi cùng Thiện Trụ, lời Phật về bảo châu, ngôi tháp và lá phướn, cùng ngày Thiện Trụ trở lại tạ ơn thì bạn có cảm nghĩ gì?
+40 | Cơm cho người đói, áo cho người rét | Lời thỉnh dưới cây tiếng nhạc · Ánh sáng tới chỗ người ta đang đứng · Người bệnh biết nương vào đâu? · Người phía sau cánh cửa ngục · Cơm cho người đói, áo cho người rét · Bàn tay từng nắm chặt · Nếu mặt trời thành lạnh · Người nhà bên giường bệnh · Điều người thân có thể làm · Lời nguyện của các vị Dược-xoa | Sau khi xem và đọc hết cuộc gặp ở thành Quảng Nghiêm, mười hai lời nguyện Dược Sư, câu hỏi của A-nan và những người phát tâm giúp kẻ bệnh thì bạn có cảm nghĩ gì?
+41 | Vị vua rời ngôi báu | Những người nghe chuyện ở núi Kỳ-xà-quật · Người bạn đến trước lời mời · Điều A-nan nhận ra ở núi Kỳ-xà-quật · Đức Phật nhắc đến hoa Ưu-đàm · Đi qua những danh hiệu Phật thuở trước · Vị vua rời ngôi báu · Trong bài kệ đầu tiên Pháp Tạng nhìn thấy gì? · Nếu chính mình phải đi qua chỗ khốn khổ · Người đem đấu ra múc biển · Nhìn cho kỹ trước khi chọn | Sau khi xem và đọc hết câu hỏi của A-nan trên núi Kỳ-xà-quật và chuyện vị vua rời ngôi, thưa nguyện rồi cầu học nơi Đức Thế Tự Tại Vương thì bạn có cảm nghĩ gì?
+42 | Pháp Tạng nói lời nguyện của mình | Năm kiếp suy xét · Pháp Tạng nói lời nguyện của mình · Khi hai người nhìn nhau · Tiếng pháp từ một cõi xa · Người ở phương xa có thể gửi lòng về đâu? · Ai sẽ đến vào buổi cuối đời? · Người muốn đi tiếp để giúp chúng sinh · Nhìn một cõi khác như soi mặt trong gương · Pháp Tạng hứa làm người cho · Hoa rơi sau lời kệ | Sau khi xem và đọc hết những lời Pháp Tạng nguyện cho người ở mười phương, ước mong làm người rộng cho và trận mưa hoa sau lời kệ thì bạn có cảm nghĩ gì?
+43 | Từ lời nguyện Pháp Tạng đến cuộc gặp giữa hai cõi | Người cất tiếng hỏi thăm trước · Có gì trong tay, đem giúp người · Pháp Tạng nay ở đâu? · Câu A-nan hỏi thay người đời sau · Ngọn đèn của người ở lại nhà · Một lễ về phương tây · Hai bên cùng trông thấy nhau · Điều Di-lặc hỏi về đóa sen và cung điện · Vị vương tử trong phòng báu · Hoa rơi lúc pháp hội khép lại | Sau khi xem và đọc hết con đường Pháp Tạng đã đi, lời thỉnh của A-nan và câu chuyện Di-lặc nghe về căn phòng báu thì bạn có cảm nghĩ gì?
+44 | Lời dạy ở Kỳ Viên và lời thỉnh của Vi-đề-hi | Từ Kỳ viên nói về cõi Cực Lạc · Những vạt áo đựng hoa lúc sáng sớm · Ai đang nói pháp trong tiếng chim? · Một danh hiệu giữa giờ phút chia tay · Sau bảy lớp cửa thành Vương Xá · Hai người đứng ra can gián · Lúc hoàng hậu ngẩng đầu lên · Cõi nước bà muốn hướng về · Có việc bắt đầu ngay trong nhà · Vầng mặt trời ở cuối ngày | Sau khi xem và đọc hết lời Phật dạy ở Kỳ Viên và câu chuyện hoàng hậu Vi-đề-hi hướng về Cực Lạc từ nơi bị giam trong cung thì bạn có cảm nghĩ gì?
+45 | Từ lời hỏi Bát-nhã đến những cuộc gặp ở hội Pháp Hoa | Một câu hỏi sau buổi khất thực · Ba lần chuyển pháp luân trong Kinh Giải Thâm Mật · Lời thọ ký cho Xá-lợi-phất · Người cha trước ngôi nhà lửa · Người nhà đến đón mà con bỏ chạy · Chiếc áo vải thô bên cửa sổ · Ai sẽ nhận những kho của này? · Trong ngôi tháp có ai lên tiếng? · Một nửa chỗ ngồi trong tháp báu · Viên ngọc trong tay cô bé tám tuổi · Ba lần trao gửi lời kinh | Sau khi xem và đọc hết lời dạy về bố thí, chuyện người cha tìm lại con, hai đức Phật ngồi chung tòa và Long nữ dâng châu trong hội Pháp Hoa thì bạn có cảm nghĩ gì?
+46 | Từ lời hỏi của nhà vua đến vườn xoài Tỳ-xá-ly | Đêm vua A-xà-thế gặp Phật · Điều nhà vua thưa trước lúc ra về · Nhà vua sai người lên núi · Chỗ ngồi trong giảng đường · Xá-lợi-phất và người gác cổng · Ghè nước và ngọn đèn trong nhà nghỉ · Tên một cửa thành bên bờ sông · Một tấm gương cho người ở lại · Một lời mời không đổi lấy vàng · Lời mời ở vườn xoài | Sau khi xem và đọc hết những cuộc gặp của vua A-xà-thế, đại thần Vũ-xá, người làng ven sông và Am-bà-bà-lê trên đường Đức Phật đi qua thì bạn có cảm nghĩ gì?
+47 | Từ mùa mưa cuối đến bờ sông Kakutthā | Sau cơn bệnh ở làng Veḷuva · Buổi nghỉ trưa ở điện Cāpāla · Lần thỉnh cầu của Ma · Dưới mái giảng đường Đại Lâm · Cái nhìn cuối về Tỳ-xá-ly · Khi có người nói mình từng nghe Phật dạy · Bữa cơm của Cunda · Bát nước bên đường · Hai chiếc áo màu vàng · Người ngồi trông bên bờ Kakutthā | Sau khi xem và đọc hết chuyện mùa mưa cuối, cuộc chia tay Tỳ-xá-ly, lời dặn đối chiếu Pháp, cùng những người săn sóc Đức Phật trên đường thì bạn có cảm nghĩ gì?
+48 | Những người kịp đến rừng sa-la | Hai cây sa-la ở Câu-thi-na · Người cầm quạt bước sang bên · Những nơi còn có thể tìm đến · Ngôi tháp ở chỗ bốn đường gặp nhau · A-nan khóc bên cột cửa · Niềm vui của người đến gặp A-nan · Kinh thành xưa dưới chân rừng · Từng gia đình đến thăm Thầy · Người còn một điều muốn hỏi · Khi Thầy không còn ở đây | Sau khi xem và đọc hết chuyện người cầm quạt, những lời Đức Phật dành cho A-nan, các gia đình Mạt-la và người đệ tử cuối cùng thì bạn có cảm nghĩ gì?
+49 | Lời cho đời sau và cuộc tiễn đưa ở Câu-thi-na | Khi người đời sau muốn gìn giữ lời kinh · Viên ngọc nhà vua để lại sau cùng · Vì sao Ngài nguyện thành Phật ở cõi Ta-bà? · Khi Ngài ra khỏi tầng thiền thứ tư · Hai người bạn thức qua phần đêm còn lại · Sáng hôm sau ở giảng đường người Malla · Đoàn tiễn đưa đi ngang thành · Bông hoa theo người đi ngược chiều · Giàn hỏa chưa bén lửa · Tám phần xá-lợi | Sau khi xem và đọc hết lời gửi đời sau trong Kinh Pháp Hoa, bản nguyện trong Kinh Bi Hoa và cuộc tiễn đưa Đức Phật cho đến khi chia xá-lợi thì bạn có cảm nghĩ gì?
+
+Đề cương học sâu sau hành trình, dành cho giai đoạn biên tập tiếp theo. Trong bản 49 ngày, người đọc đã gặp Tứ diệu đế và Bát chánh đạo tại vườn Nai, mười hai nhân duyên sau khi Đức Phật thành đạo, cùng những ví dụ về nghiệp, tái sinh và cõi Phạm thiên.
+• Vô thường: mọi pháp hữu vi đều biến đổi | một chiếc lá qua các mùa | trân trọng một người thân bằng hành động
+• Khổ: sinh, già, bệnh, chết; chia lìa và mong cầu không được | các cảnh sống nhẹ nhàng | gọi tên một nỗi khổ mà không tự trách
+• Tứ diệu đế: khổ, nguyên nhân, sự chấm dứt và con đường | bốn ô một tình huống đời thường | nhận ra một ham muốn đang gây căng thẳng
+• Bát chánh đạo: tám mặt của một con đường | tám nhánh liên kết giới–định–tuệ | chọn một mặt để chú ý hôm nay
+• Chánh kiến và Chánh tư duy | cùng sự việc, cách nhìn và ý định khác nhau | dừng trước một ý nghĩ gây tổn hại
+• Chánh ngữ, Chánh nghiệp, Chánh mạng | lời nói, hành động và nghề nghiệp | nói một lời chân thật, có ích
+• Chánh tinh tấn, Chánh niệm, Chánh định | chăm cây, nhận biết hơi thở | thực tập hơi thở tự nhiên hai phút
+• Năm giới và đời sống người cư sĩ | năm cảnh giữ gìn không làm hại | chọn một hành vi cần giữ gìn; không ghi nhận thành thọ giới chính thức
+• Nghiệp: tác ý thể hiện qua thân, lời và ý | ý định → hành động → ảnh hưởng | xem lại ý định trước khi nói
+• Nhân–duyên–quả: không phải định mệnh | hạt giống, đất, nước và chăm sóc | thay đổi một điều kiện để giảm điều bất thiện
+• Duyên khởi: vì cái này có nên cái kia có | chuỗi phản ứng từ tiếp xúc đến bám víu, dạng giản lược | dừng một phản ứng nóng giận
+• Luân hồi và tái sinh trong giáo lý Phật giáo | dòng nhân duyên tiếp nối, không vẽ linh hồn bất biến | thấy giá trị của hành động thiện hiện tại
+• Tam giới: Dục giới, Sắc giới, Vô sắc giới | sơ đồ có nhãn rõ, hình là biểu trưng | nhận ra cõi trời cũng chưa phải giải thoát
+• Các nẻo tái sinh và vũ trụ quan truyền thống | bản đồ biểu trưng sáu nẻo theo cách trình bày đã chọn | nuôi lòng thương thay vì sợ hãi hoặc phán xét
+• Vô ngã và buông chấp | thân–cảm thọ–nhận biết biến đổi, ví dụ giản dị | nhận biết “đang có giận” thay vì đồng nhất mình với giận
+• Từ bi và tâm nguyện lợi ích chúng sinh | giúp người trong đời sống thường ngày | làm một việc tử tế không mong đáp trả
+• Giải thoát là hướng đi; bắt đầu thời khóa phù hợp | con đường, ngọn đèn, hành giả trong đời sống | chọn một việc tu tập đang có trong app để duy trì
+
+5. CHUẨN NỘI DUNG VÀ HÌNH ẢNH
+Nguồn cho nội dung học của cả 49 bài là kinh điển. Chỉ sử dụng trích đoạn đã xác định được văn bản, vị trí, bản dịch và quyền sử dụng. Tranh, nhan đề biên tập và nhãn điều hướng được thể hiện riêng.
+Nghiệp không là định mệnh, không quy mọi bệnh tật hay tai nạn thành lỗi đời trước. Không mô tả Niết-bàn như một cõi trời, cái chết hoặc sự hủy diệt bản thân. Tái sinh không được giải thích bằng một linh hồn bất biến. Tâm nguyện độ sinh được diễn đạt là nuôi từ bi và giúp người phù hợp khả năng.
+Trước khi đưa vào bản chạy: lập bảng trích đoạn kinh từng cảnh; người am hiểu Phật học duyệt thuật ngữ và nội dung; người dùng duyệt lời và hình. Đối chiếu bản dịch Việt phù hợp và quyền sử dụng; không sao chép nguyên văn bản dịch/ảnh chỉ vì có trên Internet.
+Phong cách tranh thống nhất: minh họa mềm, tôn kính, nhân vật rõ cử chỉ, cảnh đời thường dễ nhận biết; màu hài hòa với nền kem/vàng của app. Mỗi tranh phục vụ một ý học, không chỉ trang trí. Chữ là HTML khi triển khai; không nhúng lời giảng vào ảnh. Có mô tả thay thế; có thể hiểu ý chính ngay cả khi ảnh chưa tải.
+Không dùng hình tra tấn/địa ngục gây sốc để thuyết phục người học. Sơ đồ thế giới có chú thích tên kinh có vũ trụ quan được minh họa. Nguồn của trích kinh lưu nội bộ, không chèn link vào thân bài kinh/nghi thức.
+
+6. MỞ KHÓA THEO NGÀY — ĐỀ XUẤT ĐỂ DUYỆT
+Bài đầu mở ngay. Khi người đọc đi hết các cảnh và đến lời nhắc suy ngẫm lần đầu, lưu thời điểm hoàn tất. Bài kế chỉ mở sau đủ 24 giờ (86.400.000 ms) kể từ thời điểm đó. Hiện giờ mở cụ thể và cho đọc lại ngay trong thời gian suy ngẫm.
+Đồng hồ hiển thị giờ, phút và giây từ mốc hoàn thành đã lưu. Khi mở lại, người học thấy thời gian còn lại hoặc lời mời đi tiếp. Ngày cuối khép lại hành trình. Mở bản mặc định để thử tất cả ngày; thời gian thử và thời gian học được lưu riêng.
+Chưa chọn “đặt lại toàn bộ về bài 1 khi bỏ một ngày”, vì gây mất tiến độ không cần thiết. Không có nút bỏ qua khóa hoặc xem trước toàn văn bài chưa mở; tiêu đề các bài vẫn nhìn được để biết lộ trình.
+Đồng hồ lùi: không làm giảm bài đã học, không tính lại một ngày đã ghi. Đồng hồ nhảy tới/đổi thiết bị: offline chỉ có thể chống sai lệch thông thường, không thể chống gian lận tuyệt đối. Nếu yêu cầu thời gian máy chủ/chống gian lận hoặc đồng bộ nhiều thiết bị, cần duyệt phạm vi riêng vì tăng HTTP/backend; không tự dùng D1 hoặc backend chung.
+
+7. UI/UX VÀ TRẠNG THÁI
+Giữ shell/header/bottom navigation hiện có. Một hành động chính trên mỗi màn; không điểm thưởng, bảng xếp hạng, pháo giấy hay huy hiệu chứng ngộ.
+Ba hướng để chọn: “Bài hôm nay” ưu tiên ảnh và nút bắt đầu; “Lộ trình từng ngày” ưu tiên danh sách tuyến tính; “Một ý mỗi trang” ưu tiên trải nghiệm đọc minh họa. Cùng bộ nội dung, cùng khóa ngày và cùng nhận diện Tu Tập. Ảnh khái niệm là đề xuất, không phải ảnh app đã chạy.
+Mobile khoảng 375–390px một cột. Desktop đề xuất danh sách ngày bên trái, vùng đọc giới hạn chiều rộng bên phải. Hai cột chỉ dành cho tính năng mới này, không lan sang các trang khác. Giữ safe area và cỡ chạm >=44px; bài đọc dùng font-reader, UI dùng font-app thực tế từ tokens. Nguồn tokens hiện dùng system/San Francisco dù tài liệu cũ còn ghi Be Vietnam Pro; không tự đổi font.
+Sáng: bg #fafaf8, card #fff, text #1c1a15, gold #c8963e, on-gold #24180c. Tối: bg #15120d, card #1c1812, text #ede8df; đọc gold theo token theme thật. Chỉ đối chiếu nguồn token, không tạo bảng màu khác trong app.
+Các trạng thái phải thể hiện trong prototype sau lựa chọn: chưa bắt đầu; đang đọc dở; hoàn thành hôm nay/chờ ngày sau; bài chưa mở ghi lý do; đã học mở ôn lại; hoàn thành lộ trình; offline có gói; thiếu/hỏng ảnh vẫn có chữ; lỗi lưu không báo hoàn thành giả; loading ngắn nếu thực sự có.
+Nhãn gợi ý: “Hôm nay, mình học một điều nhỏ”; “Bài tiếp theo mở lúc [giờ, ngày]”; “Bạn vẫn giữ toàn bộ bài đã học”; “Tiến độ đang lưu trên thiết bị này”. Đồng hồ đặt dưới câu suy ngẫm, không hiệu ứng và không thêm nút.
+
+8. DỮ LIỆU, CHI PHÍ VÀ TÍCH HỢP SAU DUYỆT
+Ưu tiên nội dung/ảnh đóng offline theo owner hiện có. Tiến độ tối thiểu có schemaVersion, courseVersion, lessonId ổn định, bước đang đọc, thời điểm đến màn suy ngẫm và ngày hoàn thành theo VN, ngày hoạt động hợp lệ; tách theo principal bằng storage owner hiện có, giữ dữ liệu khách/tài khoản riêng, không tự gộp khi login. Không thêm dependency. Chưa chọn đồng bộ cloud hoặc nhắc lịch mới.
+Ngân sách ước tính tăng thêm: native mở thẻ/lộ trình/bài/lưu/ôn/qua ngày = 0 HTTP API, 0 D1, 0 SQL, 0 rows đọc/ghi nếu toàn bộ nội dung/ảnh đóng gói. Web tải module/file nội dung/ảnh tĩnh theo cache, nên có HTTP file tĩnh; vẫn 0 HTTP API và 0 D1 cho chức năng. Không polling. Không fetch lại theo mỗi bước hoặc mỗi lối vào. Hai lối vào dùng một tiến độ.
+Có 499 cảnh và 678 tranh minh họa. Mỗi ngày có 2.211–2.601 tiếng lời kể (tách theo khoảng trắng, chỉ tính đoạn chính). Bản trước có tổng 32.109 tiếng cho 49 ngày.
+Owner dự kiến cần đọc đầy đủ trước code: src/routes/+page.svelte; src/routes/tu-tap/+page.svelte và component catalog thực tế; route tính năng mới; domain học/mở khóa; browser storage/principal-storage, storage-contract và calendar-day-rollover; i18n owner Việt/Anh; offline pack/asset pipeline. Chưa đổi contract endpoint hoặc dữ liệu tu tập hiện có.
+Không sửa tutam-main/backend dùng chung, không migration; nếu sau này cần phải nêu file, tác động và xin phép riêng. Dùng lại log rà main 2026-12-03, không rà lại trong ngày. Điểm main được ghi hôm nay liên quan editor chép kinh, không phù hợp để tự đưa vào tính năng này.
+
+9. TRÌNH TỰ THỰC HIỆN SAU DUYỆT
+A. Chọn hướng thiết kế và chốt 49 bài/quy tắc ngày liên tục.
+B. Làm prototype riêng theo hướng đã chọn: lối vào hai trang, lộ trình, đủ một bài mẫu, lời nhắc suy ngẫm và trạng thái chờ đủ 24 giờ; mobile/desktop và sáng/tối. Người dùng duyệt luồng và nội dung mẫu; chưa đưa vào app trong bước này.
+C. Biên tập toàn bộ 49 bài, bảng nguồn/quyền sử dụng và tranh từng bước; duyệt giáo lý và minh họa trước phát hành.
+D. Triển khai tối thiểu vào tutam-mobile theo bản được duyệt; giữ IDs/tiến độ, tránh sửa logic công cụ cũ. Không thêm điểm thưởng hoặc phần phụ.
+E. Kiểm tra core mở khóa, ngày VN, đọc dở, khóa ngày hai lối vào, qua ngày/foreground, đồng hồ lùi, nghỉ nhiều ngày, offline, ảnh lỗi, storage lỗi, đổi principal và nội dung version cũ. Kiểm tra mobile375px/desktop, light/dark, chữ lớn, bàn phím/focus, Back Android và safe area iOS theo rủi ro.
+F. Gate theo AGENTS.md, build web rồi build:mobile/sync Android+iOS tuần tự sau khi thật sự sửa app; kiểm hash assets cả hai nền tảng. Không tạo APK/AAB/IPA nếu chưa được yêu cầu định dạng tương ứng. Browser/mockup không là bằng chứng native thật; thiếu thiết bị phải ghi chưa kiểm chứng.
+
+10. NGUỒN ĐÃ ĐỌC Ở BƯỚC LẬP KẾ HOẠCH
+Thiết kế: getdesign.md; docs/design-guidelines.md; src/lib/styles/tokens.css; src/routes/+page.svelte; src/routes/tu-tap/+page.svelte. Đã xem ảnh home-light-375 ngày28/10/2026 trong docs/audit-evidence; ảnh này chỉ làm tham chiếu shell/nhận diện cũ, không chứng minh giao diện hiện tại.
+Học nguyên tắc từ Read You, commit d2b979ccad9a3e54b9499929a9dc2824578b0fd9, app/src/main/java/me/ash/reader/ui/page/adaptive/ArticleListReadingPage.kt: đã đọc source list/detail, width và Back; đề xuất mobile một vùng đọc, desktop danh sách–bài đọc. Đây là suy luận thiết kế từ source, chưa chạy app Read You; không sao chép code hoặc asset.
+https://github.com/ReadYouApp/ReadYou/blob/d2b979ccad9a3e54b9499929a9dc2824578b0fd9/app/src/main/java/me/ash/reader/ui/page/adaptive/ArticleListReadingPage.kt
+SN56.11 (Chuyển pháp luân): Trung đạo, Tứ diệu đế, Bát chánh đạo. https://accesstoinsight.org/tipitaka/sn/sn56/sn56.011.than.html
+AN6.63: tác ý và nghiệp qua thân–lời–ý. https://accesstoinsight.org/tipitaka/an/an06/an06.063.than.html
+SN36.21: không quy mọi cảm thọ/đau bệnh chỉ cho nghiệp quá khứ. https://accesstoinsight.org/tipitaka/sn/sn36/sn36.021.than.html
+Nguồn kỹ thuật và tài liệu thiết kế phục vụ công tác biên tập. Với nội dung giáo pháp, áp dụng danh mục kinh văn bên dưới.
+
+BẢN DUYỆT TIỂU SỬ, GIÁO LÝ VÀ PHÁP HỘI · 49 NGÀY
+Bản tương tác docs/previews/bon-canh-gap.html; bản đọc liền docs/previews/cuoc-doi-duc-phat-ban-doc.html. Thêm ?che-do=hoc để thử khóa từng cảnh và chu kỳ 24 giờ.
+Trật tự: T279 phẩm 1 đặt hội Hoa Nghiêm ngay khi thành Chánh giác; SN 56.11 ghi buổi đầu thuyết pháp ở vườn Nai. Việc nhóm Phương đẳng, Bát-nhã, Pháp Hoa tham khảo cách phân giáo Thiên Thai (https://www.nichirenlibrary.org/en/dic/Content/F/75), không xác nhận ngày tháng chính sử. DN 16 là trục cho đoạn hành trình cuối. Bi Hoa T157 quyển 6, 9 hồi tưởng lời nguyện thời Bảo Tạng, đặt trước cảnh nhập Niết-bàn cho người đọc liên hệ bản nguyện độ sinh. Pháp Hoa phẩm An Lạc Hạnh nói về đời sau.
+Tranh Baka theo hình tượng Phạm thiên Đông Nam Á tại https://art.thewalters.org/object/54.2555/ . MN 49 ghi cuộc đối đáp, không tả số đầu hay số tay. Kinh Đại Thừa Công Đức Tạo Tượng Phật trong app, quyển thượng và hạ, diễn tiến bốn cảnh: vua Ưu-đà-diên tạo tượng, dâng tượng, Di-lặc hỏi việc bồi hoàn, Ba-tư-nặc hỏi vì sao Phật thị hiện đau bệnh. Kinh Đại Bi, Vô Lượng Thọ, Phật Đảnh Tôn Thắng dùng đúng bản trong app. Kinh A Di Đà T366 và Kinh Bi Hoa T157 dùng bản Hán CBETA khi chưa tìm được quyển độc lập trong thư viện đóng gói.
+
+Ngày 30 đối chiếu lời kinh theo từng cảnh. Hai tranh Baka ở cung điện và cây như ý thuộc phần chú giải Papañcasūdanī cho MN 49. https://epitaka.org/en/book/Ps-i/9.-brahmanimantanikasuttava%E1%B9%87%E1%B9%87an%C4%81-2828
+
+Nguồn quản trị theo ngày và cảnh
+Ngày 1 · Từ vườn Lâm-tỳ-ni đến cuộc sống trong cung
+xu-thich-ca | Quê hương và song thân | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://suttacentral.net/snp3.1 | https://suttacentral.net/snp3.1/pli/ms#18.1 | https://suttacentral.net/dn14/pli/ms#1.12.22
+d01-me-va-vien-ngoc | Viên ngọc trong lòng bàn tay | static/offline-data/chapters/tt_kinh_trung_bo.json#12772 | https://suttacentral.net/mn123/vi/minh_chau
+lam-ty-ni | Đản sinh tại vườn Lâm-tỳ-ni | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0625a17 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0626b06
+d01-tieng-nhac-tren-troi | Vì sao chư thiên vui đến thế? | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://suttacentral.net/snp3.11/vi/minh_chau
+asita | Giọt nước mắt của tiên A-tư-đà | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0627b23 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0627b19
+d01-loi-nhan-nguoi-chau | Lời dặn mang ra khỏi cửa cung | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://suttacentral.net/snp3.11/vi/minh_chau
+di-mau | Di mẫu nuôi Thái tử | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0627c18
+learning-letters | Buổi học chữ của Thái tử | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0628a11 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0628a09
+d01-voi-o-cong-thanh | Con voi đứng trước đường đi | https://cbetaonline.dila.edu.tw/zh/T0189_002 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T03/T03n0189.xml
+d01-nuoc-va-an | Nước rưới trên đầu người kế vị | https://cbetaonline.dila.edu.tw/zh/T0189_002 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T03/T03n0189.xml
+tuoi-tho | Dưới cây Diêm-phù | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0629a22
+thanh-hon | Thái tử thành hôn | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0629b13 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0629b26
+la-hau-la | La-hầu-la, con của Thái tử | static/offline-data/chapters/book_1787189827026_8b568f64.json#2788 | https://cbetaonline.dila.edu.tw/zh/T09n0262_p0030a25
+
+Ngày 2 · Bên ngoài cửa thành
+trong-cung | Ba tòa cung điện | https://cbetaonline.dila.edu.tw/zh/T03n0185_p0474a26
+d02-duoi-long-trang | Dưới chiếc lọng trắng | .artifacts/nikaya-import-20261203/vi/kinh-tang-chi-bo.chapters.json#kinh-tang-chi-bo:5 | https://suttacentral.net/an3.39/en/sujato
+ra-ngoai-thanh | Thái tử xin ra vườn | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0629c07
+canh-1 | Người già ngoài thành | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0629c17 | .artifacts/nikaya-import-20261203/vi/kinh-tang-chi-bo.chapters.json#kinh-tang-chi-bo:5 | https://suttacentral.net/an3.39/en/sujato
+d02-toc-trong-long-tay | Sợi tóc nằm trong bàn tay vua | static/offline-data/chapters/tt_kinh_trung_bo.json#12732 | https://suttacentral.net/mn83/vi/minh_chau
+d02-rung-xoai-cua-vua | Điều nhà vua gửi lại trong rừng xoài | static/offline-data/chapters/tt_kinh_trung_bo.json#12732 | https://suttacentral.net/mn83/vi/minh_chau
+d02-bon-khu-vuon | Bốn khu vườn bên ngoài bốn cửa | https://cbetaonline.dila.edu.tw/zh/T0189_002 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T03/T03n0189.xml
+canh-2 | Gặp người bệnh | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0630a24 | .artifacts/nikaya-import-20261203/vi/kinh-tang-chi-bo.chapters.json#kinh-tang-chi-bo:5 | https://suttacentral.net/an3.39/en/sujato
+d02-khong-ai-biet | Không ai biết người bệnh từ đâu đến | https://cbetaonline.dila.edu.tw/zh/T0189_002 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T03/T03n0189.xml
+d02-so-to-sen | Sợi tơ sen và núi Tu-di | https://cbetaonline.dila.edu.tw/zh/T0189_002 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T03/T03n0189.xml
+
+Ngày 3 · Điều khiến Thái tử muốn lên đường
+d03-loi-gui-truoc-cua-tay | Lời dặn trước chuyến đi cửa tây | https://cbetaonline.dila.edu.tw/zh/T0189_002 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T03/T03n0189.xml
+canh-3 | Đoàn người đưa tang | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0630c27 | .artifacts/nikaya-import-20261203/vi/kinh-tang-chi-bo.chapters.json#kinh-tang-chi-bo:5 | https://suttacentral.net/an3.39/en/sujato
+vuon-cua-tay | Người bạn được vua gửi theo | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0631a15
+d03-hai-loi-thua | Hai lời thưa về cùng một chuyến đi | https://cbetaonline.dila.edu.tw/zh/T0189_002 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T03/T03n0189.xml
+d03-len-ngua-ra-cua-bac | Lần này vua cho con đi ngựa | https://cbetaonline.dila.edu.tw/zh/T0189_002 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T03/T03n0189.xml
+canh-4 | Gặp vị Tỳ-kheo | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0631c13 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0631c21
+d03-dieu-khong-nghe | Những người đứng xa đã thấy gì? | https://cbetaonline.dila.edu.tw/zh/T0189_002 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T03/T03n0189.xml
+suy-ngam | Lời Thái tử xin xuất gia | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0632a20
+d03-bon-dieu-xin-cha | Bốn điều người cha không thể ban | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T03/T03n0186.xml | https://cbetaonline.dila.edu.tw/zh/T0186_003
+d03-bay-ngay-canh-cong | Bảy ngày canh cổng | https://cbetaonline.dila.edu.tw/zh/T0189_002 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T03/T03n0189.xml
+
+Ngày 4 · Rời cung tìm thầy
+d04-lua-chon | Người đi tìm điều mình chưa có | static/offline-data/chapters/tt_kinh_trung_bo.json#12675 | https://www.dhammatalks.org/suttas/MN/MN26.html
+roi-cung | Thái tử rời cung | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0633a18 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0632c26
+channa-farewell | Lời gửi về hoàng cung | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0633c21 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0633c04
+d04-doi-ao | Tấm áo mượn lòng tin của đàn nai | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0634a13
+d04-rung-kho-hanh | Các ông mong được quả gì? | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0634b18
+d04-hai-su-gia | Lời nhà vua gửi đến dưới gốc cây | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0636a21
+bimbisara-mountain | Nhà vua đi bộ lên sườn núi | https://suttacentral.net/snp3.1/pli/ms#20.1
+tim-thay | Đi tìm pháp dứt sinh tử | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0637c28 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0638b17 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0638a21
+d04-vo-so-huu | Lời mời chia nhau chăm sóc học chúng | static/offline-data/chapters/tt_kinh_trung_bo.json#12675 | https://www.dhammatalks.org/suttas/MN/MN26.html
+d04-rama | Lời mời của Uddaka | static/offline-data/chapters/tt_kinh_trung_bo.json#12675 | https://www.dhammatalks.org/suttas/MN/MN26.html
+
+Ngày 5 · Bên sông Ni-liên-thiền
+d05-ben-nuoc | Một nơi vừa đủ để tinh tấn | static/offline-data/chapters/tt_kinh_trung_bo.json#12675 | https://www.dhammatalks.org/suttas/MN/MN26.html
+d05-ba-khuc-go | Tìm lửa trong ba khúc gỗ | static/offline-data/chapters/tt_kinh_trung_bo.json#12685 | https://www.dhammatalks.org/suttas/MN/MN36.html
+d05-suc-cua-y-chi | Gắng sức đến vậy, vì sao thân chưa an? | static/offline-data/chapters/tt_kinh_trung_bo.json#12685 | https://www.dhammatalks.org/suttas/MN/MN36.html
+d05-bat-nuoc-dau | Những giọt nước đậu | static/offline-data/chapters/tt_kinh_trung_bo.json#12685 | https://www.dhammatalks.org/suttas/MN/MN36.html
+kho-hanh | Bên sông Ni-liên-thiền | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0638b23
+d05-nho-duoi-cay | Vì sao phải sợ niềm vui ấy? | static/offline-data/chapters/tt_kinh_trung_bo.json#12685 | https://www.dhammatalks.org/suttas/MN/MN36.html
+bat-com | Bát cháo sữa | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0639b10 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0639b18 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0639a25
+toa-co | Cỏ làm tòa ngồi | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0639c05
+ma-vuong | Ma vương đến dưới cội cây | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0640a11 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0641a24 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0640b06
+d05-dan-roi | Tiếng đàn rơi khỏi tay Ác ma | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp3_2.html
+
+Ngày 6 · Đêm thành đạo, hội Hoa Nghiêm và mười hai nhân duyên
+d06-bon-tang-thien | Trước khi hướng tâm đến ba minh | static/offline-data/chapters/tt_kinh_trung_bo.json#12685 | https://www.dhammatalks.org/suttas/MN/MN36.html
+thanh-dao | Ba canh đêm thành đạo | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0641b04 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0642b07
+d06-lau-tan | Nhận ra việc cần làm đã xong | static/offline-data/chapters/tt_kinh_trung_bo.json#12685 | https://www.dhammatalks.org/suttas/MN/MN36.html
+avatamsaka-assembly | Dưới cội bồ-đề trong Kinh Hoa Nghiêm | static/offline-data/chapters/tt_kinh_hoa_nghiem.json#12848 | https://cbetaonline.dila.edu.tw/zh/T10n0279_p0001b26
+d06-hoi-chu-duoc | Tiếng kệ giữa hội chúng Chủ Dược | static/offline-data/chapters/tt_kinh_hoa_nghiem.json#12848 | https://cbetaonline.dila.edu.tw/zh/T10n0279_p0017c25
+sau-thanh-dao | Bảy ngày dưới cội bồ-đề | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud1.1 | https://suttacentral.net/ud1.1/pli/ms#1.2 | https://cbetaonline.dila.edu.tw/zh/T04n0212_p0645a09
+dependent-origination | Mười hai nhân duyên · Khổ hình thành thế nào? | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/sn12.2/en/sujato
+d06-nguoi-hoi-duoi-cay | Thế nào mới xứng gọi là Bà-la-môn? | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://www.dhammatalks.org/suttas/KN/Ud/ud1_4.html
+mucalinda | Mái che giữa cơn mưa trái mùa | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud2.1/en/sujato
+d06-bon-binh-bat | Bốn chiếc bát từ bốn phương | https://www.dhammatalks.org/vinaya/Mv/MvI.html | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0643b15
+d06-hai-thuong-nhan | Hai người xin nương tựa | https://www.dhammatalks.org/vinaya/Mv/MvI.html | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0643b15
+
+Ngày 7 · Vườn Nai · Tứ diệu đế và Bát chánh đạo
+brahma-invitation | Lời thỉnh dưới cây đa | https://suttacentral.net/sn6.1/pli/ms#5.6
+d07-upaka | Người rẽ sang đường khác | static/offline-data/chapters/tt_kinh_trung_bo.json#12675 | https://suttacentral.net/mn26/vi/minh_chau
+vuon-nai | Thuyết pháp ở vườn Nai | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0643b04 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0644b12 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0644a20
+four-truths | Tứ diệu đế · Bốn sự thật về khổ | static/offline-data/chapters/tt_kinh_trung_bo.json#12790 | https://suttacentral.net/sn56.11/en/sujato#4.1
+eightfold-path | Bát chánh đạo · Tám điều cùng tu tập | static/offline-data/chapters/tt_kinh_trung_bo.json#12790 | https://suttacentral.net/mn141/en/sujato
+kondanna-vision | Người hiểu pháp ở vườn Nai | https://suttacentral.net/sn56.11/pli/ms#11.1
+five-not-self | Năm người bạn nghe Kinh Vô Ngã Tướng | https://suttacentral.net/sn22.59/pli/ms#7.1 | https://suttacentral.net/sn22.59/pli/ms#12.3
+d07-doi-hai | Đôi hài để lại ngoài chỗ ngồi | https://suttacentral.net/pli-tv-kd1/vi/indacanda#7.1 | https://suttacentral.net/pli-tv-kd1/en/brahmali
+d07-dau-hai | Người cha lần theo dấu con | https://suttacentral.net/pli-tv-kd1/vi/indacanda#7.7 | https://suttacentral.net/pli-tv-kd1/en/brahmali
+d07-bua-com | Bữa cơm tại ngôi nhà Da-xá đã rời | https://suttacentral.net/pli-tv-kd1/vi/indacanda#8 | https://suttacentral.net/pli-tv-kd1/en/brahmali
+sau-muoi | Sáu mươi người, mỗi người một đường | https://suttacentral.net/pli-tv-kd1/pli/ms#10.4.8 | https://suttacentral.net/pli-tv-kd1/pli/ms#11.1.4
+
+Ngày 8 · Tăng đoàn và những người thân
+d08-ca-diep | Trước vua, Ca-diếp đứng dậy | https://suttacentral.net/pli-tv-kd1/vi/indacanda#22.1 | https://suttacentral.net/pli-tv-kd1/en/brahmali
+truc-lam | Nhà vua dâng vườn Trúc Lâm | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0651c04 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0651c24
+hai-dai-de-tu | Lời hẹn của hai người bạn | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0652a18 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0652b04 | https://cbetaonline.dila.edu.tw/zh/T03n0189_p0652c21
+d08-duong-vuong-xa | Lời trách trên đường thành Vương Xá | https://suttacentral.net/pli-tv-kd1/vi/indacanda#24.5 | https://suttacentral.net/pli-tv-kd1/en/brahmali
+d08-bong-che | Dưới bóng cha, đứa trẻ xin phần thừa kế | https://suttacentral.net/pli-tv-kd1/vi/indacanda#54.1 | https://suttacentral.net/pli-tv-kd1/en/brahmali
+d08-loi-ong-noi | Tịnh Phạn nói về nỗi lòng người cha | https://suttacentral.net/pli-tv-kd1/vi/indacanda#54.4 | https://suttacentral.net/pli-tv-kd1/en/brahmali
+rahula | Chiếc gương của La-hầu-la | https://suttacentral.net/mn61/pli/ms#8.2
+d08-voi-giu-voi | Điều người quản tượng nhìn thấy | static/offline-data/chapters/tt_kinh_trung_bo.json#12710 | https://suttacentral.net/mn61/vi/minh_chau
+gotami | Người dì đứng ngoài cổng | https://suttacentral.net/an8.51/pli/ms#10.1
+thien-sinh | Thiện Sinh lễ sáu phương | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12817 | https://suttacentral.net/da16
+d08-nguoi-benh | Ai sẽ ở lại chăm người bệnh? | https://suttacentral.net/pli-tv-kd8/vi/indacanda#26.1 | https://suttacentral.net/pli-tv-kd8/en/brahmali
+
+Ngày 9 · La-hầu-la học nơi mặt đất
+mn62-tren-duong | Câu hỏi trên đường khất thực | static/offline-data/chapters/tt_kinh_trung_bo.json#12711 | https://www.dhammatalks.org/suttas/MN/MN62.html
+mn62-xa-loi-phat | Người ghé qua gốc cây | static/offline-data/chapters/tt_kinh_trung_bo.json#12711 | https://www.dhammatalks.org/suttas/MN/MN62.html
+mn62 | La-hầu-la học nơi mặt đất | static/offline-data/chapters/tt_kinh_trung_bo.json#12711 | https://suttacentral.net/mn62/vi/minh_chau
+d09-dong-nuoc | Nước rửa sạch cả những gì người ta ngại chạm | static/offline-data/chapters/tt_kinh_trung_bo.json#12711 | https://suttacentral.net/mn62/vi/minh_chau
+d09-bep-lua | Ngọn lửa, cơn gió và khoảng trống | static/offline-data/chapters/tt_kinh_trung_bo.json#12711 | https://suttacentral.net/mn62/vi/minh_chau
+d09-chon-phep-tu | Khi lòng nổi giận thì nuôi dưỡng điều gì? | static/offline-data/chapters/tt_kinh_trung_bo.json#12711 | https://suttacentral.net/mn62/vi/minh_chau
+mn62-hoi-tho | Khi thở vào, khi thở ra | static/offline-data/chapters/tt_kinh_trung_bo.json#12711 | https://www.dhammatalks.org/suttas/MN/MN62.html
+d09-nguoi-cam-duoc | Sống gần người hiền có còn biết quý nhau? | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://suttacentral.net/snp2.11/vi/minh_chau
+d09-mang-toa-cu | Mang tấm ngồi vào rừng Andhavana | static/offline-data/chapters/tt_kinh_trung_bo.json#12796 | https://suttacentral.net/mn147/vi/minh_chau
+d09-nhin-bang-mat | Câu trả lời dưới tán rừng | static/offline-data/chapters/tt_kinh_trung_bo.json#12796 | https://suttacentral.net/mn147/vi/minh_chau
+
+Ngày 10 · Người cày ruộng và người chăn bò bên sông Mahī
+kasi-farmer | Thửa ruộng của người ôm bát | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://suttacentral.net/snp1.4/en/sujato
+kasi-hat-giong | Hạt giống của người tu | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp1_4.html
+kasi-bat-chao | Bát cháo người cày ruộng mang đến | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp1_4.html
+kasi-xin-xuat-gia | Bên dòng nước không có sinh vật | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp1_4.html | https://suttacentral.net/snp1.4 | https://suttacentral.net/sn7.11/en/sujato | https://raw.githubusercontent.com/suttacentral/bilara-data/published/translation/en/sujato/sutta/sn/sn7/sn7.11_translation-en-sujato.json | .artifacts/nikaya-import-20261203/vi/kinh-tuong-ung-bo.chapters.json#kinh-tuong-ung-bo:7
+d10-noi-com-chin | Nồi cơm chín bên sông Mahī | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp1_2.html
+d10-bo-va-chiec-be | Cánh đồng cỏ và chiếc bè | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp1_2.html
+d10-nguoi-chung-mai | Người đã cùng mình chung sống | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp1_2.html
+d10-day-lau | Sợi dây lau mới bện | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp1_2.html
+d10-mat-dat-mua | Khi nước tràn cả chỗ đất cao | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp1_2.html
+d10-tieng-mara | Ai vui vì đàn bò, ai lo vì đàn bò? | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp1_2.html
+
+Ngày 11 · Hai bài kinh về dấu chân voi
+mn27-gap-du-si | Cuộc gặp bên chiếc xe trắng | static/offline-data/chapters/tt_kinh_trung_bo.json#12676 | https://www.dhammatalks.org/suttas/MN/MN27.html
+mn27 | Nhìn theo dấu chân voi | static/offline-data/chapters/tt_kinh_trung_bo.json#12676 | https://suttacentral.net/mn27/vi/minh_chau
+mn27-nguoi-di-theo-dau | Dấu đường trong đời người xuất gia | static/offline-data/chapters/tt_kinh_trung_bo.json#12676 | https://www.dhammatalks.org/suttas/MN/MN27.html
+mn27-tu-minh-thay | Đến chỗ tự mình biết | static/offline-data/chapters/tt_kinh_trung_bo.json#12676 | https://www.dhammatalks.org/suttas/MN/MN27.html
+d11-bon-su-that | Vết chân đủ rộng | static/offline-data/chapters/tt_kinh_trung_bo.json#12677 | https://www.dhammatalks.org/suttas/MN/MN28.html
+d11-nghe-loi-nang | Chỗ một lời nặng chạm tới | static/offline-data/chapters/tt_kinh_trung_bo.json#12677 | https://www.dhammatalks.org/suttas/MN/MN28.html
+d11-nuoc-sau | Khi nước chẳng còn ướt đầu ngón chân | static/offline-data/chapters/tt_kinh_trung_bo.json#12677 | https://www.dhammatalks.org/suttas/MN/MN28.html
+d11-ngon-lua-tat | Ngọn lửa dừng lại ở đâu? | static/offline-data/chapters/tt_kinh_trung_bo.json#12677 | https://www.dhammatalks.org/suttas/MN/MN28.html
+d11-gio-cuoi-ha | Chiếc lá quạt cuối mùa hạ | static/offline-data/chapters/tt_kinh_trung_bo.json#12677 | https://www.dhammatalks.org/suttas/MN/MN28.html
+d11-khoang-trong | Khi nào khoảng trống được gọi là nhà? | static/offline-data/chapters/tt_kinh_trung_bo.json#12677 | https://www.dhammatalks.org/suttas/MN/MN28.html
+
+Ngày 12 · Những con vật được thả khỏi đàn tế
+dn5-tru-te | Bên những trụ tế | static/offline-data/chapters/tt_kinh_truong_bo.json#12620 | https://suttacentral.net/dn5/vi/minh_chau
+dn5-hat-giong | Hạt giống đến tay dân cày | static/offline-data/chapters/tt_kinh_truong_bo.json#12620 | https://suttacentral.net/dn5/vi/minh_chau
+d12-ba-lan-nghi | Ba lần có thể tiếc của | static/offline-data/chapters/tt_kinh_truong_bo.json#12620 | https://suttacentral.net/dn5/vi/minh_chau
+dn5-le-khong-hai | Lễ vật đặt xuống, không con vật nào bị giết | static/offline-data/chapters/tt_kinh_truong_bo.json#12620 | https://suttacentral.net/dn5/vi/minh_chau
+d12-bon-phuong | Bốn phía quanh hố tế | static/offline-data/chapters/tt_kinh_truong_bo.json#12620 | https://suttacentral.net/dn5/vi/minh_chau
+le-te-khong-sat-sinh | Những con vật được thả khỏi đàn tế | static/offline-data/chapters/tt_kinh_truong_bo.json#12620 | https://suttacentral.net/dn5/en/sujato#28.6
+d12-tam-vai | Tấm vải vừa được gột sạch | static/offline-data/chapters/tt_kinh_truong_bo.json#12620 | https://suttacentral.net/dn5/vi/minh_chau
+d12-bua-moi | Khi trời vừa tàn đêm | static/offline-data/chapters/tt_kinh_truong_bo.json#12620 | https://suttacentral.net/dn5/vi/minh_chau
+d12-tren-lau | Từ trên lầu nhìn xuống con đường | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12824 | https://suttacentral.net/da23
+d12-bay-ngay | Lời hỏi thăm sau bảy ngày | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12824 | https://suttacentral.net/da23
+
+Ngày 13 · Hai bàn tay rửa cho nhau
+d13-khach-o-campa | Người trên lầu gọi xuống | static/offline-data/chapters/tt_kinh_truong_bo.json#12619 | https://suttacentral.net/dn4/en/sujato
+dn4-ben-ho | Người thầy ngại mất danh tiếng | static/offline-data/chapters/tt_kinh_truong_bo.json#12619 | https://suttacentral.net/dn4/vi/minh_chau
+dn4-nam-dieu | Có thể bớt điều nào? | static/offline-data/chapters/tt_kinh_truong_bo.json#12619 | https://suttacentral.net/dn4/vi/minh_chau
+d13-nhung-nguoi-phan-doi | Ai sẽ đáp thay thầy? | static/offline-data/chapters/tt_kinh_truong_bo.json#12619 | https://suttacentral.net/dn4/en/sujato
+dn4-nguoi-chau | Nếu đó là người cháu của tôi | static/offline-data/chapters/tt_kinh_truong_bo.json#12619 | https://suttacentral.net/dn4/vi/minh_chau
+hai-ban-tay | Hai bàn tay rửa cho nhau | static/offline-data/chapters/tt_kinh_truong_bo.json#12619 | https://suttacentral.net/dn4/en/sujato#21.8
+d13-y-phuc | Khi người con trưởng giả nghe pháp | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12823 | https://suttacentral.net/da22/en/patton
+d13-chao-tu-tren-xe | Lời chào từ trên xe | static/offline-data/chapters/tt_kinh_truong_bo.json#12619 | https://suttacentral.net/dn4/en/sujato
+d13-subha-hai-nghe | Chuyện ruộng đất và việc buôn bán | static/offline-data/chapters/tt_kinh_trung_bo.json#12748 | https://suttacentral.net/mn99/en/sujato
+d13-subha-cho-ngoi | Một chỗ ngồi trong bữa ăn | static/offline-data/chapters/tt_kinh_trung_bo.json#12748 | https://suttacentral.net/mn99/en/sujato
+
+Ngày 14 · Ngọn lửa của mỗi người
+mn93-nguoi-di-hoi | Người được cử đi mới mười sáu tuổi | static/offline-data/chapters/tt_kinh_trung_bo.json#12742 | https://suttacentral.net/mn93/vi/minh_chau
+mn93-nguoi-me | Những người mẹ trong nhà Bà-la-môn | static/offline-data/chapters/tt_kinh_trung_bo.json#12742 | https://suttacentral.net/mn93/vi/minh_chau
+d14-nguoi-tam-o-song | Cùng xuống một dòng sông | static/offline-data/chapters/tt_kinh_trung_bo.json#12742 | https://suttacentral.net/mn93/en/sujato
+mn93 | Ngọn lửa của mỗi người | static/offline-data/chapters/tt_kinh_trung_bo.json#12742 | https://suttacentral.net/mn93/vi/minh_chau
+d14-con-cua-hai-nha | Đứa con giống bên nào? | static/offline-data/chapters/tt_kinh_trung_bo.json#12742 | https://suttacentral.net/mn93/en/sujato
+mn93-hai-anh-em | Giữa hai anh em, mời ai trước? | static/offline-data/chapters/tt_kinh_trung_bo.json#12742 | https://suttacentral.net/mn93/vi/minh_chau
+d14-bay-an-si | Người khách cầm gậy vàng | static/offline-data/chapters/tt_kinh_trung_bo.json#12742 | https://suttacentral.net/mn93/en/sujato
+d14-cau-hoi-bay-doi | Có thể nhớ tới bảy đời chăng? | static/offline-data/chapters/tt_kinh_trung_bo.json#12742 | https://suttacentral.net/mn93/en/sujato
+d14-hai-nguoi-ban | Hai người bạn cùng đi hỏi | static/offline-data/chapters/tt_kinh_trung_bo.json#12747 | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp3_9.html | https://suttacentral.net/mn98/en/sujato
+d14-giot-nuoc-la-sen | Giọt nước trên lá sen | static/offline-data/chapters/tt_kinh_trung_bo.json#12747 | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp3_9.html | https://suttacentral.net/mn98/en/sujato
+
+Ngày 15 · Đứa trẻ trên đầu gối vương tử và lời nói lành
+mn58-cau-hoi-hai-moc | Câu hỏi có hai lưỡi móc | static/offline-data/chapters/tt_kinh_trung_bo.json#12707 | https://suttacentral.net/mn58/vi/minh_chau
+mn58-bua-com | Sau khi Đức Phật đặt bát xuống | static/offline-data/chapters/tt_kinh_trung_bo.json#12707 | https://suttacentral.net/mn58/vi/minh_chau
+mn58 | Đứa trẻ trên đầu gối vương tử | static/offline-data/chapters/tt_kinh_trung_bo.json#12707 | https://suttacentral.net/mn58/vi/minh_chau
+d15-sau-loai-loi | Còn lời người ta thích nghe thì sao? | static/offline-data/chapters/tt_kinh_trung_bo.json#12707 | https://suttacentral.net/mn58/en/sujato
+mn58-bo-phan-xe | Vương tử hiểu cỗ xe của mình | static/offline-data/chapters/tt_kinh_trung_bo.json#12707 | https://suttacentral.net/mn58/vi/minh_chau
+d15-hai-nguoi-khac-phe | Khi nói về một việc làm | static/offline-data/chapters/tt_kinh_trung_bo.json#12788 | https://suttacentral.net/mn139/en/sujato
+d15-loi-noi-rieng | Điều có thật mà chưa nên kể | static/offline-data/chapters/tt_kinh_trung_bo.json#12788 | https://suttacentral.net/mn139/en/sujato
+d15-noi-cham | Để người bên kia kịp nghe | static/offline-data/chapters/tt_kinh_trung_bo.json#12788 | https://suttacentral.net/mn139/en/sujato
+d15-cai-bat | Bảy cách gọi một cái bát | static/offline-data/chapters/tt_kinh_trung_bo.json#12788 | https://suttacentral.net/mn139/en/sujato
+d15-vangisa-dung-day | Người đứng lên đọc kệ | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://suttacentral.net/snp3.3/en/sujato
+
+Ngày 16 · Bó cỏ cháy và dòng sông Hằng
+mn21-phagguna | Khi ai đó chê người mình quý | static/offline-data/chapters/tt_kinh_trung_bo.json#12670 | https://suttacentral.net/mn21/vi/minh_chau
+d16-xe-ngua | Khi chiếc xe ngựa đã sẵn sàng | static/offline-data/chapters/tt_kinh_trung_bo.json#12670 | https://suttacentral.net/mn21/vi/minh_chau
+d16-rung-ta-la | Người đến chăm rừng cây | static/offline-data/chapters/tt_kinh_trung_bo.json#12670 | https://suttacentral.net/mn21/vi/minh_chau
+mn21-kali | Buổi sáng người giúp việc dậy trễ | static/offline-data/chapters/tt_kinh_trung_bo.json#12670 | https://suttacentral.net/mn21/vi/minh_chau
+d16-vat-dung | Nếu thiếu chiếc y đã mong | static/offline-data/chapters/tt_kinh_trung_bo.json#12670 | https://suttacentral.net/mn21/vi/minh_chau
+d16-dao-dat | Chiếc xẻng và mặt đất | static/offline-data/chapters/tt_kinh_trung_bo.json#12670 | https://suttacentral.net/mn21/vi/minh_chau
+d16-mau-tren-troi | Người cầm màu vẽ lên trời | static/offline-data/chapters/tt_kinh_trung_bo.json#12670 | https://suttacentral.net/mn21/vi/minh_chau
+mn21 | Bó cỏ cháy và dòng sông Hằng | static/offline-data/chapters/tt_kinh_trung_bo.json#12670 | https://suttacentral.net/mn21/vi/minh_chau
+d16-tui-da-mem | Chiếc túi đã thuộc mềm | static/offline-data/chapters/tt_kinh_trung_bo.json#12670 | https://suttacentral.net/mn21/vi/minh_chau
+mn21-cai-cua | Lời dặn về chiếc cưa | static/offline-data/chapters/tt_kinh_trung_bo.json#12670 | https://suttacentral.net/mn21/vi/minh_chau
+
+Ngày 17 · Từ lòng mẹ đến câu hỏi về dòng sông
+tu-bi-lang-nghe | Khi có người góp ý | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | static/offline-data/chapters/tt_kinh_tieu_bo.json#12832 | https://suttacentral.net/snp1.8/vi/minh_chau
+tu-bi-song-vua-du | Một bữa ăn vừa đủ | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | static/offline-data/chapters/tt_kinh_tieu_bo.json#12832 | https://suttacentral.net/snp1.8/vi/minh_chau
+tu-bi-ke-yeu-ke-manh | Chừa một chỗ cho cánh bướm | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | static/offline-data/chapters/tt_kinh_tieu_bo.json#12832 | https://suttacentral.net/snp1.8/vi/minh_chau
+tu-bi-xa-va-gan | Qua khỏi tầm mắt | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | static/offline-data/chapters/tt_kinh_tieu_bo.json#12832 | https://suttacentral.net/snp1.8/vi/minh_chau
+tu-bi-khong-mong-ai-kho | Giữ lòng khi trái ý | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | static/offline-data/chapters/tt_kinh_tieu_bo.json#12832 | https://suttacentral.net/snp1.8/vi/minh_chau
+tu-bi-nguoi-me-che-con | Vòng tay của người mẹ | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | static/offline-data/chapters/tt_kinh_tieu_bo.json#12832 | https://suttacentral.net/snp1.8/vi/minh_chau
+tu-bi-tren-duoi-bon-be | Từ ngọn cây xuống tận mặt đất | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | static/offline-data/chapters/tt_kinh_tieu_bo.json#12832 | https://suttacentral.net/snp1.8/vi/minh_chau
+tu-bi-khi-con-tinh-thuc | Cho đến khi còn thức | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | static/offline-data/chapters/tt_kinh_tieu_bo.json#12832 | https://suttacentral.net/snp1.8/vi/minh_chau
+d17-tho-nhuom | Tấm vải trước khi xuống màu | static/offline-data/chapters/tt_kinh_trung_bo.json#12656 | https://suttacentral.net/mn7/vi/minh_chau
+d17-bat-gao-thom | Trong bát có gạo thơm | static/offline-data/chapters/tt_kinh_trung_bo.json#12656 | https://suttacentral.net/mn7/vi/minh_chau
+d17-hoi-song-bahuka | Dòng sông nào gột được việc ác? | static/offline-data/chapters/tt_kinh_trung_bo.json#12656 | https://suttacentral.net/mn7/vi/minh_chau
+d17-sundarika-xuat-gia | Người hỏi đường ra sông xin ở lại tu | static/offline-data/chapters/tt_kinh_trung_bo.json#12656 | https://suttacentral.net/mn7/vi/minh_chau
+
+Ngày 18 · Bảy ngày rời ngôi và tiếng reo giữa rừng
+d18-mua-gat | Khi nào xong việc đồng áng? | https://suttacentral.net/pli-tv-kd17/en/brahmali | https://raw.githubusercontent.com/suttacentral/bilara-data/published/root/pli/ms/vinaya/pli-tv-kd/pli-tv-kd17_root-pli-ms.json | https://thuvienhoasen.org/p18a24602/7-chuong-chia-re-hoi-chung-sa-ghabhedakkhandhaka-
+d18-xin-phep-me | Điều kiện của người mẹ | https://suttacentral.net/pli-tv-kd17/en/brahmali | https://raw.githubusercontent.com/suttacentral/bilara-data/published/root/pli/ms/vinaya/pli-tv-kd/pli-tv-kd17_root-pli-ms.json | https://thuvienhoasen.org/p18a24602/7-chuong-chia-re-hoi-chung-sa-ghabhedakkhandhaka-
+d18-bay-ngay | Bảy năm rút còn bảy ngày | https://suttacentral.net/pli-tv-kd17/en/brahmali | https://raw.githubusercontent.com/suttacentral/bilara-data/published/root/pli/ms/vinaya/pli-tv-kd/pli-tv-kd17_root-pli-ms.json | https://thuvienhoasen.org/p18a24602/7-chuong-chia-re-hoi-chung-sa-ghabhedakkhandhaka-
+d18-ben-kia-bien-gioi | Những món trang sức gói trong tấm áo | https://suttacentral.net/pli-tv-kd17/en/brahmali | https://raw.githubusercontent.com/suttacentral/bilara-data/published/root/pli/ms/vinaya/pli-tv-kd/pli-tv-kd17_root-pli-ms.json | https://thuvienhoasen.org/p18a24602/7-chuong-chia-re-hoi-chung-sa-ghabhedakkhandhaka-
+d18-qua-tren-cay | Món quà treo trên cành cây | https://suttacentral.net/pli-tv-kd17/en/brahmali | https://raw.githubusercontent.com/suttacentral/bilara-data/published/root/pli/ms/vinaya/pli-tv-kd/pli-tv-kd17_root-pli-ms.json | https://thuvienhoasen.org/p18a24602/7-chuong-chia-re-hoi-chung-sa-ghabhedakkhandhaka-
+d18-upali-di-truoc | Xin cho người thợ cạo xuất gia trước | https://suttacentral.net/pli-tv-kd17/en/brahmali | https://raw.githubusercontent.com/suttacentral/bilara-data/published/root/pli/ms/vinaya/pli-tv-kd/pli-tv-kd17_root-pli-ms.json | https://thuvienhoasen.org/p18a24602/7-chuong-chia-re-hoi-chung-sa-ghabhedakkhandhaka-
+bhaddiya | Tiếng reo của người từng làm vua | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud2.10/en/sujato
+bhaddiya-loi-thua | Các thầy đem chuyện đến hỏi Phật | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud2.10/en/sujato
+bhaddiya-cua-thanh | Phía trong những lớp cửa thành | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud2.10/en/sujato
+bhaddiya-thu-rung | Lòng nhẹ như con thú rừng | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud2.10/en/sujato
+
+Ngày 19 · Voi rừng và những người bạn biết sống cùng nhau
+voi-kosambi | Đức Phật rời vườn Ghosita | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud4.5/en/sujato
+voi-roi-dan | Chỗ nước uống đã vẩn đục | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud4.5/en/sujato
+forest-elephant | Con voi rời đàn dưới gốc cây sa-la | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud4.5/en/sujato
+voi-nuoc-trong | Ngọn cỏ còn nguyên, dòng nước đã trong | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud4.5/en/sujato
+d19-xin-dung-tranh-luan | Ba lần xin dừng cuộc tranh cãi | static/offline-data/chapters/tt_kinh_trung_bo.json#12777 | https://suttacentral.net/mn128/vi/minh_chau
+d19-hanh-trinh-mot-minh | Lời kệ trước khi lên đường | static/offline-data/chapters/tt_kinh_trung_bo.json#12777 | https://suttacentral.net/mn128/vi/minh_chau
+d19-bhagu-don-khach | Một chỗ ngồi cho khách bộ hành | static/offline-data/chapters/tt_kinh_trung_bo.json#12777 | https://suttacentral.net/mn128/vi/minh_chau
+d19-nguoi-giu-vuon | Người giữ vườn chưa nhận ra khách | static/offline-data/chapters/tt_kinh_trung_bo.json#12777 | https://suttacentral.net/mn128/vi/minh_chau
+d19-ghe-nuoc | Khi một người không nhấc nổi ghè nước | static/offline-data/chapters/tt_kinh_trung_bo.json#12777 | https://suttacentral.net/mn128/vi/minh_chau
+d19-con-chim-nho | Giữ một con chim trong tay | static/offline-data/chapters/tt_kinh_trung_bo.json#12777 | https://suttacentral.net/mn128/vi/minh_chau
+
+Ngày 20 · Bát cơm, tấm y và hạnh biết đủ của Đại Ca-diếp
+kassapa-roi-hang | Sau bảy ngày trong hang Pipphali | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud3.7/en/sujato
+weaver-sakka | Bát cơm từ ngôi nhà người thợ dệt | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud3.7/en/sujato
+kassapa-nhan-ra | Khi người thợ dệt được gọi đúng tên | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud3.7/en/sujato
+kassapa-loi-vui | Lời vui bay lên từ Vương Xá | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud3.7/en/sujato
+d20-ben-den-bahaputta | Người bộ hành tìm thấy thầy | .artifacts/nikaya-import-20261203/vi/kinh-tuong-ung-bo.chapters.json#kinh-tuong-ung-bo:18 | https://suttacentral.net/sn16.11/vi/minh_chau
+d20-doi-y | Chiếc áo gấp tư bên đường | .artifacts/nikaya-import-20261203/vi/kinh-tuong-ung-bo.chapters.json#kinh-tuong-ung-bo:18 | https://suttacentral.net/sn16.11/vi/minh_chau
+d20-ban-tay | Bàn tay giữa khoảng không | .artifacts/nikaya-import-20261203/vi/kinh-tuong-ung-bo.chapters.json#kinh-tuong-ung-bo:18 | https://suttacentral.net/sn16.3/vi/minh_chau
+d20-nguoi-nghe-phap | Sau khi người nghe đã vui | .artifacts/nikaya-import-20261203/vi/kinh-tuong-ung-bo.chapters.json#kinh-tuong-ung-bo:18 | https://suttacentral.net/sn16.3/vi/minh_chau
+d20-bon-vat-dung | Khi chiếc bát trở về rỗng | .artifacts/nikaya-import-20261203/vi/kinh-tuong-ung-bo.chapters.json#kinh-tuong-ung-bo:18 | https://suttacentral.net/sn16.1/vi/minh_chau
+d20-tam-vai-gai | Vì người còn chưa đến | .artifacts/nikaya-import-20261203/vi/kinh-tuong-ung-bo.chapters.json#kinh-tuong-ung-bo:18 | https://suttacentral.net/sn16.5/vi/minh_chau
+
+Ngày 21 · Tiếng tụng của Soṇa và lời thỉnh cầu từ miền Avanti
+sona-ba-lan-xin | Ba lần xin rời nhà | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud5.6/en/sujato
+sona-ba-mua-mua | Ba mùa mưa mới đủ mười thầy | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud5.6/en/sujato
+sona-duong-ky-vien | Mang lời thăm hỏi đến Kỳ Viên | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud5.6/en/sujato
+sona-kotikanna | Tiếng tụng khi trời gần sáng | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud5.6/en/sujato
+d21-nam-vi | Năm vị ở miền biên địa | https://www.tamtangpaliviet.net/VHoc/04/04_5b.pdf#page=11 | https://suttacentral.net/pli-tv-kd5/en/brahmali
+d21-dau-mong-bo | Những dấu móng bò trên nền đất | https://www.tamtangpaliviet.net/VHoc/04/04_5b.pdf#page=12 | https://suttacentral.net/pli-tv-kd5/en/brahmali
+d21-ao-chua-den-tay | Tấm y chưa đến tay người nhận | https://www.tamtangpaliviet.net/VHoc/04/04_5b.pdf#page=12 | https://suttacentral.net/pli-tv-kd5/en/brahmali
+d21-thuyen-ngap-nuoc | Nước tràn vào lòng thuyền | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://suttacentral.net/snp4.1/vi/minh_chau
+d21-ca-nuoc-can | Đàn cá giữa vũng nước cạn | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://suttacentral.net/snp4.15/vi/minh_chau
+d21-so-na-nho-lai | Người đệ tử nhớ một đêm ở Kỳ Viên | static/offline-data/chapters/tt_kinh_tieu_bo.json#12839 | https://suttacentral.net/thag5.11/vi/minh_chau
+
+Ngày 22 · Visākhā ở Đông Viên và tám điều xin được làm
+visakha | Visākhā đến Đông Viên khi tóc còn ướt | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud8.8/en/sujato
+visakha-ca-thanh | Nếu cả Xá-vệ đều là con cháu | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud8.8/en/sujato
+visakha-ao-toc | Bao giờ áo và tóc mới khô? | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud8.8/en/sujato
+visakha-doi-vua | Một buổi sáng khác ở Đông Viên | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud2.9/en/sujato
+d22-loi-moi-duoi-mua | Lời mời cho sáng hôm sau | https://suttacentral.net/pli-tv-kd8/pli/ms#15.1 | https://budsas.panha.vn/dlpp/bai10/ | https://www.dhammatalks.org/vinaya/Mv/MvVIII.html
+d22-hai-lan-tro-ve | Hai lần trở về từ Kỳ Viên | https://suttacentral.net/pli-tv-kd8/pli/ms#15.4 | https://budsas.panha.vn/dlpp/bai10/ | https://www.dhammatalks.org/vinaya/Mv/MvVIII.html
+d22-bat-com-nguoi-di | Hai bữa cơm ở hai đầu đường | https://suttacentral.net/pli-tv-kd8/pli/ms#15.8 | https://budsas.panha.vn/dlpp/bai10/ | https://www.dhammatalks.org/vinaya/Mv/MvVIII.html
+d22-phan-nguoi-nuoi-benh | Phần ăn của người ngồi bên giường | https://suttacentral.net/pli-tv-kd8/pli/ms#15.9 | https://budsas.panha.vn/dlpp/bai10/ | https://www.dhammatalks.org/vinaya/Mv/MvVIII.html
+d22-tam-vai-ben-song | Tấm vải cho người xuống bến | https://suttacentral.net/pli-tv-kd8/pli/ms#15.11 | https://budsas.panha.vn/dlpp/bai10/ | https://www.dhammatalks.org/vinaya/Mv/MvVIII.html
+d22-nghe-tin-nguoi-xua | Một người từng ghé Xá-vệ | https://suttacentral.net/pli-tv-kd8/pli/ms#15.13 | https://budsas.panha.vn/dlpp/bai10/ | https://www.dhammatalks.org/vinaya/Mv/MvVIII.html
+
+Ngày 23 · Từ người mang gươm đến người giữ cửa nhà Upāli
+angulimala | Người chạy theo sau | https://suttacentral.net/mn86/pli/ms#5.9 | static/offline-data/chapters/tt_kinh_trung_bo.json#12735
+d23-nha-vua-roi-xe | Khi nhà vua xuống xe | static/offline-data/chapters/tt_kinh_trung_bo.json#12735 | https://suttacentral.net/mn86/vi/minh_chau
+d23-du-ba-y | Ba tấm y đã đủ | static/offline-data/chapters/tt_kinh_trung_bo.json#12735 | https://suttacentral.net/mn86/vi/minh_chau
+d23-binh-bat-be | Người mang chiếc bát vỡ trở về | static/offline-data/chapters/tt_kinh_trung_bo.json#12735 | https://suttacentral.net/mn86/vi/minh_chau
+vakkali | Một lần đến bên giường bệnh | https://suttacentral.net/sn22.87/pli/ms#3.2
+bharadvaja | Món quà người khách để lại | https://suttacentral.net/sn7.2/pli/ms#2.7
+upali | Bữa ăn vẫn dành cho khách cũ | https://suttacentral.net/mn56/pli/ms#16.1 | static/offline-data/chapters/tt_kinh_trung_bo.json#12705
+d23-nguoi-gac-cong | Người giữ cửa nhà Upāli | static/offline-data/chapters/tt_kinh_trung_bo.json#12705 | https://suttacentral.net/mn56/vi/minh_chau
+d23-ket-vong-hoa | Vòng hoa từ nhiều bông khác nhau | static/offline-data/chapters/tt_kinh_trung_bo.json#12705 | https://suttacentral.net/mn56/vi/minh_chau
+bahiya-khat-thuc | Bāhiya xin học giữa buổi khất thực | static/offline-data/chapters/tt_kinh_tieu_bo.json#12834 | https://suttacentral.net/ud1.10
+
+Ngày 24 · Từ mũi tên chưa rút đến ngọn lửa đã tắt
+mn63-cau-hoi | Những điều thầy vẫn muốn biết | static/offline-data/chapters/tt_kinh_trung_bo.json#12712 | https://suttacentral.net/mn63/vi/minh_chau
+mn63-loi-hen | Có ai từng hẹn điều ấy chăng? | static/offline-data/chapters/tt_kinh_trung_bo.json#12712 | https://suttacentral.net/mn63/vi/minh_chau
+mn63 | Khi mũi tên còn chưa rút | static/offline-data/chapters/tt_kinh_trung_bo.json#12712 | https://suttacentral.net/mn63/vi/minh_chau
+mn63-dieu-can-biet | Việc đang chờ ngay trước mắt | static/offline-data/chapters/tt_kinh_trung_bo.json#12712 | https://suttacentral.net/mn63/vi/minh_chau
+d24-khach-den-ky-vien | Một người khách ở Kỳ Viên | static/offline-data/chapters/tt_kinh_trung_bo.json#12721 | https://suttacentral.net/mn72/vi/minh_chau
+d24-bon-loi-deu-vuong | Khi cả bốn cách trả lời đều vướng | static/offline-data/chapters/tt_kinh_trung_bo.json#12721 | https://suttacentral.net/mn72/vi/minh_chau
+d24-co-va-cui | Cỏ khô và củi nuôi lửa | static/offline-data/chapters/tt_kinh_trung_bo.json#12721 | https://suttacentral.net/mn72/vi/minh_chau
+d24-ve-phuong-nao | Ngọn lửa ấy đã về phương nào? | static/offline-data/chapters/tt_kinh_trung_bo.json#12721 | https://suttacentral.net/mn72/vi/minh_chau
+d24-loi-cay-gan-lang | Cái còn lại trong thân cây | static/offline-data/chapters/tt_kinh_trung_bo.json#12721 | https://suttacentral.net/mn72/vi/minh_chau
+d24-loi-nhan-ve-truc-lam | Lời nhắn gửi các bạn đồng tu | static/offline-data/chapters/tt_kinh_trung_bo.json#12722 | https://suttacentral.net/mn73/vi/minh_chau
+
+Ngày 25 · Người đi tìm một nơi để hỏi
+sabhiya-nguoi-than | Lời dặn của một người thân thuở trước | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://suttacentral.net/snp3.6/en/sujato
+sabhiya-sau-dao-su | Sáu lần tìm thầy | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://suttacentral.net/snp3.6/en/sujato
+d25-loi-moi-trong-truc-lam | Một chỗ ngồi cho người còn nghi | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp3_6.html
+sabhiya | Người đi tìm một nơi để hỏi | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://suttacentral.net/snp3.6/en/sujato
+d25-tam-sach | Ai đã thực sự tắm sạch? | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp3_6.html
+d25-voi-chua | Con voi trong câu hỏi của Sabhiya | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp3_6.html
+d25-dat-ruong | Qua những thửa ruộng của đời | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp3_6.html
+d25-coi-day-rang | Nhìn đến tận gốc sợi dây | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp3_6.html
+d25-bai-ke-tri-an | Lần này người khách đứng lên để tạ ơn | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://www.dhammatalks.org/suttas/KN/StNp/StNp3_6.html
+sabhiya-bon-nam | Bốn tháng, dù bốn năm | static/offline-data/chapters/tt_kinh_tieu_bo.json#12836 | https://suttacentral.net/snp3.6/en/sujato
+
+Ngày 26 · Lời gọi bên bờ sông
+hai-nguoi-hoc-dao | Hai người bạn, hai người thầy | static/offline-data/chapters/tt_kinh_truong_bo.json#12628 | https://suttacentral.net/dn13
+d26-hoc-tro-cua-hai-thay | Những người đã có học trò | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12827 | https://canon.dharmapearls.net/01_agama/dirgha/DA_26.html
+d26-doan-nguoi-noi-buoc | Người đứng đầu hàng đã thấy chưa? | static/offline-data/chapters/tt_kinh_truong_bo.json#12628 | https://suttacentral.net/dn13/en/sujato
+d26-vang-trang-mat-troi | Thấy được vầng trăng | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12827 | https://canon.dharmapearls.net/01_agama/dirgha/DA_26.html | static/offline-data/chapters/tt_kinh_truong_bo.json#12628 | https://suttacentral.net/dn13/en/sujato
+d26-nguoi-dep-chua-biet | Người con gái ở làng nào? | static/offline-data/chapters/tt_kinh_truong_bo.json#12628 | https://suttacentral.net/dn13/en/sujato
+chiec-thang-o-nga-tu | Chiếc thang ở ngã tư | static/offline-data/chapters/tt_kinh_truong_bo.json#12628 | https://suttacentral.net/dn13
+goi-bo-ben-kia | Lời gọi bên bờ sông | static/offline-data/chapters/tt_kinh_truong_bo.json#12628 | https://suttacentral.net/dn13/en/sujato#24.4
+d26-day-buoc-bo-song | Ai đang giữ người ấy bên bờ? | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12827 | https://canon.dharmapearls.net/01_agama/dirgha/DA_26.html | static/offline-data/chapters/tt_kinh_truong_bo.json#12628 | https://suttacentral.net/dn13/en/sujato
+d26-nguoi-lang-chi-duong | Hỏi đường một người lớn lên trong làng | static/offline-data/chapters/tt_kinh_truong_bo.json#12628 | https://suttacentral.net/dn13/en/sujato
+tieng-tu-va-bon-phuong | Tiếng tù và đi khắp bốn phương | static/offline-data/chapters/tt_kinh_truong_bo.json#12628 | https://suttacentral.net/dn13
+
+Ngày 27 · Người đầu tiên đứng dậy
+tan-da-na-xem-bong | Bóng nắng ngoài thành Vương Xá | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12809 | https://dharmapearls.net/01_agama/dirgha/DA_8.html
+nguoi-dung-day-don-phat | Người đầu tiên đứng dậy | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12809 | https://dharmapearls.net/01_agama/dirgha/DA_8.html#p7
+d27-ao-vo-cay | Chiếc áo vỏ cây | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12809 | https://suttacentral.net/da8
+bat-com-nguoi-kho-hanh | Người ăn ít có thể còn vướng điều gì? | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12809 | https://dharmapearls.net/01_agama/dirgha/DA_8.html
+d27-bat-cua-nguoi-khac | Phần cơm người khác được cho | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12809 | https://suttacentral.net/da8
+d27-dat-gay-xuong | Tự tay mình và bàn tay người khác | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12809 | https://suttacentral.net/da8
+d27-bon-phuong-lang | Lòng người ngồi dưới gốc cây | static/offline-data/chapters/tt_kinh_truong_bo.json#12640 | https://suttacentral.net/dn25/en/sujato | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12809 | https://suttacentral.net/da8
+d27-dau-nhung-doi-xua | Dấu vết của những đời đã qua | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12809 | https://suttacentral.net/da8
+hai-tay-le-chan-phat | Lời xin nương tựa của Ni-câu-đà | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12809 | https://dharmapearls.net/01_agama/dirgha/DA_8.html
+d27-giu-thay-cua-ong | Các ông cứ giữ vị thầy của mình | static/offline-data/chapters/tt_kinh_truong_bo.json#12640 | https://suttacentral.net/dn25/en/sujato | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12809 | https://suttacentral.net/da8
+
+Ngày 28 · Tiếng đàn và những câu hỏi của Đế Thích
+nui-ruc-anh-lua | Ngọn núi sáng lên một màu lửa | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12815 | https://dharmapearls.net/01_agama/dirgha/DA_14.html
+bai-hat-ban-gia-duc | Bài hát của Ban-giá-dực | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12815 | https://dharmapearls.net/01_agama/dirgha/DA_14.html
+d28-tieng-banh-xe | Lời thăm gửi lại bên cửa | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12815 | https://suttacentral.net/dn21/en/sujato
+d28-com-ao-cu-di | Người từng dâng cơm áo | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12815 | https://suttacentral.net/dn21/en/sujato | static/offline-data/chapters/tt_kinh_truong_bo.json#12636
+d28-hai-nguoi-thuc-tinh | Ba người nghe cùng một lời nhắc | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12815 | https://suttacentral.net/dn21/en/sujato
+de-thich-hoi-ve-oan-ket | Tiếng đàn trước hang núi | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12815 | https://dharmapearls.net/01_agama/dirgha/DA_14.html#p28
+d28-niu-lai-mot-niem-vui | Có niềm vui nên nuôi lớn | static/offline-data/chapters/tt_kinh_truong_bo.json#12636 | https://suttacentral.net/dn21/en/sujato
+d28-thay-nghe | Đế Thích tự trả lời về mắt và tai | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12815 | https://suttacentral.net/dn21/en/sujato
+d28-hai-lan-vui | Hai lần vui của một vị Thiên chủ | static/offline-data/chapters/tt_kinh_truong_bo.json#12636 | https://suttacentral.net/dn21/en/sujato
+de-thich-tren-duong-ve | Lời cảm ơn trên đường trở về | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12815 | https://dharmapearls.net/01_agama/dirgha/DA_14.html
+
+Ngày 29 · Cánh chim tìm bờ và người chỉ đường
+kien-co-ba-lan-thinh | Ba lần thưa với Đức Phật | static/offline-data/chapters/tt_kinh_truong_bo.json#12626 | https://suttacentral.net/dn11
+d29-chuyen-hai-nguoi-nghe | Một người thấy, một người nghe kể | static/offline-data/chapters/tt_kinh_truong_bo.json#12626 | https://suttacentral.net/dn11/en/sujato
+d29-bot-tam | Người nhồi bột trong thau đồng | static/offline-data/chapters/tt_kinh_truong_bo.json#12626 | https://suttacentral.net/dn11/en/sujato
+bon-dai-qua-cac-tang-troi | Một câu hỏi đi qua nhiều tầng trời | static/offline-data/chapters/tt_kinh_truong_bo.json#12626 | https://suttacentral.net/dn11
+dai-pham-thien-noi-rieng | Khi Đại Phạm thiên nắm lấy tay thầy | static/offline-data/chapters/tt_kinh_truong_bo.json#12626 | https://suttacentral.net/dn11
+canh-chim-tim-bo | Cánh chim tìm bờ | static/offline-data/chapters/tt_kinh_truong_bo.json#12626 | https://www.dhammatalks.org/suttas/DN/DN11.html
+d29-nguoi-hot-toc | Lời thưa của người hớt tóc | static/offline-data/chapters/tt_kinh_truong_bo.json#12627 | https://suttacentral.net/dn12/en/sujato
+d29-thu-hoach-trong-lang | Nếu hoa lợi trong làng chỉ dành cho một người | static/offline-data/chapters/tt_kinh_truong_bo.json#12627 | https://suttacentral.net/dn12/en/sujato
+d29-ruong-dua | Người nhổ cỏ trên ruộng dưa của người khác | static/offline-data/chapters/tt_kinh_truong_bo.json#12627 | https://suttacentral.net/dn12/en/sujato
+d29-ung-dat-lien | Người được kéo lên bờ đất vững | static/offline-data/chapters/tt_kinh_truong_bo.json#12627 | https://suttacentral.net/dn12/en/sujato
+
+Ngày 30 · Đức Phật thu phục Phạm thiên Baka và một cuộc gặp khác
+baka-coi-pham | Cõi trời mà Baka tin là vĩnh viễn | static/offline-data/chapters/tt_kinh_trung_bo.json#12698 | https://www.dhammatalks.org/suttas/MN/MN49.html
+baka-gioi-han | Điều Phạm thiên đã quên | static/offline-data/chapters/tt_kinh_trung_bo.json#12698 | https://www.dhammatalks.org/suttas/MN/MN49.html
+baka-an-than | Tiếng kệ giữa chỗ trống | static/offline-data/chapters/tt_kinh_trung_bo.json#12698 | https://www.dhammatalks.org/suttas/MN/MN49.html | https://cbetaonline.dila.edu.tw/zh/T01n0026_p0548c06 | https://epitaka.org/en/book/Ps-i/9.-brahmanimantanikasuttava%E1%B9%87%E1%B9%87an%C4%81-2828
+baka-thuyet-phap | Lời ngăn Đức Phật dạy người | static/offline-data/chapters/tt_kinh_trung_bo.json#12698 | https://www.dhammatalks.org/suttas/MN/MN49.html
+baka-nguoi-khat | Baka hỏi về việc lành mình từng làm | static/offline-data/chapters/tt_kinh_tieu_bo.json#12844 | https://suttacentral.net/ja405 | https://suttacentral.net/sn6.4
+baka-thuyen-kappa | Chiếc thuyền trên sông Hằng và người học trò Kappa | static/offline-data/chapters/tt_kinh_tieu_bo.json#12844 | https://suttacentral.net/ja405 | https://suttacentral.net/sn6.4
+d30-mot-vi-pham-thien-khac | Một vị Phạm thiên khác nhìn lên | .artifacts/nikaya-import-20261203/vi/kinh-tuong-ung-bo.chapters.json#kinh-tuong-ung-bo:6 | https://suttacentral.net/sn6.5/en/sujato
+d30-bon-phuong | Bốn người học trò đến từ Kỳ-đà | .artifacts/nikaya-import-20261203/vi/kinh-tuong-ung-bo.chapters.json#kinh-tuong-ung-bo:6 | https://suttacentral.net/sn6.5/en/sujato
+d30-muc-kien-lien-hoi | Bây giờ hiền giả còn nghĩ như trước chăng? | .artifacts/nikaya-import-20261203/vi/kinh-tuong-ung-bo.chapters.json#kinh-tuong-ung-bo:6 | https://suttacentral.net/sn6.5/en/sujato
+d30-nguoi-dem-tin | Lời nhắn mang về cõi Phạm thiên | .artifacts/nikaya-import-20261203/vi/kinh-tuong-ung-bo.chapters.json#kinh-tuong-ung-bo:6 | https://suttacentral.net/sn6.5/en/sujato
+
+Ngày 31 · Bước chân của vị vua già
+d31-thinh-phap | Người ở lại khi hội chúng đã về | static/offline-data/chapters/tt_kinh_trung_bo.json#12731 | https://www.dhammatalks.org/suttas/MN/MN82.html
+ratthapala-xin-phep | Lời hẹn với cha mẹ | static/offline-data/chapters/tt_kinh_trung_bo.json#12731 | https://suttacentral.net/mn82/vi/minh_chau
+d31-xin-ve | Con đường từ Kỳ Viên trở lại quê nhà | static/offline-data/chapters/tt_kinh_trung_bo.json#12731 | https://www.dhammatalks.org/suttas/MN/MN82.html
+ratthapala-bat-chao | Người nhận ra ông bên bát cháo cũ | static/offline-data/chapters/tt_kinh_trung_bo.json#12731 | https://suttacentral.net/mn82/vi/minh_chau
+ratthapala-dong-vang | Sau tấm màn là phần gia tài | static/offline-data/chapters/tt_kinh_trung_bo.json#12731 | https://suttacentral.net/mn82/vi/minh_chau
+d31-vuon-nai | Một chuyến du ngoạn đổi hướng | static/offline-data/chapters/tt_kinh_trung_bo.json#12731 | https://www.dhammatalks.org/suttas/MN/MN82.html
+mn82 | Bước chân của vị vua già | static/offline-data/chapters/tt_kinh_trung_bo.json#12731 | https://suttacentral.net/mn82/vi/minh_chau
+d31-tuoi-tre | Khi bàn chân đặt trượt chỗ | static/offline-data/chapters/tt_kinh_trung_bo.json#12731 | https://www.dhammatalks.org/suttas/MN/MN82.html
+d31-con-dau | Những người đứng quanh giường vua | static/offline-data/chapters/tt_kinh_trung_bo.json#12731 | https://www.dhammatalks.org/suttas/MN/MN82.html
+d31-bo-bien | Nếu có người từ bờ bên kia trở về | static/offline-data/chapters/tt_kinh_trung_bo.json#12731 | https://www.dhammatalks.org/suttas/MN/MN82.html
+
+Ngày 32 · Người khách ở nhà thợ gốm
+mn140 | Người khách ở nhà thợ gốm | static/offline-data/chapters/tt_kinh_trung_bo.json#12789 | https://suttacentral.net/mn140/vi/minh_chau
+d32-nguoi-lang-nghe | Ngồi nghe mà chưa biết tên Thầy | static/offline-data/chapters/tt_kinh_trung_bo.json#12789 | https://www.dhammatalks.org/suttas/MN/MN140.html
+pukkusati-sau-gioi | Điều có thể nhận ra ngay trong thân | static/offline-data/chapters/tt_kinh_trung_bo.json#12789 | https://suttacentral.net/mn140/vi/minh_chau
+d32-khoang-trong | Khoảng trống trong một hơi thở | static/offline-data/chapters/tt_kinh_trung_bo.json#12789 | https://www.dhammatalks.org/suttas/MN/MN140.html
+d32-hai-que | Vì sao chỗ hai que chạm nhau lại nóng? | static/offline-data/chapters/tt_kinh_trung_bo.json#12789 | https://www.dhammatalks.org/suttas/MN/MN140.html
+pukkusati-nguoi-tho-vang | Miếng vàng trong tay người thợ | static/offline-data/chapters/tt_kinh_trung_bo.json#12789 | https://suttacentral.net/mn140/vi/minh_chau
+d32-coi-thien | Đứng trước một nơi có thể ở rất lâu | static/offline-data/chapters/tt_kinh_trung_bo.json#12789 | https://www.dhammatalks.org/suttas/MN/MN140.html
+d32-tim-den | Khi chẳng còn ai châm thêm dầu | static/offline-data/chapters/tt_kinh_trung_bo.json#12789 | https://www.dhammatalks.org/suttas/MN/MN140.html
+d32-goc-thot-not | Thứ không mọc lại từ gốc cũ | static/offline-data/chapters/tt_kinh_trung_bo.json#12789 | https://www.dhammatalks.org/suttas/MN/MN140.html
+pukkusati-nhan-thay | Lời xin lỗi trong xưởng gốm | static/offline-data/chapters/tt_kinh_trung_bo.json#12789 | https://suttacentral.net/mn140/vi/minh_chau
+
+Ngày 33 · Điều A-nan ngỡ đã thấy rõ
+a-nan-hoi-ve-nhan-duyen | Điều A-nan ngỡ đã thấy rõ | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12814 | https://dharmapearls.net/01_agama/dirgha/DA_13.html#p3
+d33-cuon-chi | Muốn gỡ một cuộn chỉ rối | static/offline-data/chapters/tt_kinh_truong_bo.json#12630 | https://www.dhammatalks.org/suttas/DN/DN15.html | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12814 | https://canon.dharmapearls.net/01_agama/dirgha/DA_13.html
+a-nan-sinh-gia | Lần theo điều kiện của già chết | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12814 | https://dharmapearls.net/01_agama/dirgha/DA_13.html
+a-nan-giu-cua | Từ muốn có đến phải canh giữ | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12814 | https://dharmapearls.net/01_agama/dirgha/DA_13.html
+d33-tiep-xuc | Trước khi một lời làm ta buồn | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12814 | https://canon.dharmapearls.net/01_agama/dirgha/DA_13.html
+a-nan-thuc-danh-sac | Một câu hỏi về đứa trẻ trong thai | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12814 | https://dharmapearls.net/01_agama/dirgha/DA_13.html
+d33-dang-cua-ta | Cái tôi mà mỗi người vẽ ra | static/offline-data/chapters/tt_kinh_truong_bo.json#12630 | https://www.dhammatalks.org/suttas/DN/DN15.html
+d33-ba-cam-tho | Nếu niềm vui chính là tôi | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12814 | https://canon.dharmapearls.net/01_agama/dirgha/DA_13.html | static/offline-data/chapters/tt_kinh_truong_bo.json#12630 | https://www.dhammatalks.org/suttas/DN/DN15.html
+d33-bay-noi | Có nơi nào để ở mãi không? | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12814 | https://canon.dharmapearls.net/01_agama/dirgha/DA_13.html | static/offline-data/chapters/tt_kinh_truong_bo.json#12630 | https://www.dhammatalks.org/suttas/DN/DN15.html
+d33-loi-cuoi | Lúc A-nan đứng về phía người thực hành | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12814 | https://canon.dharmapearls.net/01_agama/dirgha/DA_13.html | static/offline-data/chapters/tt_kinh_truong_bo.json#12630 | https://www.dhammatalks.org/suttas/DN/DN15.html
+
+Ngày 34 · Lời gửi gắm trong Kinh Địa Tạng
+trayastrimsa-for-mother | Vì mẹ, Đức Phật nói pháp ở cung trời Đao Lợi | static/offline-data/chapters/tt_1780910773084.json#2734 | https://cbetaonline.dila.edu.tw/zh/T13n0412_p0777c12 | https://cbetaonline.dila.edu.tw/zh/T13n0412_p0778a25
+dia-tang-thanh-nu | Người con gái đứng trước tượng Phật | static/offline-data/chapters/tt_1780910773084.json#2734 | https://cbetaonline.dila.edu.tw/zh/T13n0412_001
+dia-tang-vo-doc | Câu hỏi bên bờ biển nghiệp | static/offline-data/chapters/tt_1780910773084.json#2734 | https://cbetaonline.dila.edu.tw/zh/T13n0412_001
+d34-phan-than | Những người mang hương hoa đến hội | static/offline-data/chapters/tt_1780910773084.json#2735 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0412.xml
+d34-hai-vua | Hai người bạn làm vua | static/offline-data/chapters/tt_1780910773084.json#2737 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0412.xml
+d34-quang-muc-bua-com | Bữa cơm của Quang Mục | static/offline-data/chapters/tt_1780910773084.json#2737 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0412.xml
+d34-quang-muc-em-be | Đứa trẻ chưa đầy ba ngày | static/offline-data/chapters/tt_1780910773084.json#2737 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0412.xml
+d34-quang-muc-phat-nguyen | Lời nguyện vượt khỏi một mái nhà | static/offline-data/chapters/tt_1780910773084.json#2737 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0412.xml
+d34-nguoi-dan-duong | Ra khỏi đường hiểm | static/offline-data/chapters/tt_1780910773084.json#2741 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T13/T13n0412.xml
+ksitigarbha-entrustment | Đức Phật gửi gắm người mới gieo chút thiện lành | static/offline-data/chapters/tt_1780910773084.json#2735 | https://cbetaonline.dila.edu.tw/zh/T13n0412_p0779b29 | static/offline-data/chapters/tt_1780910773084.json#2746 | https://cbetaonline.dila.edu.tw/zh/T13n0412_p0789b12
+
+Ngày 35 · Kinh Đại Thừa Công Đức Tạo Tượng Phật
+d35-cho-cu | Sân hiên vắng bóng người | static/offline-data/chapters/tt_1783477721256.json#2776 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T16/T16n0694.xml
+statue-carving | Khúc gỗ thơm trên vai nhà vua | static/offline-data/chapters/tt_1783477721256.json#2776 | https://cbetaonline.dila.edu.tw/zh/T0694_001#0790b11
+d35-trong-bui-tre | Con trâu đi tìm cỏ nước | static/offline-data/chapters/tt_1783477721256.json#2776 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T16/T16n0694.xml
+d35-tho-khong-nhan-thuong | Món thưởng người thợ để lại | static/offline-data/chapters/tt_1783477721256.json#2776 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T16/T16n0694.xml
+d35-de-thich-hoi | Đế Thích hỏi về lòng ganh | static/offline-data/chapters/tt_1783477721256.json#2776 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T16/T16n0694.xml
+d35-voi-trang | Bảy ngày nữa sẽ được gặp lại | static/offline-data/chapters/tt_1783477721256.json#2776 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T16/T16n0694.xml
+d35-le-tu-trong-phong | Người lễ từ trong phòng | static/offline-data/chapters/tt_1783477721256.json#2776 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T16/T16n0694.xml
+statue-offering | Pho tượng trước mặt Đức Phật | static/offline-data/chapters/tt_1783477721256.json#2776 | https://cbetaonline.dila.edu.tw/zh/T0694_001#0793a25 | static/offline-data/chapters/tt_1783477721256.json#2777 | https://cbetaonline.dila.edu.tw/zh/T0694_002#0793c07
+statue-restitution | Khi người tạo tượng còn một món nợ | static/offline-data/chapters/tt_1783477721256.json#2777 | https://cbetaonline.dila.edu.tw/zh/T0694_002#0794c12
+statue-manifestation | Vì sao Đức Phật thị hiện cơn đau? | static/offline-data/chapters/tt_1783477721256.json#2777 | https://cbetaonline.dila.edu.tw/zh/T0694_002#0795b12
+
+Ngày 36 · Lắng nghe và thăm bệnh
+lang-nghiem-a-nan | A-nan nhìn ra ngoài cửa giảng đường | https://cbetaonline.dila.edu.tw/zh/T19n0945_p0106c17 | https://cbetaonline.dila.edu.tw/zh/T19n0945_p0107a19 | static/offline-data/chapters/book_1788482371938_34f43522.json#2808
+d36-la-hau-la-thinh-chuong | Hai câu hỏi bên một quả chuông | static/offline-data/chapters/tt_klngl_q04.json#12909 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T19/T19n0945.xml
+d36-chay-gia-gao | Nhịp chày lọt vào giấc ngủ | static/offline-data/chapters/tt_klngl_q04.json#12909 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T19/T19n0945.xml
+lang-nghiem-dai-the-chi-nho-phat | Khi con cũng nhớ mẹ | static/offline-data/chapters/book_1788482371938_34f43522.json#2812 | https://cbetaonline.dila.edu.tw/zh/T19n0945_p0128a21
+lang-nghiem-lang-nghe | Khi tiếng trống đã im | https://cbetaonline.dila.edu.tw/zh/T19n0945_p0128b05 | https://cbetaonline.dila.edu.tw/zh/T19n0945_p0128b18 | https://cbetaonline.dila.edu.tw/zh/T19n0945_p0130c26 | https://cbetaonline.dila.edu.tw/zh/T19n0945_p0131b06 | static/offline-data/chapters/book_1788482371938_34f43522.json#2812 | static/offline-data/chapters/book_1788482371938_34f43522.json#2813
+manjusri-visits | Văn-thù đến thăm người bệnh | https://cbetaonline.dila.edu.tw/zh/T14n0475_p0544b21 | static/offline-data/chapters/kinh-duy-ma-cat.json#13630
+d36-toa-su-tu | Trong căn nhà trống, khách ngồi nơi đâu? | static/offline-data/chapters/kinh-duy-ma-cat.json#13631 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T14/T14n0475.xml
+d36-thien-nu-rai-hoa | Những cánh hoa trên áo | static/offline-data/chapters/kinh-duy-ma-cat.json#13632 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T14/T14n0475.xml
+d36-duy-ma-im-lang | Đến lượt vị chủ nhà | static/offline-data/chapters/kinh-duy-ma-cat.json#13634 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T14/T14n0475.xml
+d36-bat-com-thom | Bữa cơm cả hội cùng ăn | static/offline-data/chapters/kinh-duy-ma-cat.json#13635 | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T14/T14n0475.xml
+
+Ngày 37 · Ánh sáng trên núi Bổ Đà Lạc Ca
+dai-bi-dao-trang | Hội chúng trên núi Bổ Đà Lạc Ca | static/offline-data/chapters/tt_kinh_dai_bi_tam_da_la_ni.json#tt_kinh_dai_bi_tam_da_la_ni_full | https://cbetaonline.dila.edu.tw/zh/T20n1060_p0106a07
+dai-bi-sac-vang | Khi các cõi đều thành sắc vàng | static/offline-data/chapters/tt_kinh_dai_bi_tam_da_la_ni.json#tt_kinh_dai_bi_tam_da_la_ni_full | https://cbetaonline.dila.edu.tw/zh/T20n1060_p0106a28
+dai-bi-tong-tri-vuong | Ai vừa làm các cõi bừng sáng? | static/offline-data/chapters/tt_kinh_dai_bi_tam_da_la_ni.json#tt_kinh_dai_bi_tam_da_la_ni_full | https://cbetaonline.dila.edu.tw/zh/T20n1060_p0106b01
+dai-bi-phap-hoi | Lời xin nói chú Đại Bi | static/offline-data/chapters/tt_kinh_dai_bi_tam_da_la_ni.json#tt_kinh_dai_bi_tam_da_la_ni_full | https://cbetaonline.dila.edu.tw/zh/T20n1060_p0106b14
+d37-cho-sanh-tot | Nhà có người biết thương nhau | static/offline-data/chapters/tt_kinh_dai_bi_tam_da_la_ni.json#tt_kinh_dai_bi_tam_da_la_ni_full | https://cbetaonline.dila.edu.tw/zh/T1060_001
+d37-nguoi-chi-duong | Một người lạ giữa núi sâu | static/offline-data/chapters/tt_kinh_dai_bi_tam_da_la_ni.json#tt_kinh_dai_bi_tam_da_la_ni_full | https://cbetaonline.dila.edu.tw/zh/T1060_001
+d37-long-ke-cuop | Khi người chặn đường biết xót thương | static/offline-data/chapters/tt_kinh_dai_bi_tam_da_la_ni.json#tt_kinh_dai_bi_tam_da_la_ni_full | https://cbetaonline.dila.edu.tw/zh/T1060_001
+d37-nha-vua-chanh-phap | Lời nhắn gửi người có quyền mở cửa ngục | static/offline-data/chapters/tt_kinh_dai_bi_tam_da_la_ni.json#tt_kinh_dai_bi_tam_da_la_ni_full | https://cbetaonline.dila.edu.tw/zh/T1060_001
+d37-a-nan-hoi-ten | A-nan xin một cái tên để nhớ | static/offline-data/chapters/tt_kinh_dai_bi_tam_da_la_ni.json#tt_kinh_dai_bi_tam_da_la_ni_full | https://cbetaonline.dila.edu.tw/zh/T1060_001
+d37-chanh-phap-minh | Vị Phật xưa trở lại trong hình tướng Bồ-tát | static/offline-data/chapters/tt_kinh_dai_bi_tam_da_la_ni.json#tt_kinh_dai_bi_tam_da_la_ni_full | https://cbetaonline.dila.edu.tw/zh/T1060_001
+
+Ngày 38 · Lời nguyện nghìn tay nghìn mắt và phẩm Phổ Môn
+dai-bi-ngan-tay | Lời nguyện nghìn tay nghìn mắt | static/offline-data/chapters/tt_kinh_dai_bi_tam_da_la_ni.json#tt_kinh_dai_bi_tam_da_la_ni_full | https://cbetaonline.dila.edu.tw/zh/T20n1060_p0106c05
+dai-bi-giua-nhieu-phap-hoi | Người vẫn vui khi được nghe lại | static/offline-data/chapters/tt_kinh_dai_bi_tam_da_la_ni.json#tt_kinh_dai_bi_tam_da_la_ni_full | https://cbetaonline.dila.edu.tw/zh/T20n1060_p0106c09
+dai-bi-truoc-khi-tung | Trước câu chú đầu tiên | static/offline-data/chapters/tt_kinh_dai_bi_tam_da_la_ni.json#tt_kinh_dai_bi_tam_da_la_ni_full | https://cbetaonline.dila.edu.tw/zh/T20n1060_p0106c15
+dai-bi-tuong-mao | Đà-la-ni mang dáng vẻ nào? | static/offline-data/chapters/tt_kinh_dai_bi_tam_da_la_ni.json#tt_kinh_dai_bi_tam_da_la_ni_full | https://cbetaonline.dila.edu.tw/zh/T20n1060_p0108a15
+d38-tieng-goi-tren-bien | Nếu có một người trên thuyền cất tiếng | static/offline-data/chapters/book_1787189827026_8b568f64.json#2804 | https://cbetaonline.dila.edu.tw/zh/T0262_007
+d38-nguoi-buon-cung-goi | Một người lên tiếng trước cả đoàn | static/offline-data/chapters/book_1787189827026_8b568f64.json#2804 | https://cbetaonline.dila.edu.tw/zh/T0262_007
+d38-mot-lan-cung-duong | Một lần lễ lạy nặng bao nhiêu? | static/offline-data/chapters/book_1787189827026_8b568f64.json#2804 | https://cbetaonline.dila.edu.tw/zh/T0262_007
+d38-than-nao-noi-phap | Người đến nói pháp có thể là một em bé | static/offline-data/chapters/book_1787189827026_8b568f64.json#2804 | https://cbetaonline.dila.edu.tw/zh/T0262_007
+d38-chuoi-ngoc-chia-hai | Chuỗi ngọc Vô Tận Ý tháo khỏi cổ | static/offline-data/chapters/book_1787189827026_8b568f64.json#2804 | https://cbetaonline.dila.edu.tw/zh/T0262_007
+d38-tri-dia-dung-len | Người đứng dậy sau bài kệ | static/offline-data/chapters/book_1787189827026_8b568f64.json#2804 | https://cbetaonline.dila.edu.tw/zh/T0262_007
+
+Ngày 39 · Thiện Trụ đi tìm sự giúp đỡ
+ton-thang-dem-o-thien-cung | Tiếng gọi giữa đêm | static/offline-data/chapters/tt_kinh_phat_danh_ton_thang.json#14443 | https://cbetaonline.dila.edu.tw/zh/T19n0970_p0357c15
+d39-de-thich-nhap-dinh | Điều Đế Thích nhìn thấy khi định tâm | static/offline-data/chapters/tt_kinh_phat_danh_ton_thang.json#14443
+ton-thang-thien-tru | Đế Thích đưa Thiện Trụ đến vườn Cấp Cô Độc | static/offline-data/chapters/tt_kinh_phat_danh_ton_thang.json#14443 | https://cbetaonline.dila.edu.tw/zh/T19n0970_p0358a15
+d39-hao-quang-tro-ve | Hào quang trở về, Đức Phật cất lời | static/offline-data/chapters/tt_kinh_phat_danh_ton_thang.json#14443
+d39-vien-ngoc-trong | Viên ngọc không dính bụi | static/offline-data/chapters/tt_kinh_phat_danh_ton_thang.json#14443
+d39-thap-ben-nga-tu | Một ngôi tháp ở chỗ đường giao nhau | static/offline-data/chapters/tt_kinh_phat_danh_ton_thang.json#14443
+d39-la-phuon-tren-nui | Ngước nhìn một lá phướn | static/offline-data/chapters/tt_kinh_phat_danh_ton_thang.json#14443
+d39-hat-cat-ben-mo | Một nắm cát cho người thân đã khuất | static/offline-data/chapters/tt_kinh_phat_danh_ton_thang.json#14443
+ton-thang-bay-ngay-dem | Bảy ngày Thiện Trụ thọ trì | static/offline-data/chapters/tt_kinh_phat_danh_ton_thang.json#14443
+ton-thang-ngay-tro-lai | Trở lại tạ ơn | static/offline-data/chapters/tt_kinh_phat_danh_ton_thang.json#14443
+
+Ngày 40 · Cơm cho người đói, áo cho người rét
+duoc-su-van-thu-hoi | Lời thỉnh dưới cây tiếng nhạc | static/offline-data/chapters/tt_kinh_duoc_su.json#tt_kinh_duoc_su_full | https://cbetaonline.dila.edu.tw/zh/T14n0450_001
+d40-luu-ly | Ánh sáng tới chỗ người ta đang đứng | static/offline-data/chapters/tt_kinh_duoc_su.json#tt_kinh_duoc_su_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T14/T14n0450.xml
+duoc-su-nguoi-benh | Người bệnh biết nương vào đâu? | static/offline-data/chapters/tt_kinh_duoc_su.json#tt_kinh_duoc_su_full | https://cbetaonline.dila.edu.tw/zh/T14n0450_001
+d40-cua-nguc | Người phía sau cánh cửa ngục | static/offline-data/chapters/tt_kinh_duoc_su.json#tt_kinh_duoc_su_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T14/T14n0450.xml
+duoc-su-doi-khat | Cơm cho người đói, áo cho người rét | static/offline-data/chapters/tt_kinh_duoc_su.json#tt_kinh_duoc_su_full | https://cbetaonline.dila.edu.tw/zh/T14n0450_p0405b18
+duoc-su-nguoi-bo-thi | Bàn tay từng nắm chặt | static/offline-data/chapters/tt_kinh_duoc_su.json#tt_kinh_duoc_su_full | https://cbetaonline.dila.edu.tw/zh/T14n0450_001
+d40-mat-troi-mat-trang | Nếu mặt trời thành lạnh | static/offline-data/chapters/tt_kinh_duoc_su.json#tt_kinh_duoc_su_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T14/T14n0450.xml
+d40-cuu-thoat | Người nhà bên giường bệnh | static/offline-data/chapters/tt_kinh_duoc_su.json#tt_kinh_duoc_su_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T14/T14n0450.xml
+d40-den-cua-nguoi-than | Điều người thân có thể làm | static/offline-data/chapters/tt_kinh_duoc_su.json#tt_kinh_duoc_su_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T14/T14n0450.xml
+d40-moi-noi-co-nguoi-doc | Lời nguyện của các vị Dược-xoa | static/offline-data/chapters/tt_kinh_duoc_su.json#tt_kinh_duoc_su_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T14/T14n0450.xml
+
+Ngày 41 · Vị vua rời ngôi báu
+d41-hoi-linh-son | Những người nghe chuyện ở núi Kỳ-xà-quật | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T12/T12n0360.xml
+d41-ban-khong-cho-thinh | Người bạn đến trước lời mời | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T12/T12n0360.xml
+phap-tang-an-nan-hoi | Điều A-nan nhận ra ở núi Kỳ-xà-quật | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_001
+d41-hoa-uu-dam | Đức Phật nhắc đến hoa Ưu-đàm | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T12/T12n0360.xml
+d41-danh-hieu-xua | Đi qua những danh hiệu Phật thuở trước | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T12/T12n0360.xml
+phap-tang-xuat-gia | Vị vua rời ngôi báu | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_p0267a16
+d41-loi-tung-truoc-thay | Trong bài kệ đầu tiên Pháp Tạng nhìn thấy gì? | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T12/T12n0360.xml
+d41-dong-song | Nếu chính mình phải đi qua chỗ khốn khổ | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T12/T12n0360.xml
+phap-tang-dau-nuoc | Người đem đấu ra múc biển | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_001
+phap-tang-thay-cac-coi | Nhìn cho kỹ trước khi chọn | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_001
+
+Ngày 42 · Pháp Tạng nói lời nguyện của mình
+phap-tang-nam-kiep | Năm kiếp suy xét | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_001
+phap-tang-phat-nguyen | Pháp Tạng nói lời nguyện của mình | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_p0267c17
+d42-khong-ke-xau-nguoi-dep | Khi hai người nhìn nhau | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T12/T12n0360.xml
+d42-nghe-duoc-loi-phap | Tiếng pháp từ một cõi xa | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T12/T12n0360.xml
+d42-muoi-niem | Người ở phương xa có thể gửi lòng về đâu? | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T12/T12n0360.xml
+phap-tang-loi-nguyen-lam-chung | Ai sẽ đến vào buổi cuối đời? | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_001
+d42-ao-giap-hoang-the | Người muốn đi tiếp để giúp chúng sinh | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T12/T12n0360.xml
+d42-guong-cua-cay-bau | Nhìn một cõi khác như soi mặt trong gương | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T12/T12n0360.xml
+d42-dai-thi-chu | Pháp Tạng hứa làm người cho | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://raw.githubusercontent.com/cbeta-org/xml-p5/master/T/T12/T12n0360.xml
+phap-tang-hoa-roi | Hoa rơi sau lời kệ | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_001
+
+Ngày 43 · Từ lời nguyện Pháp Tạng đến cuộc gặp giữa hai cõi
+phap-tang-hoi-tham-truoc | Người cất tiếng hỏi thăm trước | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_001
+phap-tang-hanh-bo-thi | Có gì trong tay, đem giúp người | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_001
+phap-tang-thanh-phat | Pháp Tạng nay ở đâu? | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_p0270a03
+phap-tang-nui-tu-di | Câu A-nan hỏi thay người đời sau | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_001
+d43-ba-hang | Ngọn đèn của người ở lại nhà | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_p0272b16
+d43-a-nan-huong-tay | Một lễ về phương tây | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_p0277c26
+d43-hai-coi | Hai bên cùng trông thấy nhau | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_p0278a08
+d43-hai-loi-sinh | Điều Di-lặc hỏi về đóa sen và cung điện | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_p0278a21
+d43-xich-vang | Vị vương tử trong phòng báu | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_p0278b12
+d43-hoi-linh-thuu | Hoa rơi lúc pháp hội khép lại | static/offline-data/chapters/tt_kinh_vo_luong_tho.json#tt_kinh_vo_luong_tho_full | https://cbetaonline.dila.edu.tw/zh/T12n0360_p0279a12 | https://cbetaonline.dila.edu.tw/zh/T12n0360_p0278b28
+
+Ngày 44 · Lời dạy ở Kỳ Viên và lời thỉnh của Vi-đề-hi
+amitabha-assembly | Từ Kỳ viên nói về cõi Cực Lạc | https://cbetaonline.dila.edu.tw/zh/T12n0366_p0346c10
+cuc-lac-hoa-sang | Những vạt áo đựng hoa lúc sáng sớm | https://cbetaonline.dila.edu.tw/zh/T12n0366_p0347a07
+cuc-lac-tieng-chim | Ai đang nói pháp trong tiếng chim? | https://cbetaonline.dila.edu.tw/zh/T12n0366_p0347a12
+a-di-da-chap-tri | Một danh hiệu giữa giờ phút chia tay | https://cbetaonline.dila.edu.tw/zh/T12n0366_p0347b13
+d44-bay-lop-cua | Sau bảy lớp cửa thành Vương Xá | static/offline-data/chapters/book_ceedb666ca679c312bb423ee2f5b7f20.json#11579 | https://cbetaonline.dila.edu.tw/zh/T12n0365_p0341a04
+d44-hai-vi-dai-than | Hai người đứng ra can gián | static/offline-data/chapters/book_ceedb666ca679c312bb423ee2f5b7f20.json#11579 | https://cbetaonline.dila.edu.tw/zh/T12n0365_p0341a21
+d44-ngang-dau | Lúc hoàng hậu ngẩng đầu lên | static/offline-data/chapters/book_ceedb666ca679c312bb423ee2f5b7f20.json#11579 | https://cbetaonline.dila.edu.tw/zh/T12n0365_p0341b07
+d44-dai-vang | Cõi nước bà muốn hướng về | static/offline-data/chapters/book_ceedb666ca679c312bb423ee2f5b7f20.json#11579 | https://cbetaonline.dila.edu.tw/zh/T12n0365_p0341b21
+d44-ba-phuoc | Có việc bắt đầu ngay trong nhà | static/offline-data/chapters/book_ceedb666ca679c312bb423ee2f5b7f20.json#11579 | https://cbetaonline.dila.edu.tw/zh/T12n0365_p0341c09
+d44-mat-troi-lan | Vầng mặt trời ở cuối ngày | static/offline-data/chapters/book_ceedb666ca679c312bb423ee2f5b7f20.json#11579 | https://cbetaonline.dila.edu.tw/zh/T12n0365_p0342a01 | https://cbetaonline.dila.edu.tw/zh/T12n0365_p0346b01
+
+Ngày 45 · Từ lời hỏi Bát-nhã đến những cuộc gặp ở hội Pháp Hoa
+subhuti-diamond | Một câu hỏi sau buổi khất thực | https://cbetaonline.dila.edu.tw/zh/T08n0235_p0749a14
+three-wheels | Ba lần chuyển pháp luân trong Kinh Giải Thâm Mật | https://21dzk.l.u-tokyo.ac.jp/SAT/ddb-sat2.php?mode=detail&amp;useid=0676_,16,0697a23 | https://cbetaonline.dila.edu.tw/zh/T16n0676_p0697b14
+sariputra-lotus | Lời thọ ký cho Xá-lợi-phất | static/offline-data/chapters/book_1787189827026_8b568f64.json#2782 | https://cbetaonline.dila.edu.tw/zh/T09n0262_p0011b18
+nha-lua | Người cha trước ngôi nhà lửa | static/offline-data/chapters/book_1787189827026_8b568f64.json#2782 | https://cbetaonline.dila.edu.tw/zh/T09n0262_p0012c18
+d45-nguoi-con-chay-tron | Người nhà đến đón mà con bỏ chạy | static/offline-data/chapters/book_1787189827026_8b568f64.json#2783 | https://cbetaonline.dila.edu.tw/zh/T09n0262_p0016c17
+d45-nguoi-cha-thay-ao | Chiếc áo vải thô bên cửa sổ | static/offline-data/chapters/book_1787189827026_8b568f64.json#2783 | https://cbetaonline.dila.edu.tw/zh/T09n0262_p0017a12
+d45-kho-lua | Ai sẽ nhận những kho của này? | static/offline-data/chapters/book_1787189827026_8b568f64.json#2783 | https://cbetaonline.dila.edu.tw/zh/T09n0262_p0017b13
+d45-tieng-trong-thap | Trong ngôi tháp có ai lên tiếng? | static/offline-data/chapters/book_1787189827026_8b568f64.json#2790 | https://cbetaonline.dila.edu.tw/zh/T09n0262_p0032c07
+d45-nua-toa | Một nửa chỗ ngồi trong tháp báu | static/offline-data/chapters/book_1787189827026_8b568f64.json#2790 | https://cbetaonline.dila.edu.tw/zh/T09n0262_p0033b28
+d45-long-nu-hien-chau | Viên ngọc trong tay cô bé tám tuổi | static/offline-data/chapters/book_1787189827026_8b568f64.json#2791 | https://cbetaonline.dila.edu.tw/zh/T09n0262_p0035c12
+lotus-entrustment | Ba lần trao gửi lời kinh | static/offline-data/chapters/book_1787189827026_8b568f64.json#2801 | https://cbetaonline.dila.edu.tw/zh/T09n0262_p0052c11
+
+Ngày 46 · Từ lời hỏi của nhà vua đến vườn xoài Tỳ-xá-ly
+a-xa-the | Đêm vua A-xà-thế gặp Phật | static/offline-data/chapters/tt_kinh_truong_bo.json#12617 | https://suttacentral.net/dn2
+a-xa-the-thua-loi | Điều nhà vua thưa trước lúc ra về | static/offline-data/chapters/tt_kinh_truong_bo.json#12617 | https://suttacentral.net/dn2/pli/ms#102.1
+d46-vu-xa | Nhà vua sai người lên núi | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12803 | https://cbetaonline.dila.edu.tw/zh/T01n0001_p0011a25
+d46-hop-tang | Chỗ ngồi trong giảng đường | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12803 | https://cbetaonline.dila.edu.tw/zh/T01n0001_p0011b24
+d46-cua-ai | Xá-lợi-phất và người gác cổng | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#1.16.1
+d46-nha-nghi | Ghè nước và ngọn đèn trong nhà nghỉ | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#1.20.1
+d46-cong-gotama | Tên một cửa thành bên bờ sông | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#1.26.1
+d46-phap-kinh | Một tấm gương cho người ở lại | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#2.6.1
+loi-thinh-cua-am-ba | Một lời mời không đổi lấy vàng | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12803 | https://dharmapearls.net/01_agama/dirgha/DA_2.html#p75
+vuon-xoai-am-ba | Lời mời ở vườn xoài | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12803 | https://dharmapearls.net/01_agama/dirgha/DA_2.html#p75
+
+Ngày 47 · Từ mùa mưa cuối đến bờ sông Kakutthā
+beluva | Sau cơn bệnh ở làng Veḷuva | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16 | https://suttacentral.net/dn16/pli/ms#2.25.10 | https://suttacentral.net/dn16/pli/ms#2.26.1
+d47-capala | Buổi nghỉ trưa ở điện Cāpāla | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#3.1.1
+d47-ma-thinh | Lần thỉnh cầu của Ma | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#3.7.1
+d47-mai-nhon | Dưới mái giảng đường Đại Lâm | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#3.49.1
+d47-ngoai-thanh | Cái nhìn cuối về Tỳ-xá-ly | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#4.1.1
+d47-bon-dieu-doi-chieu | Khi có người nói mình từng nghe Phật dạy | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12803 | https://cbetaonline.dila.edu.tw/zh/T01n0001_p0017c01
+cunda | Bữa cơm của Cunda | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16 | https://suttacentral.net/dn16/pli/ms#4.15.1 | https://suttacentral.net/dn16/pli/ms#4.42.8
+a-nan-bat-nuoc | Bát nước bên đường | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#4.24.1
+pukkusa-dang-ao | Hai chiếc áo màu vàng | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#4.35.1
+d47-kakuttha | Người ngồi trông bên bờ Kakutthā | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#4.39.1
+
+Ngày 48 · Những người kịp đến rừng sa-la
+song-sa-la | Hai cây sa-la ở Câu-thi-na | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16 | https://suttacentral.net/dn16/pli/ms#5.1.5 | https://suttacentral.net/dn16/pli/ms#5.3.9
+d48-quat-long | Người cầm quạt bước sang bên | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#5.4.1
+d48-bon-thanh-tich | Những nơi còn có thể tìm đến | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#5.7.1
+d48-nga-tu | Ngôi tháp ở chỗ bốn đường gặp nhau | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#5.10.1
+a-nan-ben-cot-cua | A-nan khóc bên cột cửa | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#5.13.1
+d48-bon-hoi | Niềm vui của người đến gặp A-nan | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#5.15.1
+d48-thanh-thien-kien | Kinh thành xưa dưới chân rừng | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12803 | https://cbetaonline.dila.edu.tw/zh/T01n0001_p0024b19
+d48-gia-dinh-malla | Từng gia đình đến thăm Thầy | static/offline-data/chapters/tt_kinh_truong_a_ham.json#12803 | https://cbetaonline.dila.edu.tw/zh/T01n0001_p0024c22
+subhadda | Người còn một điều muốn hỏi | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16 | https://suttacentral.net/dn16/pli/ms#5.25.3 | https://suttacentral.net/dn16/pli/ms#5.27.4
+di-huan | Khi Thầy không còn ở đây | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16 | https://suttacentral.net/dn16/pli/ms#6.1.5
+
+Ngày 49 · Lời cho đời sau và cuộc tiễn đưa ở Câu-thi-na
+mat-phap-an-lac-hanh | Khi người đời sau muốn gìn giữ lời kinh | static/offline-data/chapters/book_1787189827026_8b568f64.json#2793 | https://cbetaonline.dila.edu.tw/zh/T09n0262_p0038a03
+d49-ngoc-tren-toc | Viên ngọc nhà vua để lại sau cùng | static/offline-data/chapters/book_1787189827026_8b568f64.json#2793 | https://cbetaonline.dila.edu.tw/zh/T09n0262_p0039a09
+bi-hoa-ban-nguyen | Vì sao Ngài nguyện thành Phật ở cõi Ta-bà? | https://cbetaonline.dila.edu.tw/zh/T03n0157_p0207b07 | https://cbetaonline.dila.edu.tw/zh/T03n0157_p0224b04 | https://cbetaonline.dila.edu.tw/zh/T0157_006 | https://cbetaonline.dila.edu.tw/zh/T0157_009
+parinibbana | Khi Ngài ra khỏi tầng thiền thứ tư | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16 | https://suttacentral.net/dn16/pli/ms#6.7.3
+d49-dem-con-lai | Hai người bạn thức qua phần đêm còn lại | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#6.10.1
+d49-tin-buoi-sang | Sáng hôm sau ở giảng đường người Malla | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#6.12.1
+d49-cong-thanh | Đoàn tiễn đưa đi ngang thành | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#6.14.1
+d49-bong-hoa-xa | Bông hoa theo người đi ngược chiều | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#6.19.1
+d49-bon-nguoi-cho | Giàn hỏa chưa bén lửa | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16/pli/ms#6.21.1
+xa-loi | Tám phần xá-lợi | static/offline-data/chapters/tt_kinh_truong_bo.json#12631 | https://suttacentral.net/dn16 | https://suttacentral.net/dn16/pli/ms#6.25.5

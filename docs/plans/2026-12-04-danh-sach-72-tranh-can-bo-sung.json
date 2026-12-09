@@ -1,0 +1,654 @@
+{
+  "note": "Danh sách đúng 72 tranh minh họa đồ họa tạm thời cần vẽ bổ sung bằng tranh AI (96 tranh mới khác và 678 tranh cũ đã hoàn thiện, không cần chạm). Khi thay thế, ghi đè đúng file JPEG 576x576 tại targetPath và giữ SHA-256 duy nhất.",
+  "totalTempImages": 72,
+  "items": [
+    {
+      "index": 1,
+      "dayKey": "suy-ngam-kinh-phap-cu",
+      "sceneId": "phapcu-05",
+      "targetPath": "static/dharma-journey/art/phapcu-05.jpg",
+      "tempSha256": "6220233a4d91a49baa360d26bf57e54876e296f9926363756940cf72e2d1565e",
+      "title": "Tự mình làm hòn đảo cho chính mình",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ giàu biểu tượng: Một hòn đảo xanh tươi vững chãi đứng giữa dòng sông rộng đang chảy xiết dưới ánh bình minh ấm áp, trên đảo có một vị hành giả ngồi thiền an nhiên tỏa sáng nét bình tĩnh, không có chữ viết trong tranh."
+    },
+    {
+      "index": 2,
+      "dayKey": "suy-ngam-kinh-phap-cu",
+      "sceneId": "phapcu-06",
+      "targetPath": "static/dharma-journey/art/phapcu-06.jpg",
+      "tempSha256": "0f941afd805f93580900dfb971cd67f484c69f040bce0a95fcbf03348f365bca",
+      "title": "Chiến thắng bản thân hơn thắng vạn quân",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ trang trọng: Trong ánh nắng chiều dịu ấm, một vị tướng mặc giáp cổ Ấn Độ đang hạ thanh gươm xuống, chắp tay cung kính trước Đức Phật ngồi dưới tán cây bồ-đề, khung cảnh yên bình đối lập với bóng mờ xa xăm của cờ trận đã lặng gió, không có chữ viết trong tranh."
+    },
+    {
+      "index": 3,
+      "dayKey": "suy-ngam-kinh-phap-cu",
+      "sceneId": "phapcu-07",
+      "targetPath": "static/dharma-journey/art/phapcu-07.jpg",
+      "tempSha256": "0d7a4b8d26cffc69cd11300fdd35e989cb21fa0064909fbde963635eeaea5534",
+      "title": "Phẩm Hoa: Như ong đến với hoa, không hại sắc và hương",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ tươi sáng mà thanh tao: Một chú ong vàng nhẹ nhàng đậu trên đóa hoa sen hồng nở rộ bên hồ nước trong veo, không làm rụng cánh hoa; phía xa trên con đường làng yên bình, một vị Tỳ-kheo đi khất thực với dáng vẻ khoan thai, trầm tĩnh, không có chữ viết trong tranh."
+    },
+    {
+      "index": 4,
+      "dayKey": "suy-ngam-kinh-phap-cu",
+      "sceneId": "phapcu-08",
+      "targetPath": "static/dharma-journey/art/phapcu-08.jpg",
+      "tempSha256": "a145aa76268ea522f15cfe87b8a94005dbadb8323b1f7945184090366e76d945",
+      "title": "Phẩm Lão: Tìm ngọn đèn giữa vô thường và tiếng reo giải thoát",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ trầm lắng mà sáng rực hy vọng: Dưới gốc cây bồ-đề trong đêm trăng thanh vắng, Đức Phật ngồi thiền an nhiên với ngọn đèn dầu ấm áp tỏa sáng bên cạnh, xua tan màn đêm vô minh, những chiếc lá vàng rơi nhẹ xuống mặt đất thanh tịnh, không có chữ viết trong tranh."
+    },
+    {
+      "index": 5,
+      "dayKey": "suy-ngam-tu-thap-nhi-chuong",
+      "sceneId": "tuthap-01",
+      "targetPath": "static/dharma-journey/art/tuthap-01.jpg",
+      "tempSha256": "9cc283e089e65e4143f23c5de6b167aa4415cf1d2a2350a77aeacbe182283da1",
+      "title": "Ngọn đuốc trí tuệ soi đường: Nhân duyên Kinh Tứ Thập Nhị Chương",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ ấm áp: Trong một giảng đường thanh tịnh lúc chạng vạng, Đức Phật an tọa giảng pháp, trước mặt là ngọn đuốc sáng dịu đang truyền lửa sang hàng chục ngọn đèn nhỏ trên tay các vị đệ tử và cư sĩ, ánh sáng lan tỏa khắp không gian ấm cúng, không có chữ viết trong tranh."
+    },
+    {
+      "index": 6,
+      "dayKey": "suy-ngam-tu-thap-nhi-chuong",
+      "sceneId": "tuthap-02",
+      "targetPath": "static/dharma-journey/art/tuthap-02.jpg",
+      "tempSha256": "b8a21e30a86075d304b3765ca6b7e0bd3a334fa112701d254a5bf0f32944eb0a",
+      "title": "Nhổ nước bọt lên trời, tung bụi ngược gió: Cách hóa giải lời mắng nhiếc",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ thanh tịnh: Đức Phật đứng điềm tĩnh, mỉm cười hiền hòa dưới bóng cây ven đường làng, đối diện là một người đàn ông đang dần hạ tay xuống với vẻ mặt hối hận và lắng dịu khi cơn gió nhẹ thổi qua bầu trời trong xanh, không có chữ viết trong tranh."
+    },
+    {
+      "index": 7,
+      "dayKey": "suy-ngam-tu-thap-nhi-chuong",
+      "sceneId": "tuthap-03",
+      "targetPath": "static/dharma-journey/art/tuthap-03.jpg",
+      "tempSha256": "aa03f6c333c99c013418423ab922cd174b78713923052eb4a298a8b6b08c4977",
+      "title": "Người gảy đàn cầm giữ dây vừa phải: Nghệ thuật sống Trung đạo",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ dịu dàng: Trong khu vườn tinh xá dưới ánh trăng sớm, Đức Phật mỉm cười trò chuyện cùng Tôn giả Nhị Ức Nhĩ đang ngồi bên cạnh một cây đàn cầm cổ điển Ấn Độ (vīṇā) được đặt trang trọng trên tấm thảm, ánh sáng êm dịu gợi cảm giác hài hòa, không có chữ viết trong tranh."
+    },
+    {
+      "index": 8,
+      "dayKey": "suy-ngam-tu-thap-nhi-chuong",
+      "sceneId": "tuthap-04",
+      "targetPath": "static/dharma-journey/art/tuthap-04.jpg",
+      "tempSha256": "48c606d637e459225a227abfaa63efa09c28758e27ec140f97787faeb248e229",
+      "title": "Lửa dục như cầm đuốc đi ngược gió và Hai mươi điều khó ở đời",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ giàu ý nghĩa: Một người lữ hành dừng lại bên vệ đường lúc hoàng hôn, nhẹ nhàng hạ ngọn đuốc đang tạt lửa ngược chiều gió xuống bên phiến đá an toàn, ngước nhìn con đường rộng thênh thang dẫn về ngôi tinh xá sáng đèn xa xa, không có chữ viết trong tranh."
+    },
+    {
+      "index": 9,
+      "dayKey": "suy-ngam-tu-thap-nhi-chuong",
+      "sceneId": "tuthap-07",
+      "targetPath": "static/dharma-journey/art/tuthap-07.jpg",
+      "tempSha256": "9b31950e44ee0a4346d6954e726f95be1f45a84de603215c86d1f87303423dbc",
+      "title": "Rộng học tăng trưởng trí tuệ và bố thí bình đẳng: Điều thứ năm và thứ sáu",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ tươi ấm: Bên hiên một thư viện cổ Ấn Độ rợp bóng cây, một vị học giả và vị cư sĩ cùng đọc những bộ kinh lá bối dưới ánh sáng dịu, phía sân trước một người thiện tâm đang kính cẩn trao bát cơm và tấm áo cho những người khó khăn với nụ cười bình đẳng, không có chữ viết trong tranh."
+    },
+    {
+      "index": 10,
+      "dayKey": "suy-ngam-tu-thap-nhi-chuong",
+      "sceneId": "tuthap-08",
+      "targetPath": "static/dharma-journey/art/tuthap-08.jpg",
+      "tempSha256": "8f8ef4e4cd8a0d7d4aa4825ff597632cd65c68c3a31574a22ae50f1c28886a28",
+      "title": "Giữ gìn phạm hạnh và phát đại tâm cứu độ: Điều thứ bảy và thứ tám",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ rạng rỡ từ bi: Những đóa hoa sen trắng hồng vươn lên tinh khiết giữa mặt hồ êm ả lúc bình minh, phía xa là bóng dáng một vị Bồ Tát hiền hòa chắp tay hướng về ngôi làng bình yên trong ánh nắng vàng ấm, không có chữ viết trong tranh."
+    },
+    {
+      "index": 11,
+      "dayKey": "suy-ngam-vu-tru-nui-tu-di",
+      "sceneId": "tudi-01",
+      "targetPath": "static/dharma-journey/art/tudi-01.jpg",
+      "tempSha256": "de500e924da0123d2d6548f41b18f289c985e18550cb1ea7d539edff29780718",
+      "title": "Đức Phật mở rộng tầm nhìn vũ trụ tại giảng đường Kỳ Viên",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ trang nghiêm: Bên trong giảng đường gỗ thoáng rộng giữa rừng Kỳ thọ tại thành Xá-vệ, Đức Phật an tọa giảng pháp cho đại chúng Tỳ-kheo lắng nghe chăm chú; phía ngoài khung cửa là bầu trời đêm sâu thẳm đầy sao sáng lấp lánh, không có chữ viết trong tranh."
+    },
+    {
+      "index": 12,
+      "dayKey": "suy-ngam-vu-tru-nui-tu-di",
+      "sceneId": "tudi-02",
+      "targetPath": "static/dharma-journey/art/tudi-02.jpg",
+      "tempSha256": "c5c0213f978646af19a1e6dbc74d6f8e6500776df7d62120ef85322d1ef0de11",
+      "title": "Núi chúa Tu-di sừng sững giữa trung tâm với bốn mặt bằng bốn báu",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ tráng lệ: Ngọn núi Tu-di hùng vĩ đứng sừng sững giữa đại dương rộng lớn, bốn sườn núi tỏa bốn ánh sắc thanh khiết của vàng, bạc, pha lê và lưu ly xanh thẳm chiếu rạng bầu trời và mặt nước xung quanh, không có chữ viết trong tranh."
+    },
+    {
+      "index": 13,
+      "dayKey": "suy-ngam-vu-tru-nui-tu-di",
+      "sceneId": "tudi-03",
+      "targetPath": "static/dharma-journey/art/tudi-03.jpg",
+      "tempSha256": "1f8c6fb88f8b34bd8a5af7ec57cc8348ad66d6b8887fa430acb795840792bb2c",
+      "title": "Bảy dãy núi vàng và bảy biển Hương thủy nước thơm tám công đức",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ tinh xảo nhìn từ trên cao xuống: Quanh ngọn núi Tu-di ở giữa là bảy vòng tròn đồng tâm gồm bảy dãy núi vàng rực rỡ xen kẽ bảy vòng biển Hương thủy xanh trong thơm ngát nở đầy hoa sen báu, ánh nắng vàng dịu chiếu rạng mặt nước phẳng lặng, không có chữ viết trong tranh."
+    },
+    {
+      "index": 14,
+      "dayKey": "suy-ngam-vu-tru-nui-tu-di",
+      "sceneId": "tudi-04",
+      "targetPath": "static/dharma-journey/art/tudi-04.jpg",
+      "tempSha256": "100ccbe534fb3a9987e2ee5704e02cf5ce7d3b8219f7687c24f7ee5ed7ee3ab2",
+      "title": "Biển mặn lớn, bốn đại châu và dãy Núi Thiết-vi vòng ngoài",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ mang tầm nhìn vũ trụ rộng lớn: Ngoài bảy vòng núi vàng là đại dương mặn xanh thẳm rộng mênh mông với bốn đại châu nằm ở bốn hướng Đông Tây Nam Bắc; bao bọc tận chân trời vòng ngoài cùng là dãy núi sắt Thiết-vi uốn cong thành vòng tròn kiên cố, không có chữ viết trong tranh."
+    },
+    {
+      "index": 15,
+      "dayKey": "suy-ngam-vu-tru-nui-tu-di",
+      "sceneId": "tudi-05",
+      "targetPath": "static/dharma-journey/art/tudi-05.jpg",
+      "tempSha256": "af9e519baa67752516c4bd54bc30619cddc2f3261cc0ec1ead2434ea9ab0c031",
+      "title": "Mặt trời, mặt trăng vận hành quanh sườn Tu-di: Ngày đêm luân chuyển",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ tuyệt mỹ: Vầng mặt trời rực rỡ và vầng trăng bạc dịu dàng cùng vận hành theo quỹ đạo vòng tròn ngang lưng chừng núi Tu-di, chiếu sáng nửa thế giới vào ban ngày trong khi nửa đối diện chìm trong màn đêm sao lấp lánh, không có chữ viết trong tranh."
+    },
+    {
+      "index": 16,
+      "dayKey": "suy-ngam-vu-tru-nui-tu-di",
+      "sceneId": "tudi-06",
+      "targetPath": "static/dharma-journey/art/tudi-06.jpg",
+      "tempSha256": "f1f281f582aabaacf70d40a57680a351df15f113cfa5d3428fe5562e058a39f0",
+      "title": "Tam thiên đại thiên thế giới: Một tỷ hệ thế giới trong một cõi Phật",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ mang vẻ đẹp huyền diệu của vũ trụ: Giữa không gian sâu thẳm vô biên, vô số những vòng sáng hệ thế giới lấp lánh như những đóa sen ánh sáng kết thành chùm lớn nối tiếp nhau bất tận, gợi cảm giác bao la và trang nghiêm, không có chữ viết trong tranh."
+    },
+    {
+      "index": 17,
+      "dayKey": "suy-ngam-vu-tru-nui-tu-di",
+      "sceneId": "tudi-07",
+      "targetPath": "static/dharma-journey/art/tudi-07.jpg",
+      "tempSha256": "49a902ab414085974a96418478e563c38bcb12554eb4faae78572cccb777977c",
+      "title": "Chu kỳ Thành – Trụ – Hoại – Không và ba tai kiếp của vũ trụ",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ mang tính biểu tượng trang nghiêm: Bốn khung sắc thái hòa quyện thành vòng tròn thời gian — mây gió tụ hội tạo thành non sông, thế giới xanh tươi an bình, ánh lửa và sóng nước tan rã về hư không trong tĩnh lặng, rồi ánh sáng bình minh mới lại khởi sinh, không có chữ viết trong tranh."
+    },
+    {
+      "index": 18,
+      "dayKey": "suy-ngam-vu-tru-nui-tu-di",
+      "sceneId": "tudi-08",
+      "targetPath": "static/dharma-journey/art/tudi-08.jpg",
+      "tempSha256": "32824110948a0fdcf3ebe36a03002fd369a7cbff5a1dba8d054d7654d1d7edda",
+      "title": "Góc nhìn thiên văn hiện đại và trái tim rộng lớn của người học Phật",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ hòa quyện nét kỳ vĩ của bầu trời đêm: Một người hành giả trẻ ngồi thanh thản trên đồi cỏ ngắm nhìn bầu trời đầy sao với dải ngân hà xoáy tròn dịu sáng trên cao, ánh trăng êm đềm tỏa xuống tâm hồn bình an và rộng mở, không có chữ viết trong tranh."
+    },
+    {
+      "index": 19,
+      "dayKey": "suy-ngam-tu-thien-vuong-dao-loi",
+      "sceneId": "daoloi-03",
+      "targetPath": "static/dharma-journey/art/daoloi-03.jpg",
+      "tempSha256": "8ed643708ca83f25b5e0ac874993c21e41cb1e9e27a4f28470ca0300993bc128",
+      "title": "Đời sống, thọ mạng và sứ mạng tuần du ngày trai",
+      "altPrompt": "Tranh minh họa cổ điển Ấn Độ thanh nhã, không có chữ viết: vị Thiên Vương tỏa hào quang dịu nhẹ đứng trên tầng mây lành nhìn xuống ngôi làng yên bình dưới trần gian, nơi một gia đình đang kính cẩn phụng dưỡng cha mẹ già và chia sẻ bữa cơm cho người nghèo khó dưới ánh trăng rằm dịu mát."
+    },
+    {
+      "index": 20,
+      "dayKey": "suy-ngam-tu-thien-vuong-dao-loi",
+      "sceneId": "daoloi-04",
+      "targetPath": "static/dharma-journey/art/daoloi-04.jpg",
+      "tempSha256": "d1b02d9c914f72a5cbefbae4f68555b71fcac4f5fed17d8e74ab19ec7b4c5cfc",
+      "title": "Đỉnh núi Tu-di và cõi trời Đao-lợi (Tam Thập Tam Thiên)",
+      "altPrompt": "Tranh cổ điển Ấn Độ rực rỡ mà trang nghiêm, không có chữ viết: đỉnh núi Tu-di rộng lớn phẳng lặng vươn cao trên tầng mây ánh sáng, chính giữa là tòa thành vàng nguy nga của Thiên chủ Đế Thích và bốn phương xung quanh là các cung điện chư Thiên tỏa hào quang ấm áp."
+    },
+    {
+      "index": 21,
+      "dayKey": "suy-ngam-tu-thien-vuong-dao-loi",
+      "sceneId": "daoloi-05",
+      "targetPath": "static/dharma-journey/art/daoloi-05.jpg",
+      "tempSha256": "819b1463affe1fa5596bd9f961fd4f5c109d9a42763dfd18665ca44a04bc9431",
+      "title": "Thành Thiện Kiến bảy báu và cây Ba-lợi-chất-đa ngát hương",
+      "altPrompt": "Tranh minh họa cổ điển Ấn Độ tinh xảo, không có chữ viết: tòa thành Thiện Kiến rực rỡ bằng vàng, bạc, lưu ly và thủy tinh với bảy lớp lan can treo chuông nhỏ; bên ngoài thành là đại thụ Ba-lợi-chất-đa khổng lồ nở hoa rực rỡ tỏa hương thơm ngát, chư Thiên thanh thản dạo bước giữa hoa rơi."
+    },
+    {
+      "index": 22,
+      "dayKey": "suy-ngam-tu-thien-vuong-dao-loi",
+      "sceneId": "daoloi-06",
+      "targetPath": "static/dharma-journey/art/daoloi-06.jpg",
+      "tempSha256": "68b9bdafda1292f1e90d3eeccddf5436107c38d425e2e1c7eb6a73d27ba3aad5",
+      "title": "Điện Thiện Pháp Đường và bốn khu vườn báu của chư Thiên",
+      "altPrompt": "Tranh cổ điển Ấn Độ trang trọng, ấm áp, không có chữ viết: ngôi đại điện Thiện Pháp Đường mái vòm vàng thanh thoát rộng mở giữa bầu trời sáng trong, bên trong Đế Thích và chư Thiên ngồi ngay ngắn lắng nghe pháp lành; xa xa là bốn khu vườn báu rực rỡ hoa lá và hồ nước trong xanh."
+    },
+    {
+      "index": 23,
+      "dayKey": "suy-ngam-tu-thien-vuong-dao-loi",
+      "sceneId": "daoloi-07",
+      "targetPath": "static/dharma-journey/art/daoloi-07.jpg",
+      "tempSha256": "80b0ad6ecfce37c8cb4a01bba0626170044372e09e2b5b7777a3843b0adf8f4a",
+      "title": "Đời sống an vui và mười pháp thù thắng của chư Thiên Đao-lợi",
+      "altPrompt": "Tranh minh họa cổ điển Ấn Độ thanh thoát, không có chữ viết: các vị thiên nhân Đao-lợi thân tỏa ánh sáng vàng dịu lướt đi nhẹ nhàng giữa vườn hoa và hồ nước báu, tay nâng chén cam lộ trong suốt, bầu trời tỏa sáng rực rỡ thanh bình."
+    },
+    {
+      "index": 24,
+      "dayKey": "suy-ngam-tu-thien-vuong-dao-loi",
+      "sceneId": "daoloi-08",
+      "targetPath": "static/dharma-journey/art/daoloi-08.jpg",
+      "tempSha256": "4cc41e9d96976320726f074875a0f8ecabcb34f7daee657cf457a3ef64517ffa",
+      "title": "Ngũ suy tướng hiện: Khi phước trời khép lại và bài học vô thường",
+      "altPrompt": "Tranh cổ điển Ấn Độ trầm lắng, sâu sắc và từ bi, không có chữ viết: một vị thiên nhân ngồi trầm tư trên tòa sen báu giữa khu vườn tĩnh lặng, tràng hoa trên đầu bắt đầu héo nhẹ, hào quang quanh thân dịu mờ đi trong ánh hoàng hôn êm đềm, gợi cảm giác tỉnh thức trước lẽ vô thường."
+    },
+    {
+      "index": 25,
+      "dayKey": "suy-ngam-bon-tang-troi-duc-gioi",
+      "sceneId": "ducgioi-01",
+      "targetPath": "static/dharma-journey/art/ducgioi-01.jpg",
+      "tempSha256": "4fb01332aee602b546d7af221a203f4b24f6956efa83a3323cdbe795a718a36c",
+      "title": "Rời đỉnh núi Tu-di bước lên cõi Không cư: Dạ-ma thiên",
+      "altPrompt": "Tranh cổ điển Ấn Độ thanh thoát, rực rỡ và ấm áp, không có chữ viết: phía trên đỉnh núi Tu-di xa tít là tầng mây ánh sáng ngũ sắc nâng đỡ những cung điện bảy báu lơ lửng giữa hư không thanh tịnh, chư Thiên Dạ-ma khoác y sáng nhẹ nhàng an trú giữa bầu trời không bóng tối."
+    },
+    {
+      "index": 26,
+      "dayKey": "suy-ngam-bon-tang-troi-duc-gioi",
+      "sceneId": "ducgioi-02",
+      "targetPath": "static/dharma-journey/art/ducgioi-02.jpg",
+      "tempSha256": "030da19f7c7996063272ff23bd1f235f36a7c60ea3ecdba9b1f824827f4cbbe1",
+      "title": "Đời sống ánh sáng và hoa sen báo ngày đêm nơi cõi Dạ-ma",
+      "altPrompt": "Tranh cổ điển Ấn Độ dịu dàng, rực rỡ ánh sáng, không có chữ viết: giữa cung điện lơ lửng trên mây vàng, chư Thiên Dạ-ma thân tỏa hào quang trong trẻo đang tụ hội bên hồ sen báu rộng lớn; những đóa sen xanh và sen hồng đang từ từ hé nở tỏa sáng rực rỡ giữa bầu trời luôn chan hòa ánh quang minh."
+    },
+    {
+      "index": 27,
+      "dayKey": "suy-ngam-bon-tang-troi-duc-gioi",
+      "sceneId": "ducgioi-03",
+      "targetPath": "static/dharma-journey/art/ducgioi-03.jpg",
+      "tempSha256": "38f9e49016664915dc78437192c0a662d00f007118b8e23fababe0cb74f3bcae",
+      "title": "Đâu-suất-đà thiên: Cõi trời của niềm vui biết đủ",
+      "altPrompt": "Tranh cổ điển Ấn Độ thanh tao và rực rỡ, không có chữ viết: tầng trời Đâu-suất-đà lơ lửng giữa biển mây ánh sáng vàng ngọc, cung điện bảy báu tinh xảo soi bóng xuống hồ sen pha lê, chư Thiên Đâu-suất dáng vẻ điềm đạm, nụ cười an nhiên nhẹ nhàng nắm tay nhau dạo bước trong vườn hoa trời."
+    },
+    {
+      "index": 28,
+      "dayKey": "suy-ngam-bon-tang-troi-duc-gioi",
+      "sceneId": "ducgioi-04",
+      "targetPath": "static/dharma-journey/art/ducgioi-04.jpg",
+      "tempSha256": "a3b668c11c432452dc5a5a1a83500350d8729c41626064a400df9cf419016934",
+      "title": "Ngoại viện và Nội viện Đâu-suất — Đạo tràng của Đức Bồ Tát Di Lặc",
+      "altPrompt": "Tranh cổ điển Ấn Độ trang nghiêm, từ bi và rực rỡ ánh vàng thanh tịnh, không có chữ viết: giữa Nội viện Đâu-suất bằng lưu ly và thất bảo, Đức Bồ Tát Di Lặc dung mạo hiền từ, tỏa hào quang ấm áp đang ngồi trên tòa sư tử sen báu thuyết pháp cho vô số chư Thiên và Bồ Tát chắp tay cung kính lắng nghe."
+    },
+    {
+      "index": 29,
+      "dayKey": "suy-ngam-bon-tang-troi-duc-gioi",
+      "sceneId": "ducgioi-06",
+      "targetPath": "static/dharma-journey/art/ducgioi-06.jpg",
+      "tempSha256": "125822cdef60547b737b5e9d6595f4f0aaf8f5b7640b33b806e1f3057c4bbf99",
+      "title": "Tha Hóa Tự Tại thiên: Đỉnh cao của sáu tầng trời Dục giới",
+      "altPrompt": "Tranh cổ điển Ấn Độ tráng lệ và thanh thoát, không có chữ viết: tầng trời cao nhất của Dục giới rực rỡ ánh quang minh tinh khiết, tòa cung điện báu nguy nga lơ lửng giữa hư không bao la, chư Thiên Tha Hóa Tự Tại dáng vẻ uy nghi thanh thản thưởng lãm những vườn hoa ánh sáng do các thiên nhân khác biến hóa dâng tặng."
+    },
+    {
+      "index": 30,
+      "dayKey": "suy-ngam-bon-tang-troi-duc-gioi",
+      "sceneId": "ducgioi-07",
+      "targetPath": "static/dharma-journey/art/ducgioi-07.jpg",
+      "tempSha256": "1ab225dc1ef2215d00f00185b4b6134a7a98b544b66b2fb390796edd316e2d7e",
+      "title": "Cung điện của Ma vương Ba-tuần và bài học về sự đắm trước phước dục",
+      "altPrompt": "Tranh cổ điển Ấn Độ mang tính biểu tượng trang nghiêm, không rùng rợn, không có chữ viết: phía trên một tầng mây tối nhẹ ở rìa cõi trời cao là tòa cung điện rực rỡ uy quyền của Ma vương Ba-tuần nhìn xuống cội Bồ-đề nơi Đức Phật đang ngồi thiền định an nhiên trong vầng hào quang vàng dịu dàng, mọi mũi tên và cơn bão thử thách đều hóa thành cánh hoa rơi nhẹ."
+    },
+    {
+      "index": 31,
+      "dayKey": "suy-ngam-bon-tang-troi-duc-gioi",
+      "sceneId": "ducgioi-08",
+      "targetPath": "static/dharma-journey/art/ducgioi-08.jpg",
+      "tempSha256": "f10b15493ba79e85f12543c2133c56bf22ed454b50cd27e0a8505c28d3a8c5db",
+      "title": "Nhìn lại sáu tầng trời Dục giới: Phước báo lớn nhưng vẫn trong luân hồi",
+      "altPrompt": "Tranh cổ điển Ấn Độ bố cục rộng mở và trang nghiêm, không có chữ viết: góc nhìn toàn cảnh sáu tầng trời Dục giới xếp lớp sáng dần từ sườn núi Tu-di qua đỉnh Đao-lợi lên bốn tầng mây ánh sáng Dạ-ma, Đâu-suất, Hóa Lạc và Tha Hóa Tự Tại; phía trên cùng mở ra bầu trời quang đãng thanh tịnh dẫn lối sang miền Sắc giới."
+    },
+    {
+      "index": 32,
+      "dayKey": "suy-ngam-sac-gioi-vo-sac-gioi",
+      "sceneId": "sacgioi-01",
+      "targetPath": "static/dharma-journey/art/sacgioi-01.jpg",
+      "tempSha256": "88200978cd219d29d6c188e663c06b48e30493edcfc635874b569ef30ec42196",
+      "title": "Sơ thiền ba cõi Phạm Thiên: Rời bỏ dục ái, lấy thiền duyệt làm thức ăn",
+      "altPrompt": "Tranh cổ điển Ấn Độ trang nghiêm, thanh thoát và ấm áp, không có chữ viết: phía trên tầng trời Dục giới là không gian trong sáng bao la của ba cõi trời Sơ thiền; các vị Phạm Thiên dáng vẻ đoan nghiêm, không phân biệt nam nữ, khoác y ánh sáng trắng vàng ngồi kiết già thiền định an nhiên trên đài sen lơ lửng giữa mây quang minh."
+    },
+    {
+      "index": 33,
+      "dayKey": "suy-ngam-sac-gioi-vo-sac-gioi",
+      "sceneId": "sacgioi-02",
+      "targetPath": "static/dharma-journey/art/sacgioi-02.jpg",
+      "tempSha256": "b2d594e67eaa6f616921f5c0dc74ce4b77d84aa72d10f48088f7e8a547e4e90e",
+      "title": "Nhị thiền ba cõi: Thế giới của hào quang và ngôn ngữ ánh sáng",
+      "altPrompt": "Tranh cổ điển Ấn Độ rực rỡ và tĩnh lặng như lưu ly, không có chữ viết: giữa không gian trong suốt tỏa sáng của ba tầng trời Nhị thiền, các vị thiên nhân Quang Âm thiên ngồi an nhiên trên những tòa sen ánh sáng, từ thân họ tỏa ra những dải hào quang dịu dàng giao hòa với nhau thay cho lời nói."
+    },
+    {
+      "index": 34,
+      "dayKey": "suy-ngam-sac-gioi-vo-sac-gioi",
+      "sceneId": "sacgioi-03",
+      "targetPath": "static/dharma-journey/art/sacgioi-03.jpg",
+      "tempSha256": "cd15a1e54974b7020ac5dd85740d1ca231a5cf06ca98e7d37abedd1cfb00f337",
+      "title": "Tam thiền ba cõi: Niềm vui tĩnh lặng sâu thẳm nhất trong Tam giới",
+      "altPrompt": "Tranh cổ điển Ấn Độ dịu mát, sâu lắng và tinh khiết, không có chữ viết: bầu trời Tam thiền trong xanh êm ả không một gợn mây xao động, ánh sáng dịu nhẹ như trăng thu soi khắp mặt nước tĩnh lặng như gương; các vị thiên nhân Biến Tịnh thiên an tọa trong tư thế thiền định tràn đầy sự khinh an và tĩnh tại."
+    },
+    {
+      "index": 35,
+      "dayKey": "suy-ngam-sac-gioi-vo-sac-gioi",
+      "sceneId": "sacgioi-04",
+      "targetPath": "static/dharma-journey/art/sacgioi-04.jpg",
+      "tempSha256": "f815aa541727a30cf178be435dd6934a5fcddad71920ff347e431dcf5f97e20a",
+      "title": "Tứ thiền bốn cõi phàm: Vô Vân, Phước Sinh, Quảng Quả và Vô Tưởng thiên",
+      "altPrompt": "Tranh cổ điển Ấn Độ tĩnh tại và trang nghiêm, không có chữ viết: không gian cao rộng quang đãng không còn mây mù của Tứ thiền; một bên là các thiên nhân Quảng Quả thiên an tọa sáng tỏ, bên kia là hình ảnh ẩn dụ về vị tu sĩ ngoại đạo ngồi bất động trong tầng sương tĩnh lặng của Vô Tưởng thiên, tách biệt hẳn với cảnh trời xung quanh."
+    },
+    {
+      "index": 36,
+      "dayKey": "suy-ngam-sac-gioi-vo-sac-gioi",
+      "sceneId": "sacgioi-05",
+      "targetPath": "static/dharma-journey/art/sacgioi-05.jpg",
+      "tempSha256": "8812b8d9558e351defd952c26ca264dd05a532aae9418015e719ee37271919c6",
+      "title": "Ngũ Tịnh Cư thiên: Năm cõi trời thanh tịnh dành riêng cho bậc Thánh A-na-hàm",
+      "altPrompt": "Tranh cổ điển Ấn Độ siêu thoát, thanh tịnh và tôn nghiêm, không có chữ viết: năm tầng trời ánh sáng trong suốt nối tiếp nhau nơi đỉnh cao nhất của Sắc giới, các bậc Thánh A-na-hàm dung mạo hiền hòa thanh tịnh an tọa giữa không gian vắng lặng không một hạt bụi trần, tỏa ánh trí tuệ êm dịu."
+    },
+    {
+      "index": 37,
+      "dayKey": "suy-ngam-sac-gioi-vo-sac-gioi",
+      "sceneId": "sacgioi-06",
+      "targetPath": "static/dharma-journey/art/sacgioi-06.jpg",
+      "tempSha256": "f9931bbf01b84f492dc347296f92a85ca4f63e044cb157f7c57f10711e53d8f7",
+      "title": "Vô sắc giới hai tầng đầu: Không Vô Biên Xứ và Thức Vô Biên Xứ",
+      "altPrompt": "Tranh cổ điển Ấn Độ mang tính biểu tượng tinh tế và bao la, không có chữ viết: bầu trời đêm thăm thẳm pha ánh sáng xanh tím dịu nhẹ trải dài vô tận không còn núi non hay cung điện; những vòng sóng ánh sáng mỏng manh tượng trưng cho tâm thức thanh tĩnh đang hòa tan vào hư không vô biên."
+    },
+    {
+      "index": 38,
+      "dayKey": "suy-ngam-sac-gioi-vo-sac-gioi",
+      "sceneId": "sacgioi-07",
+      "targetPath": "static/dharma-journey/art/sacgioi-07.jpg",
+      "tempSha256": "022824bfdf3e46dc15842ef149c8ee4408c5ce1464e9c1d770e6824ffd3cf9f4",
+      "title": "Vô sắc giới hai tầng cuối: Vô Sở Hữu Xứ và Phi Tưởng Phi Phi Tưởng Xứ",
+      "altPrompt": "Tranh cổ điển Ấn Độ tối giản, tĩnh mịch và trang nghiêm, không có chữ viết: không gian vô tận tĩnh lặng màu lam nhạt và ánh sáng ngà dịu nhẹ, ở trung tâm chỉ còn một điểm sáng thanh khiết cực nhỏ chầm chậm tỏa ra giữa bầu trời trống không tuyệt đối, gợi trạng thái định tâm vi tế tột cùng."
+    },
+    {
+      "index": 39,
+      "dayKey": "suy-ngam-sac-gioi-vo-sac-gioi",
+      "sceneId": "sacgioi-08",
+      "targetPath": "static/dharma-journey/art/sacgioi-08.jpg",
+      "tempSha256": "44662dc774f195bbf8fb444baa11b94867015fbc6c768b551405059f4b4a73ca",
+      "title": "Hết định lực vẫn trở lại luân hồi: Lời chỉ đường về trí tuệ giải thoát",
+      "altPrompt": "Tranh cổ điển Ấn Độ ấm áp, sáng tỏ và tràn đầy lòng từ bi, không có chữ viết: Đức Phật Thích Ca Mâu Ni ngồi an nhiên dưới cội cây Bồ-đề tỏa ánh sáng vàng dịu dàng thuyết pháp cho Tôn giả A-nan và đại chúng; phía trên bầu trời cao là hình ảnh mờ ảo của các tầng trời Tam giới tựa như những đóa hoa đốm nhẹ nhàng tan vào không gian sáng trong."
+    },
+    {
+      "index": 40,
+      "dayKey": "suy-ngam-coi-nguoi-bon-chau",
+      "sceneId": "coinguoi-05",
+      "targetPath": "static/dharma-journey/art/coinguoi-05.jpg",
+      "tempSha256": "8ab5a723f8316646a53d2d8f7f34c42d3c9ac95866120946ee5e3df966f7c18e",
+      "title": "Ba điều thù thắng hơn cả ba châu kia và chư Thiên",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ vẽ Đức Phật Thích Ca Mâu Ni ngồi thiền định trang nghiêm dưới cội cây Bồ-đề ở Nam Thiệm Bộ Châu, xung quanh là các vị Tỳ-kheo và cư sĩ chắp tay lắng nghe, phía trên bầu trời trong xanh có vài vị chư Thiên chấp tay cung kính hướng về Đức Phật trong ánh hào quang dịu nhẹ, không có chữ viết."
+    },
+    {
+      "index": 41,
+      "dayKey": "suy-ngam-coi-suc-sinh",
+      "sceneId": "sucsinh-05",
+      "targetPath": "static/dharma-journey/art/sucsinh-05.jpg",
+      "tempSha256": "069383a993b9abfc86e8813f9cd93504b7841b6a196bbc926142955f64618fa7",
+      "title": "Chú voi và chú khỉ cúng dường Đức Phật trong rừng Parileyyaka",
+      "altPrompt": "Tranh minh họa phong cách truyện cổ Ấn Độ vẽ Đức Phật ngồi an tọa dưới gốc cây đại thọ trong khu rừng Parileyyaka xanh mát, một chú voi hiền hậu dùng vòi nâng nhành trái cây rừng dâng lên, bên cạnh là chú khỉ nhỏ vui vẻ đặt một tảng mật ong trên lá xanh trước mặt Đức Phật trong ánh nắng dịu xuyên qua tán lá, không có chữ viết."
+    },
+    {
+      "index": 42,
+      "dayKey": "suy-ngam-coi-suc-sinh",
+      "sceneId": "sucsinh-06",
+      "targetPath": "static/dharma-journey/art/sucsinh-06.jpg",
+      "tempSha256": "ca190b520485ef9d033018a5ac0b9c833fe6f5f624521684d3a122e693788291",
+      "title": "Giới không sát sinh — nền tảng đầu tiên của lòng từ bi",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ vẽ một bàn tay dịu dàng đang nhẹ nhàng nâng một chú chim nhỏ bị lạc trên bãi cỏ xanh dưới bóng cây bồ đề để đặt lại lên cành thấp an toàn, ánh sáng buổi sớm trong lành và ấm áp, biểu trưng cho giới không sát sinh và lòng hộ sinh, không có chữ viết."
+    },
+    {
+      "index": 43,
+      "dayKey": "suy-ngam-coi-suc-sinh",
+      "sceneId": "sucsinh-07",
+      "targetPath": "static/dharma-journey/art/sucsinh-07.jpg",
+      "tempSha256": "d94b8ee593df9aeb6969ee951907f04746bd8bed4ec1be3001c040b34bc75653",
+      "title": "Ăn chay dưỡng lòng từ và phóng sinh đúng pháp",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ vẽ khung cảnh ven dòng sông hiền hòa rộng lớn: một gia đình ăn mặc giản dị thanh nhã đang nhẹ nhàng thả những chú cá khỏe mạnh trở về dòng nước trong xanh giữa nắng sớm, phía xa là những bông sen hồng nở dịu dàng, không có chữ viết."
+    },
+    {
+      "index": 44,
+      "dayKey": "suy-ngam-coi-suc-sinh",
+      "sceneId": "sucsinh-08",
+      "targetPath": "static/dharma-journey/art/sucsinh-08.jpg",
+      "tempSha256": "c3bcda6a9bd560642621294f880dcd10fd074a4f7e4180e717c41b65400ed41f",
+      "title": "Quy y Tam Bảo và rải tâm từ gieo duyên giải thoát cho muôn loài",
+      "altPrompt": "Tranh minh họa phong cách truyện cổ Ấn Độ vẽ một vị cư sĩ hiền hậu ngồi an nhiên trong khu vườn thanh bình lúc hoàng hôn, đôi tay chắp nhẹ trước ngực, ánh sáng vàng ấm dịu dàng tỏa lan ra khắp xung quanh nơi những chú chim nhỏ, chú thỏ và đàn bướm đang nghỉ ngơi bình an, biểu trưng cho tâm từ bi ôm ấp muôn loài, không có chữ viết."
+    },
+    {
+      "index": 45,
+      "dayKey": "suy-ngam-coi-nga-quy",
+      "sceneId": "ngaquy-02",
+      "targetPath": "static/dharma-journey/art/ngaquy-02.jpg",
+      "tempSha256": "7ac08f6e826831422f528d8bfcbbd9a741f55a71cd127756f7a1d13df52ffaa3",
+      "title": "Nghiệp nhân bỏn xẻn, che giấu của cải và ganh ghét việc lành",
+      "altPrompt": "Tranh minh họa cổ điển Ấn Độ vẽ sân một ngôi nhà giàu có thời xưa, một vị khất sĩ bình an cầm bình bát đứng trước cổng gỗ, còn gia chủ quay mặt vào trong với vẻ do dự và khép chặt bàn tay, ánh nắng chiều nghiêng dịu nhẹ, không có chữ viết."
+    },
+    {
+      "index": 46,
+      "dayKey": "suy-ngam-do-hoa-long-cung",
+      "sceneId": "longcung-06",
+      "targetPath": "static/dharma-journey/art/longcung-06.jpg",
+      "tempSha256": "ae0dd5f8720b8a33ee9dec62c07da7169ef37dca5b130ef6937fc21308dde2d6",
+      "title": "Pháp hội Kinh Hải Long Vương và trí tuệ vượt thoát oán sợ",
+      "altPrompt": "Tranh minh họa cổ điển Ấn Độ hòa bình và cảm động, dưới ánh hào quang dịu dàng của Đức Phật đang an tọa thuyết pháp, một vị Long vương và một con chim đại bàng cánh vàng uy nghi (Kim Sí Điểu) cùng cúi đầu lắng nghe bên nhau trong hòa khí an lành không còn oán thù, không có chữ viết."
+    },
+    {
+      "index": 47,
+      "dayKey": "suy-ngam-do-hoa-long-cung",
+      "sceneId": "longcung-07",
+      "targetPath": "static/dharma-journey/art/longcung-07.jpg",
+      "tempSha256": "9218b036b7bf440ba79f9cd2fabaa94fbc38c31330b199f1f271a527084560dc",
+      "title": "Tâm từ cảm hóa độc long A-ba-la bên dòng sông Swat",
+      "altPrompt": "Tranh minh họa cổ điển Ấn Độ hùng vĩ và ấm áp, bên bờ dòng sông xanh uốn lượn qua thung lũng lúa chín vùng Tây Bắc Ấn Độ cổ đại, Đức Phật đứng khoan thai tỏa hào quang vàng dịu trước một vầng mây mưa đang tan dần, còn vị Long vương A-ba-la trong hình dáng trang nghiêm đang cúi đầu chắp tay quy y, phía xa dân làng vui mừng yên bình, không có chữ viết."
+    },
+    {
+      "index": 48,
+      "dayKey": "suy-ngam-do-hoa-long-cung",
+      "sceneId": "longcung-08",
+      "targetPath": "static/dharma-journey/art/longcung-08.jpg",
+      "tempSha256": "3409041cac1fe8ced7cb95c65137e73695196e99e29f72d445242c35dab31321",
+      "title": "Hóa giải con rồng sân hận trong chính tâm mình",
+      "altPrompt": "Tranh minh họa cổ điển Ấn Độ dịu dàng và tươi sáng, một người hành giả trẻ ngồi hít thở tĩnh tại bên bờ hồ sen yên ả lúc bình minh, mặt nước phẳng lặng in bóng bầu trời xanh trong và những đám mây trắng nhẹ trôi, biểu tượng cho nội tâm lắng dịu và bình an, không có chữ viết."
+    },
+    {
+      "index": 49,
+      "dayKey": "suy-ngam-thien-long-bat-bo",
+      "sceneId": "batbo-03",
+      "targetPath": "static/dharma-journey/art/batbo-03.jpg",
+      "tempSha256": "8cc5415598834a4bdafa2a43d7c017b21b0340f60a0e7d6e828b48299e52e51a",
+      "title": "Cuộc đối đáp trí tuệ hóa giải cơn cuồng nộ của Āḷavaka",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ ấm áp, sâu lắng: bên trong hang đá có ánh đèn dầu dịu và ánh trăng hắt vào từ cửa hang, Đức Phật ngồi kiết già thuyết pháp thanh thản, còn Dạ-xoa Āḷavaka đã bỏ vẻ hung dữ, ngồi xuống chắp tay lắng nghe chăm chú với ánh mắt sáng ngời niềm tin, không có chữ trong tranh."
+    },
+    {
+      "index": 50,
+      "dayKey": "suy-ngam-thien-long-bat-bo",
+      "sceneId": "batbo-04",
+      "targetPath": "static/dharma-journey/art/batbo-04.jpg",
+      "tempSha256": "5f59e50361be21aa0871320a9347e91b519b1c6da939fea0ceebc24f418f558b",
+      "title": "Nỗi đau của người mẹ và bài học diệu kỳ cảm hóa Quỷ Tử Mẫu Hāritī",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ đầy lòng trắc ẩn: trong khu vườn yên bình ở thành Vương Xá, Đức Phật ngồi hiền từ bên chiếc bình bát lớn bằng đất nung ánh sáng dịu, bên cạnh là vị nữ thần Hāritī trong trang phục Ấn Độ cổ đang xúc động chắp tay lắng nghe, ánh mắt đầy hối hận và thương yêu, phía xa là những đứa trẻ nhỏ vui tươi bình an, không có cảnh bạo lực hay chữ trong tranh."
+    },
+    {
+      "index": 51,
+      "dayKey": "suy-ngam-kim-cang-an-tam",
+      "sceneId": "kimcang1-06",
+      "targetPath": "static/dharma-journey/art/kimcang1-06.jpg",
+      "tempSha256": "7fefac33384e3ed9db2c45c69f934740e3c70efb3327947ce1dd97b7aebac890",
+      "title": "Diệu hạnh vô trụ — Bố thí không trụ vào sáu trần",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ ấm áp, trang nhã: một vị thiện nam tử hiền hậu trong trang phục cổ Ấn Độ đang kính cẩn trao bát cơm và tấm vải sạch cho người lữ khách khó khăn dưới bóng cây mát, vẻ mặt người cho hết sức tự nhiên, khiêm nhường và thanh thản, không có chữ trong tranh."
+    },
+    {
+      "index": 52,
+      "dayKey": "suy-ngam-kim-cang-an-tam",
+      "sceneId": "kimcang1-07",
+      "targetPath": "static/dharma-journey/art/kimcang1-07.jpg",
+      "tempSha256": "91d201563020566a4e2c3c19725436c726c4d613f7de977816846c4ba33c7206",
+      "title": "Phước đức rộng lớn như hư không mười phương",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ khoáng đạt và trang nghiêm: Đức Phật và Tôn giả Tu-bồ-đề ngồi trên bãi cỏ thanh bình của vườn Kỳ Viên, phía trên mở ra bầu trời xanh thẳm bao la vô tận với những dải mây nhẹ và ánh sáng mặt trời dịu dàng trải khắp bốn phương trời, biểu tượng của hư không không thể đo lường, không có chữ trong tranh."
+    },
+    {
+      "index": 53,
+      "dayKey": "suy-ngam-kim-cang-an-tam",
+      "sceneId": "kimcang1-08",
+      "targetPath": "static/dharma-journey/art/kimcang1-08.jpg",
+      "tempSha256": "8eabd6fc78c29ee55df907dbcfd84fae27ed5a7a355e89eee3cab41fc5b79325",
+      "title": "Đem tinh thần vô trụ bước vào từng việc nhỏ mỗi ngày",
+      "altPrompt": "Tranh minh họa phong cách cổ điển Ấn Độ ấm áp, thanh tịnh: buổi chiều êm dịu tại vườn Kỳ Viên, Đức Phật ngồi an nhiên dưới tán cây xanh, trước mặt là đóa hoa sen trắng nở rộ trên mặt ao phẳng lặng không vướng bùn, chư đệ tử ngồi lắng nghe với gương mặt sáng ngời thanh thản, không có chữ trong tranh."
+    },
+    {
+      "index": 54,
+      "dayKey": "suy-ngam-kim-cang-bon-tuong",
+      "sceneId": "kimcang2-04",
+      "targetPath": "static/dharma-journey/art/kimcang2-04.jpg",
+      "tempSha256": "a7eb35194a6c5da88251244ad95a4ab2794188954828602c7fbf8bd348e547ea",
+      "title": "Chiếc bè qua sông: Pháp lành còn buông, huống chi điều bất thiện",
+      "altPrompt": "Tranh minh họa cổ điển Ấn Độ vẽ một chiếc bè tre mộc mạc neo nhẹ bên bờ sông bình yên dưới ánh sáng ban mai, một vị hành giả bước lên bờ cỏ xanh nở hoa và thanh thản đi tiếp về phía con đường sáng rợp bóng cây, không mang vác chiếc bè trên vai, không có chữ trong tranh."
+    },
+    {
+      "index": 55,
+      "dayKey": "suy-ngam-kim-cang-bon-tuong",
+      "sceneId": "kimcang2-05",
+      "targetPath": "static/dharma-journey/art/kimcang2-05.jpg",
+      "tempSha256": "0c0b58bd2cc18f16b7ecb0f94db5a35571871e71d56a4715c3a3a857667876a3",
+      "title": "Bốn quả vị Thánh nhân và hạnh Vô Tranh của Tôn giả Tu-bồ-đề",
+      "altPrompt": "Tranh minh họa cổ điển Ấn Độ vẽ Tôn giả Tu-bồ-đề dáng vẻ hiền hòa, khiêm cung chắp tay thưa chuyện cùng Đức Phật giữa hội chúng Tăng đoàn yên tĩnh, mặt hồ nhỏ gần tinh xá phẳng lặng soi bóng hoa sen trắng tượng trưng cho tâm không tranh chấp, không có chữ trong tranh."
+    },
+    {
+      "index": 56,
+      "dayKey": "suy-ngam-kim-cang-bon-tuong",
+      "sceneId": "kimcang2-06",
+      "targetPath": "static/dharma-journey/art/kimcang2-06.jpg",
+      "tempSha256": "01905ab049f982e9d19641d3ee767fb719dd5ec1573c2d8b684c8bd634a58ef2",
+      "title": "Giọt nước mắt cảm động của Tôn giả Tu-bồ-đề",
+      "altPrompt": "Tranh minh họa cổ điển Ấn Độ vẽ Tôn giả Tu-bồ-đề quỳ trang nghiêm chắp tay hướng về Đức Phật, khóe mắt ánh lên giọt lệ cảm động trong bầu không khí tĩnh lặng và ấm áp của vườn Kỳ Viên, ánh hào quang dịu nhẹ tỏa quanh Đức Thế Tôn, không có chữ trong tranh."
+    },
+    {
+      "index": 57,
+      "dayKey": "suy-ngam-kim-cang-ung-vo-so-tru",
+      "sceneId": "kimcang3-08",
+      "targetPath": "static/dharma-journey/art/kimcang3-08.jpg",
+      "tempSha256": "da0fa034cfef53b40a98a8f5fd4a4cfc7f9fcd204739bc6db5163ccfc681edd6",
+      "title": "Nhìn đời vô thường để sống nhẹ nhàng và thương yêu sâu sắc hơn",
+      "altPrompt": "Tranh minh họa cổ điển Ấn Độ vẽ buổi chiều thanh bình tại vườn Kỳ Viên sau khi Đức Phật thuyết xong Kinh Kim Cang, Tôn giả Tu-bồ-đề cùng đông đảo Tỳ-kheo, Tỳ-kheo-ni, cư sĩ nam nữ và chư Thiên chắp tay hoan hỷ đảnh lễ, ánh nắng hoàng hôn vàng dịu lan tỏa khắp khu vườn, không có chữ trong tranh."
+    },
+    {
+      "index": 58,
+      "dayKey": "suy-ngam-pho-hien-thien-tai",
+      "sceneId": "phohien-01",
+      "targetPath": "static/dharma-journey/art/phohien-01.jpg",
+      "tempSha256": "e0bab12af936130bafb27d09217d6c84ef59f8a94454e7470a20cc3b16b9678c",
+      "title": "Phước Thành đón ánh sáng Văn-thù và cậu bé Thiện Tài phát tâm",
+      "altPrompt": "Tranh minh họa sách truyện Ấn Độ cổ điển ấm áp, không có chữ: dưới khu rừng Đa-la xanh mát cạnh thành cổ Phước Thành phương Nam, Bồ Tát Văn-thù-sư-lợi dung mạo hiền hòa tỏa ánh sáng vàng dịu đang ngồi trên tòa sen thuyết pháp; phía trước là cậu bé Thiện Tài Đồng Tử chắp tay cung kính, ánh mắt sáng trong và đầy khát khao học đạo, xung quanh là cư sĩ và đồng tử lắng nghe trang nghiêm."
+    },
+    {
+      "index": 59,
+      "dayKey": "suy-ngam-pho-hien-thien-tai",
+      "sceneId": "phohien-02",
+      "targetPath": "static/dharma-journey/art/phohien-02.jpg",
+      "tempSha256": "b2ccc00a430995cd2a3445908b8b1f2f1ebd6bd10e8d0a78c4172495acc6a48a",
+      "title": "Bước chân đầu tiên về phương Nam: Tỳ-kheo Đức Vân và Hải Vân",
+      "altPrompt": "Tranh minh họa sách truyện Ấn Độ cổ điển trang nhã, không có chữ: trên đỉnh núi Diệu Phong mây trắng bồng bềnh dưới ánh bình minh ấm áp, vị Tỳ-kheo Đức Vân mặc y ca-sa màu đất đỏ đang đi kinh hành thong dong; Thiện Tài Đồng Tử từ con đường mòn leo núi bước lên, chắp tay cúi đầu cung kính thưa hỏi, phía xa là đại dương xanh biếc dịu mắt."
+    },
+    {
+      "index": 60,
+      "dayKey": "suy-ngam-pho-hien-thien-tai",
+      "sceneId": "phohien-03",
+      "targetPath": "static/dharma-journey/art/phohien-03.jpg",
+      "tempSha256": "6137ee91075375f610a0a21cffb9d809453f15f4ab39fb2510164f65d0ac44fc",
+      "title": "Mọi người trong đời đều có thể là thầy: Từ cư sĩ, bác sĩ đến thuyền trưởng",
+      "altPrompt": "Tranh minh họa sách truyện Ấn Độ cổ điển giàu màu sắc ấm áp, không có chữ: một bức tranh ghép nối mềm mại theo phong cách cuộn tranh cổ, thể hiện Thiện Tài Đồng Tử lần lượt chắp tay lắng nghe các vị thiện tri thức thuộc nhiều tầng lớp: một vị bác sĩ hiền từ đang chỉ thảo dược, một vị thuyền trưởng đứng cạnh con tàu buồm lớn trên biển, một nữ cư sĩ đoan trang trong khu vườn hoa, và một em bé tươi cười chỉ tay lên bầu trời."
+    },
+    {
+      "index": 61,
+      "dayKey": "suy-ngam-pho-hien-thien-tai",
+      "sceneId": "phohien-04",
+      "targetPath": "static/dharma-journey/art/phohien-04.jpg",
+      "tempSha256": "75c04fcd97efa1e3a915d5b8c0d1554229facc3fe2d7edc97330272b1da1fdf6",
+      "title": "Gặp Bồ Tát Quán Tự Tại và bước vào lầu các của Bồ Tát Di Lặc",
+      "altPrompt": "Tranh minh họa sách truyện Ấn Độ cổ điển huyền diệu và trang nghiêm, không có chữ: trên ngọn núi Phổ Đà xanh mướt thác chảy êm đềm, Bồ Tát Quán Tự Tại tọa trên phiến đá kim cương tỏa ánh sáng dịu mát; phía xa mở ra hình ảnh tòa lầu các Tỳ-lô-giá-na tráng lệ bằng ngọc lưu ly và hoa sen phát sáng, nơi Bồ Tát Di Lặc mỉm cười chào đón Thiện Tài Đồng Tử chắp tay cung kính."
+    },
+    {
+      "index": 62,
+      "dayKey": "suy-ngam-pho-hien-thien-tai",
+      "sceneId": "phohien-05",
+      "targetPath": "static/dharma-journey/art/phohien-05.jpg",
+      "tempSha256": "ddd2e315a81d51862a003bd14c49015033ec9589e60df4cfcdc45164c024e7e4",
+      "title": "Bồ Tát Phổ Hiền khai thị ba đại nguyện đầu tiên",
+      "altPrompt": "Tranh minh họa sách truyện Ấn Độ cổ điển rực rỡ trang nghiêm, không có chữ: Bồ Tát Phổ Hiền uy nghi từ hòa ngồi trên tòa sen bên voi trắng sáu ngà giữa ánh sáng hoa sen mười phương, giơ tay hiền dịu xoa đầu Thiện Tài Đồng Tử đang quỳ chắp tay đầy cảm động, xung quanh mây lành và hoa trời nhẹ rơi."
+    },
+    {
+      "index": 63,
+      "dayKey": "suy-ngam-pho-hien-thien-tai",
+      "sceneId": "phohien-06",
+      "targetPath": "static/dharma-journey/art/phohien-06.jpg",
+      "tempSha256": "47cc8f962d1bb1337119904587c3bd1f4673b8bd76c72ee5259cd960d6403ac1",
+      "title": "Sám hối nghiệp chướng và Tùy hỷ công đức",
+      "altPrompt": "Tranh minh họa sách truyện Ấn Độ cổ điển dịu nhẹ và ấm áp, không có chữ: bên một dòng suối trong vắt phản chiếu ánh trăng và hoa sen nở, một người cư sĩ đang chắp tay thanh thản cúi đầu sám hối, phía bên kia là hình ảnh hai người bạn mỉm cười rạng rỡ chia sẻ niềm vui khi thấy một người hàng xóm dựng xong mái nhà nhỏ dưới tán cây xanh."
+    },
+    {
+      "index": 64,
+      "dayKey": "suy-ngam-pho-hien-thien-tai",
+      "sceneId": "phohien-07",
+      "targetPath": "static/dharma-journey/art/phohien-07.jpg",
+      "tempSha256": "4cbb7369730f559c6ac20baba803da74a535afbfc1ea55bfc863c5fbf018ffff",
+      "title": "Thỉnh chuyển Pháp luân, Thỉnh Phật trụ thế và Thường tùy Phật học",
+      "altPrompt": "Tranh minh họa sách truyện Ấn Độ cổ điển ấm áp, không có chữ: giữa khu vườn Kỳ Viên thanh tịnh lúc chiều tà, một ngọn đèn dầu vàng ấm được thắp sáng đặt cạnh bánh xe Pháp luân chạm khắc tinh xảo bằng gỗ thơm; một nhóm cư sĩ và người trẻ ngồi lắng nghe vị tôn giả giảng kinh với ánh mắt chăm chú và bình an."
+    },
+    {
+      "index": 65,
+      "dayKey": "suy-ngam-pho-hien-thien-tai",
+      "sceneId": "phohien-08",
+      "targetPath": "static/dharma-journey/art/phohien-08.jpg",
+      "tempSha256": "735477df98e23a65529f27684a3a2b12dd0756900a856994ff0862eac866c681",
+      "title": "Hằng thuận chúng sinh và Phổ giai hồi hướng: Biển nguyện rộng như hư không",
+      "altPrompt": "Tranh minh họa sách truyện Ấn Độ cổ điển rộng mở và tráng lệ, không có chữ: trên một triền đồi cao nhìn ra đại dương ánh vàng bình minh, Thiện Tài Đồng Tử chắp tay mỉm cười thanh thản, từ trái tim tỏa ra những dải ánh sáng dịu ấm lan tỏa qua làng mạc, rừng cây, muông thú và bầu trời bao la đầy sao mai, biểu trưng cho tâm nguyện hồi hướng khắp pháp giới."
+    },
+    {
+      "index": 66,
+      "dayKey": "suy-ngam-phap-hoa-that-du",
+      "sceneId": "phaphoa-01",
+      "targetPath": "static/dharma-journey/art/phaphoa-01.jpg",
+      "tempSha256": "b409127f9e3645897131664d4a7ae32d7117162ae0a33d36bb22886c09a633c7",
+      "title": "Ẩn dụ thứ nhất: Ngôi nhà lửa và ba cỗ xe của ông trưởng giả",
+      "altPrompt": "Tranh minh họa sách truyện Ấn Độ cổ điển ấm áp và giàu kịch tính dịu dàng, không có chữ: phía trước một ngôi dinh thự cổ lớn đang có làn khói và ánh lửa đỏ rực bốc lên ở mái, vị trưởng giả râu bạc nét mặt đầy thương yêu đứng ngoài cánh cổng rộng giơ tay gọi đàn con nhỏ đang vui mừng chạy ra; trên khoảng sân thoáng mát bên ngoài là một cỗ xe trâu trắng lớn trang nghiêm đính hoa sen và ngọc sáng."
+    },
+    {
+      "index": 67,
+      "dayKey": "suy-ngam-phap-hoa-that-du",
+      "sceneId": "phaphoa-02",
+      "targetPath": "static/dharma-journey/art/phaphoa-02.jpg",
+      "tempSha256": "cd777aa903311dabed3985ea06485919eba85f4fb51036a4ac5ee3f42426314b",
+      "title": "Ẩn dụ thứ hai: Gã cùng tử quên mình là con nhà giàu",
+      "altPrompt": "Tranh minh họa sách truyện Ấn Độ cổ điển xúc động và ấm áp, không có chữ: trong khu vườn rộng của một trang viên cổ Ấn Độ, vị trưởng giả già nua nhưng hiền hậu mặc bộ áo vải thô giản dị đang ân cần trò chuyện, đặt tay lên vai một người đàn ông gầy gò mặc áo sờn vai vừa dừng tay cầm chổi dọn sân, ánh mắt người cha tràn đầy kiên nhẫn và thương yêu."
+    },
+    {
+      "index": 68,
+      "dayKey": "suy-ngam-phap-hoa-that-du",
+      "sceneId": "phaphoa-03",
+      "targetPath": "static/dharma-journey/art/phaphoa-03.jpg",
+      "tempSha256": "63b4f354978ac3f8392adc9bc6af727407f6731cf317f41a37ff37d539fb9c2e",
+      "title": "Ẩn dụ thứ ba: Đám mây lớn tưới mưa bình đẳng xuống cỏ cây",
+      "altPrompt": "Tranh minh họa sách truyện Ấn Độ cổ điển tươi mát và bình yên, không có chữ: trên bầu trời rộng lớn, một đám mây trắng xám hiền hòa đang thả xuống những hạt mưa bạc dịu nhẹ khắp cánh đồng và sườn đồi xanh mướt; phía dưới là những khóm cỏ nhỏ, bụi dược thảo, cây non và những cây đại thụ cổ thụ cùng vươn tán lá đón nước mưa tươi tốt."
+    },
+    {
+      "index": 69,
+      "dayKey": "suy-ngam-phap-hoa-that-du",
+      "sceneId": "phaphoa-04",
+      "targetPath": "static/dharma-journey/art/phaphoa-04.jpg",
+      "tempSha256": "c540a682ccc2d022ccdc13b43c6761d80e25a43dd96df65809565dfa3ae386eb",
+      "title": "Ẩn dụ thứ tư: Tòa Hóa thành giữa sa mạc trên đường đến Bảo sở",
+      "altPrompt": "Tranh minh họa sách truyện Ấn Độ cổ điển thơ mộng và đầy hy vọng, không có chữ: giữa con đường sa mạc dài hun hút ánh chiều vàng, một vị đạo sư mặc áo trắng thanh thoát đứng chỉ tay về phía một tòa thành cổ tuyệt đẹp ẩn hiện trong làn sương mát có cây xanh và hồ nước, nơi đoàn người lữ hành mệt mỏi đang reo vui bước vào nghỉ ngơi; phía xa hơn nơi chân trời là đỉnh núi ánh sáng tượng trưng cho Bảo sở."
+    },
+    {
+      "index": 70,
+      "dayKey": "suy-ngam-phap-hoa-that-du",
+      "sceneId": "phaphoa-05",
+      "targetPath": "static/dharma-journey/art/phaphoa-05.jpg",
+      "tempSha256": "dc32dafd14d7739e376246491c5cbed3ff1750213689ca3b112549903f7f87e8",
+      "title": "Ẩn dụ thứ năm: Hạt châu vô giá khâu trong chéo áo người bạn say",
+      "altPrompt": "Tranh minh họa sách truyện Ấn Độ cổ điển ấm áp và sâu lắng, không có chữ: tại một khu chợ cổ yên bình buổi sáng, một người bạn ăn mặc tươm tất nét mặt thương xót và mừng vui đang nhẹ nhàng nâng vạt áo cũ của người bạn nghèo khổ, để lộ một viên ngọc quý lấp lánh ánh sáng trong suốt được khâu kín bên trong lớp vải, khiến người bạn nghèo ngỡ ngàng xúc động."
+    },
+    {
+      "index": 71,
+      "dayKey": "suy-ngam-dai-bat-niet-ban-phat-tanh",
+      "sceneId": "phattanh-07",
+      "targetPath": "static/dharma-journey/art/phattanh-07.jpg",
+      "tempSha256": "9df853e441dfe3e83ea7640be873fa33489d06871f96f60c04c4c077971cb6e4",
+      "title": "Niềm tin bao dung dành cho cả người từng lầm lỡ nặng nề",
+      "altPrompt": "Tranh minh họa sách truyện Ấn Độ cổ điển cảm động và đầy lòng tha thứ, không có chữ: trên một con đường rừng lúc rạng đông sau cơn mưa, một người lữ hành từng lạc lối đang quay đầu bước ra khỏi vùng sương tối hướng về phía ánh bình minh rực rỡ và cánh cổng ngôi chùa cổ đang rộng mở đón chờ, bên vệ đường một mầm cây non xanh tươi đang vươn lên từ đất ẩm."
+    },
+    {
+      "index": 72,
+      "dayKey": "suy-ngam-dai-bat-niet-ban-phat-tanh",
+      "sceneId": "phattanh-08",
+      "targetPath": "static/dharma-journey/art/phattanh-08.jpg",
+      "tempSha256": "5257c119abc8ae9575dab95b2e4b97c0948a880a5d9224285f19ad0e8e18137e",
+      "title": "Thắp sáng ngọn đèn Phật tánh trước thềm rừng sa-la Câu-thi-na",
+      "altPrompt": "Tranh minh họa sách truyện Ấn Độ cổ điển trầm lắng, ấm áp và đầy tri ân, không có chữ: lúc hoàng hôn dịu nhẹ trên con đường rợp bóng cây sa-la dẫn vào rừng Câu-thi-na, một người học đạo bình dị đang nâng niu trên hai tay một ngọn đèn dầu ấm áp tỏa sáng giữa bóng chiều, phía trước là hàng cây sa-la nở hoa trắng dịu dàng dưới bầu trời ánh tím vàng thanh tịnh."
+    }
+  ]
+}

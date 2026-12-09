@@ -1,0 +1,36 @@
+Thời gian: 2026-12-03 19:34:16 +07:00
+Yêu cầu: Ghi phương án đề xuất xử lý Chép kinh đơ/chậm trên Android máy yếu, cả Chữ thường và Chữ mờ. Chỉ lập đề xuất, chưa triển khai sửa ứng dụng.
+Căn cứ: đọc lại docs/session-logs/2026-12-03_19-27-14_android-copying-low-end-audit.txt và owner hiện tại copying-rich-text.ts, scripture-copying-workspace.ts, copying-completion-progress.ts, page Chép kinh. Baseline đo helper vẫn là từ phiên kiểm tra trước, chưa đo mới hoặc kết luận end-to-end IME. Không đọc lại tutam-main; log rà ngày 03/12 đã có.
+
+Đợt 1 - Ưu tiên xử lý con trỏ:
+- Owner src/lib/browser/copying-rich-text.ts; caller RichCopyEditor.svelte và những caller khác cần tìm đầy đủ trước khi sửa.
+- Thay clone/serialize prefix lặp bằng duyệt DOM một lần, tích lũy offset theo đúng quy tắc richCopyText; dùng cùng quy tắc cho đọc và đặt selection. Range thu gọn xác định điểm một lần, dùng lại cho start/end.
+- Giữ đúng Enter, dòng trống, data-copy-break, placeholder, future noneditable, chữ đậm/nghiêng, vị trí giữa bài và nháp cũ. Không thay DOM/range trong composition đang hoạt động.
+- Viết test giữ các trường hợp offset khó trước, thêm kiểm tra ngăn số clone/duyệt tăng bậc hai trên bản dài. Không chỉ dùng ngưỡng thời gian dễ nhiễu trong unit.
+
+Đợt 2 - Giảm xử lý lặp mỗi input:
+- Owner src/routes/tu-tap/chep-kinh/+page.svelte và src/lib/domain/practice/copying-completion-progress.ts.
+- Tái sử dụng kết quả split/merge và caret mapping trong một lần nhập, chỉ khi cùng source, text, anchor, ranges. Không dùng nhầm slices toàn chapter cho phạm vi ghost section.
+- Thay findIndex bắt đầu 0 bằng vòng tìm từ cursor trong cùng các cửa sổ 12/64 từ vốn có; giữ nguyên fallback căn chỉnh, xử lý sai/chèn/xóa/sót từ và phân chia nháp theo block cũ.
+- Tái dùng điểm completion của block không đổi, tính lại block có source/text đổi, tổng hợp matched/total đúng công thức cũ. Cache hữu hạn, giới hạn context hiện tại; invalidate khi đổi principal/book/source version/chapter/range/mode/anchor theo phụ thuộc thực.
+- Hoàn tất/chuyển đoạn/Lưu vẫn dùng trạng thái mới nhất, không debounce trạng thái quyết định hoặc trì hoãn gõ chỉ để đạt điểm đo.
+
+Đợt 3 - Chỉ tiếp tục tối ưu autosave nếu đo sau đợt 1-2 cho thấy còn nghẽn:
+- Đo clone/snapshot và độ trễ Filesystem thực trước khi đổi.
+- Giảm clone/serialize dư, vẫn giữ snapshot độc lập khỏi draft đang đổi và xử lý pending/receipt đúng; coalesce qua owner hiện có. Chỉ ghi định dạng localStorage khi giá trị đổi, ghi nhớ thành công theo đúng storage key/context.
+- Không bỏ hash, hai slot, read-back, durable receipt, cảnh báo lưu lỗi hoặc đổi schema/storage key; không kéo dài cửa sổ mất dữ liệu bằng timer autosave mới trong phương án mặc định.
+- Test edit nhanh, write đang chờ, write lỗi và retry, chuyển chapter, background/đóng màn, logout/đổi tài khoản, khôi phục nháp và server save.
+
+Phạm vi, ngân sách và rủi ro:
+- Chỉ logic client của tutam-mobile; giao diện và luồng thao tác giữ nguyên, không có chức năng UI mới nên mockup N/A. Nếu phát sinh thay đổi UX thì phải trình duyệt trước theo AGENTS.
+- Chi phí tăng thêm dự kiến 0 HTTP/API, 0 lượt D1, 0 SQL, 0 rows đọc/ghi; giữ endpoint và payload hiện có, không đổi backend/tutam-main, không thêm dependency.
+- Các rủi ro chính: offset/Enter, IME Telex, căn chỉnh block khi sửa giữa bài, completion, snapshot alias và durability. Chia thay đổi nhỏ, giữ baseline so sánh; không sửa lan.
+
+Nghiệm thu sau khi được giao thực hiện:
+- Đo cùng nội dung/cấu hình trước-sau ở 100/750/1500/3000 từ, hai chế độ; thêm gõ thật đủ ít nhất 3 trang và chuyển 3 phẩm. Đo cả khi mở màn/nháp còn ngắn để tránh tối ưu bài dài làm chậm thao tác đầu.
+- Mục tiêu kỹ thuật dự kiến: đưa median khôi phục caret 3000 từ xuống dưới 30ms trên cùng cấu hình benchmark, phải báo số thực đo; đây không phải kết quả đã đạt hoặc cam kết mọi máy. Không cộng các microbenchmark để gọi là latency của một phím.
+- Kiểm tra gõ/chỉnh Telex, Enter, Backspace, chọn/sửa giữa đoạn, undo/redo, định dạng, Back, nền/quay lại, mất mạng, đóng/mở lại, lưu và khôi phục nháp. Đo end-to-end và dấu hiệu GC trên Android RAM thấp thật; emulator/throttle không thay thiết bị vật lý.
+- Chạy các regression liên quan rồi npm test/core gate; kiểm tra Chromium/WebKit phù hợp và phân biệt với native Android/iOS. Sau sửa code chạy npm run build:mobile tại dự án chính, xác minh assets cả Android/iOS.
+- Tạo APK/AAB/IPA và phát hành chỉ khi có yêu cầu định dạng tương ứng. Phiên lập đề xuất này không cần build/test/sync, không có code thay đổi.
+
+Trạng thái: đã ghi phương án; chưa triển khai, chưa chạy kiểm tra mới. Thứ tự khuyến nghị: đợt 1 + 2, đo lại; đợt 3 phụ thuộc bằng chứng còn nghẽn.

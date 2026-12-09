@@ -1,0 +1,40 @@
+=== SESSION LOG: 2026-12-05 20:25 +07:00 — Dharma Journey Audio Narration & 20% Overlaid BGM ===
+
+1. Phạm vi & Quyết định đã chốt với người dùng:
+   - Bổ sung giọng đọc tự nhiên (giọng nam ấm trầm `Charon` qua Gemini TTS) cho từng cảnh trong `Tìm hiểu Phật pháp` (70 chương · 667 cảnh).
+   - Phạm vi đọc mỗi cảnh: Tiêu đề cảnh + Lời dẫn + Lời kể chuyện + khung Chú thích từ điển Phật học (bỏ qua caption ảnh & Đối chiếu kinh văn).
+   - Giao diện đã duyệt: Thanh Slim Pill thu gọn mặc định (~46px) có nút Phát/Tạm dừng, trạng thái + thời gian + vạch tiến trình 3px, nút Bật/Tắt nhạc nền ngay trên thanh mặc định (mặc định Bật ở âm lượng 20%, mở chồng trực tiếp file local `/assets/audio/nhac-thien-01.m4a` không cần ghép cứng vào 667 file giọng đọc), và nút xổ ra `▾` mở đủ điều khiển (-10s/tua/+10s, tốc độ 0.9x–1.25x, Tự phát: Bật/Tắt, Nhạc nền: Bật 20%/Tắt, tải/hủy/xóa offline theo chương).
+   - Lưu trữ 667 file giọng đọc thuần (.m4a AAC 48kbps mono -16 LUFS +faststart) trên Cloudflare R2 `media.quangtu.vn/audio/dharma-journey/<sceneId>.m4a` (0 D1 / 0 SQL).
+
+2. File đã thêm / sửa:
+   - src/lib/domain/dharma-journey/audio-script.ts
+   - src/lib/browser/dharma-journey-audio.ts
+   - src/lib/components/practice/dharma-journey/JourneyAudioBar.svelte
+   - src/lib/components/practice/dharma-journey/JourneySceneReading.svelte
+   - src/lib/components/practice/dharma-journey/JourneyReader.svelte
+   - src/lib/i18n/dharma-journey.ts
+   - src/lib/styles/dharma-journey.css
+   - src/lib/browser/audio-player-controller.ts
+   - src/lib/stores/audio-player.svelte.ts
+   - src/lib/server/http/public-media.ts
+   - src/lib/server/http/request-guard.ts
+   - src/lib/data/dharma-journey-audio-manifest.json
+   - scripts/generate-dharma-journey-audio.mjs
+   - tests/unit/practice/dharma-journey-audio.test.ts
+   - docs/APP_LOG.md
+
+3. Mẫu giọng đã tạo & duyệt:
+   - Đã tạo `GEMINI_API_KEY` trên Google AI Studio (lưu local trong `.env` bị chặn bởi `.gitignore`, không ghi vào log).
+   - Đã xuất & người dùng duyệt giọng `Charon` Cảnh 1: `.artifacts/dharma-journey-audio/m4a/xu-thich-ca.m4a` (1128 KB, 177.3s).
+   - Chưa chạy tạo hàng loạt 666 cảnh còn lại, chưa chạy `--upload-r2`, chưa deploy `quangtu.vn`.
+
+4. Kết quả kiểm tra thực tế:
+   - `npm run test:unit -- tests/unit/practice/dharma-journey-audio.test.ts tests/unit/public-media-fallback.test.ts tests/unit/request-guard.test.ts tests/unit/practice/dharma-journey-completion-fireworks.test.ts`: 4/4 files, 25/25 tests PASS.
+   - `npm run check`: 0 errors, 0 warnings.
+   - `npm run test:parity`: 25/25 PASS; `npm run test:deployment`: 220/220 PASS.
+   - `npm run build:mobile`: PASS (sync riêng cả iOS và Android, xác minh SHA-256 & bootstrap).
+   - `gradlew installDebug` trên `Pixel_7` (`emulator-5554`): BUILD SUCCESSFUL, đã mở `vn.quangtu.tutam` kiểm tra và đã xóa sạch file `.apk` test (`Remaining APKs: 0`).
+
+5. Bước tiếp theo (chờ người dùng xác nhận):
+   - Chạy `node --use-system-ca scripts/generate-dharma-journey-audio.mjs --all` cho 666 cảnh còn lại.
+   - Chạy `--upload-r2` đẩy toàn bộ lên R2 `quangtu` và deploy `quangtu-web` cập nhật allowlist `public-media.ts` (giữ nguyên giao diện Web).

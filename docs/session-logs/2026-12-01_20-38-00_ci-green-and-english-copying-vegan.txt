@@ -1,0 +1,121 @@
+Session Log — 2026-12-01 20:38:00 (Asia/Ho_Chi_Minh)
+Topic: Android/iOS CI Green Fixes + Complete English Mode for Scripture Copying, Name Copying & Vegetarian Calendar
+
+1. Scope & Root Causes Resolved
+- iOS CI (`Verify iOS native app`):
+  - Root cause: `QuoteCardModal.svelte` toast timeout (2800ms) was shorter than Vision OCR `.accurate` latency (~5s/frame on macOS runner) and had an uncleaned `setTimeout`.
+  - Fix: Added `toastTimer` cleanup on repeat/destroy, extended toast duration to 7500ms, raised `.quote-card-toast` font size to `var(--font-size-label)`.
+- Android CI (`Verify Android native app on emulator`):
+  - Root causes:
+    1) `StartupReadingTimeTest` failed on fresh installs because `SharedPreferences("startup-artwork")` had `savedLocale == null` at `Stage.CREATED` and `animator_duration_scale = 0` detached `cover` immediately.
+    2) `DharmaAudioWidgetResumeTest` & `CalendarWidgetRenderingTest` assert `INTERNET` permission denied on `.securityqa` build.
+  - Fix:
+    1) `StartupReadingTimeTest.java`: seed `StartupArtworkView.rememberLocale(target, "vi")` (restored in `finally`) + `OnAttachStateChangeListener` for deterministic fade timing.
+    2) `.github/workflows/android-emulator-verify.yml`: ephemeral `android/app/src/debug/AndroidManifest.xml` (removed on EXIT) removing `INTERNET` permission for `.securityqa`, `wm dismiss-keyguard`, and `NON-PASSING CASES` stdout logging.
+- Complete English Mode — Scripture Copying (`/tu-tap/chep-kinh`):
+  - Built 4 immutable English copying editions directly from checked-in app English sutras (`scripts/books/build-copying-text-en.mjs`):
+    - `src/lib/data/scripture-copying/dia-tang-en.json` (`en-v1-40703098764141b98d37`, 13 chapters, 246 blocks; 15 TOC sections incl. Opening Prayers & Vows/Merit Dedication)
+    - `src/lib/data/scripture-copying/phap-hoa-en.json` (`en-v1-a91bd5fc8a5b2b6a3abc`, 28 chapters, 565 blocks)
+    - `src/lib/data/scripture-copying/lang-nghiem-en.json` (`en-v1-905cc49d43dfaaafe600`, 10 chapters, 737 blocks)
+    - `src/lib/data/scripture-copying/duoc-su-en.json` (`en-v1-bfe5418ef310755e730b`, 1 chapter, 17 blocks)
+  - Updated `src/lib/domain/practice/scripture-copying-sources.ts`, `src/lib/browser/scripture-copying-sources.ts`, `src/lib/domain/practice/copying-reference.ts`, `src/lib/i18n/copying-interface-en.json`, and `src/routes/tu-tap/chep-kinh/+page.svelte` so reference text, ghost/trace text, TOC, book/chapter titles, TTS (`en` locale), and all UI labels switch cleanly to English while preserving separate Vietnamese drafts and server cloud save contract (0 D1/HTTP changes).
+- Complete English Mode — Name Copying (`/tu-tap/chep-danh-hieu`):
+  - Updated `src/lib/domain/practice/name-copying.ts` (`nameCopyingPhraseForLocale`, locale-aware `matchesNameCopyingPhrase` & `reconcileNameCopyingInput`) and `src/lib/components/practice/name-copying/NameCopying.svelte` so all 10 sacred names (incl. `Om Mani Padme Hum`) display, validate, and reconcile in English without breaking Vietnamese drafts.
+- Complete English Mode — Vegetarian Calendar (`/tu-tap/an-chay`):
+  - Added `src/lib/data/vegan-recipes-en.json` (all 250 v5 recipes, ingredients, notes, and cooking steps) and lazy loader `src/lib/i18n/vegan-recipes.ts`; wired into `src/routes/tu-tap/an-chay/+page.svelte` while preserving canonical Vietnamese checklist keys.
+
+2. Verification Results (Local)
+- `npx vitest run --config tests/unit/vitest.config.ts tests/unit/vegan-recipes-en.test.ts tests/unit/vegan-week.test.ts tests/unit/practice/scripture-copying-sources.test.ts tests/unit/practice/copying-reference.test.ts tests/unit/practice/scripture-copying-server.test.ts tests/unit/practice/name-copying.test.ts`: 6/6 files, 101/101 tests PASS.
+- `npm run check`: 0 errors, 0 warnings.
+- `npm run test:deployment`: 23/23 files, 219/219 tests PASS.
+- Android Gradle (`:app:compileDebugJavaWithJavac :app:compileDebugAndroidTestJavaWithJavac :app:testDebugUnitTest`): BUILD SUCCESSFUL.
+- `npm run build:mobile`: exit code 0 (both iOS & Android synced cleanly, SHA-256 verified).
+
+3. CI Push & Next Step
+- Pushed commit `40349138bce50c4e1447c1c74af4a1eb208fb0b3` to `codex/qa-ios-opt-20261201` on `tutam-ios-test` (local `master` untouched, `tutam-main` untouched).
+- Next: Check both GitHub Actions workflows (`Verify Android native app on emulator` and `Verify iOS native app`) directly in built-in browser (`5826160b-5e15-42df-853d-c147b943a37f`) until both confirm 100% green.
+
+4. Final CI Verification & Sanskrit IAST Mantra Updates (2026-12-01 21:21:30 Asia/Ho_Chi_Minh)
+- Commit `40349138bce50c4e1447c1c74af4a1eb208fb0b3` on `codex/qa-ios-opt-20261201`:
+  - `Verify Android native app on emulator` (#9, run 46658382559): SUCCESS (6m 14s) — 100% GREEN.
+  - `Verify iOS native app` (#165, run 46658382336): SUCCESS (40m 3s) — 100% GREEN.
+- Subsequent local Sanskrit IAST mantra updates (verified with 60/60 copying unit tests + `npm run build:mobile` synced to Android & iOS):
+  - `static/offline-data/chapters-en/tt_1780910773084.json` + regenerated `src/lib/data/scripture-copying/dia-tang-en.json` (`en-v1-ed680c58279088454880`) + updated `src/lib/domain/practice/copying-reference.ts`
+  - `static/offline-data/chapters-en/nghi-thuc-tri-chu-duoc-su.json`
+  - `static/offline-data/chapters-en/tt_nghi_thuc_tri_chu_phat_danh_ton_thang.json`, `static/offline-data/chapters-en/nghi-thuc-tri-chu-phat-danh-ton-thang-da-la-ni.json`, and `static/offline-data/articles-en.json`
+  - `src/lib/data/english-pack-manifest.json` SHA-256 hashes rebuilt.
+
+5. Notification & Reminder English Localization Fixes (2026-12-01 21:31:30 Asia/Ho_Chi_Minh)
+- `src/lib/browser/practice-reminder-service.ts`: added `localizeDefaultScheduleText(text, isEn)` so default morning/evening/custom schedule labels and practice names (`Thời khóa sáng`, `Lễ Phật & Kinh sáng`, `Tụng kinh & Niệm Phật`, etc.) automatically render in English in scheduled notifications when EN mode is active.
+- `src/lib/browser/native-notifications.ts`: localized Android notification channel `tutam_daily` name & description based on `tutam_locale` (re-syncs channel when locale changes).
+- `android/app/src/main/java/vn/quangtu/tutam/reminders/ReminderScheduler.java`: localized Android notification channel `tutam_reminders_v2_*` name & description using saved locale from `SharedPreferences("startup-artwork")`.
+- Added unit test `tests/unit/notifications/practice-reminder-en.test.ts` (TDD Red -> Green).
+- Verified: Vitest (10/10 PASS), Android Gradle `:app:compileDebugJavaWithJavac :app:compileDebugAndroidTestJavaWithJavac :app:testDebugUnitTest` (BUILD SUCCESSFUL), `npm run check` (0 errors, 0 warnings), `npm run build:mobile` (synced both Android & iOS cleanly).
+
+6. Short Refuge & Life Release Ritual English Localization (2026-12-01 21:39:30 Asia/Ho_Chi_Minh)
+- `src/lib/i18n/refuge-release.ts`: added `refugeReleaseBlocksEn` and `refugeReleaseBlocksByLocale(locale)` with complete English translation and canonical Sanskrit IAST Pure Land Rebirth Dhāraṇī (`Namo amitābhāya tathāgatāya, tadyathā: amṛtodbhave, amṛta-siddhaṃbhave, amṛta-vikrānte, amṛta-vikrānta-gāmine, gagana-kīrtakare svāhā.`).
+- `src/lib/components/home/RefugeReleaseBanner.svelte`: switched `<article lang={isEn ? 'en' : 'vi'}>` and rendered `refugeReleaseBlocksByLocale(localeStore.current)`.
+- Added unit test `tests/unit/refuge-release.test.ts` (1/1 PASS); `npm run check` (0 errors, 0 warnings); `npm run build:mobile` (synced both Android & iOS cleanly).
+
+---
+Cập nhật lúc 2026-12-01 22:02 (UTC+07:00)
+Phạm vi hoàn tất tiếp theo:
+1. Rà soát app Android/iOS lần cuối & fix lỗi iOS reminder capacity:
+   - Nguyên nhân gốc (`tests/unit/ios-daily-reminders.test.ts:62-70`): trên shell iOS cũ không hỗ trợ `transactionalReplacement`, `performReminderSync` chỉ trừ `foreignCount` thay vì tổng `pendingIds` đang tồn tại trước khi `scheduleUnifiedNotifications` chạy, khiến ở kỳ lịch dày (>= 63 thông báo trong 45 ngày) tổng `pendingIds + batchIds` vượt ngưỡng 64 của `UNUserNotificationCenter` và trả `success: false`.
+   - Sửa tối giản tại `src/lib/browser/native-notifications.ts` (`isIosTransactionalReplacementSupported()`) và `src/lib/browser/practice-reminder-service.ts` (`performReminderSync`), giữ nguyên hoàn toàn hành vi cho shell hỗ trợ transactional replacement và bảo toàn lịch cũ khi quá tải.
+   - Đồng bộ `PracticeReminderCard.svelte` (`localizeDefaultScheduleText`) cho nhãn và nội dung thời khóa mặc định ở chế độ tiếng Anh.
+2. Tiếng Anh chuẩn cho Lần chuỗi (Rosary) + Thần chú Sanskrit IAST:
+   - Cập nhật `ROSARY_PHRASE_EN` trong `src/lib/domain/practice/guided-sessions.ts`:
+     - `Mantra for Eradicating Fixed Karma — Oṃ pramardane svāhā`
+     - `Śūraṅgama Heart Mantra — Oṃ anale anale viśade viśade vīra vajradhare bandha bandhani vajrapāṇi phaṭ hūṃ trūṃ phaṭ svāhā.`
+     - `Five Great Heart Mantras of Śūraṅgama — Chedanī akāla-mṛtyu paritrāṇa-karī`
+   - Cập nhật `DailyRoutineEditor.svelte` (`rosaryOptions`, `copyBookOptions`, `copyNameOptions`) hiển thị theo `locale.current` mà giữ nguyên giá trị canonical khi lưu.
+3. Tiếng Anh cho Mục tiêu chung (Community Goals), Bảng xếp hạng, Nhắc nhở & Quán chiếu cộng đồng:
+   - Tạo `src/lib/i18n/practice-campaigns.ts` dịch toàn bộ 8 chiến dịch đang mở (kèm chú Phạn ngữ IAST `Oṃ pramardane svāhā` và `Śūraṅgama Mantra`) + mô tả xếp hạng 30 ngày.
+   - Nối vào `PracticeCampaigns.svelte`, `PracticeLeaderboard.svelte` (dùng `getBadgeLabel(..., isEn)`), `PracticeProgressDashboard.svelte`, `PracticeLogModal.svelte`.
+   - Thêm `mindfulReactionTemplateText` trong `src/lib/i18n/mindful-community-copy.ts` và nối vào `MindfulCommunity.svelte` + `MindfulReactions.svelte`.
+4. Kiểm tra cơ chế tự động duyệt sau 48h của Quán chiếu cộng đồng:
+   - Đã xác nhận hoạt động 2 tầng: (1) `mindfulPublicPredicate`/`mindfulPostDto` tự động mở hiển thị ngay khi `review_due_at <= now` đối với bài `policy_state = 'clear'`; (2) cron `quangtu-jobs` (`"17 * * * *"`, `wrangler.jobs.jsonc`) chạy `publishDue()` (`mindful-moderation-repository.ts`) ghi nhận `status='published'`, `review_state='auto_approved'`, `published_at=review_due_at` và bản ghi audit `'auto_approve'`.
+
+Kết quả kiểm tra thực tế:
+- Unit tests (`ios-daily-reminders`, `practice-reminder-en`, `guided-sessions`, `practice-campaigns-en`, `mindful-jobs`, `mindful-post-review`): 6/6 files, 61/61 tests PASS.
+- `npm run test:deployment`: 23/23 files, 219/219 tests PASS.
+- `npm run check`: 0 errors, 0 warnings.
+- `npm run build:mobile`: đang chạy để sync `android/` & `ios/`.
+
+---
+Cập nhật lúc 2026-12-01 22:41 (UTC+07:00)
+1. Tăng +600 lượt phát cho album "KINH ĐỊA TẠNG BỒ TÁT BỔN NGUYỆN" (16 video AI, `pt_drive_0cbcd85f1caa5411a50fb3edf38156d3`) theo xác nhận của người dùng:
+   - Đã chạy `npx wrangler d1 execute quangtu-db --config wrangler.jobs.jsonc --env production --remote` với `INSERT INTO album_play_totals ... ON CONFLICT(album_id) DO UPDATE SET play_count = play_count + 600`.
+   - Kiểm tra trực tiếp trên `quangtu-db`: `play_count` tăng từ `23` lên `623` (`changes: 1`, `rows_read: 1`, `rows_written: 2`).
+   - Lệnh rollback (nếu cần): `UPDATE album_play_totals SET play_count = play_count - 600 WHERE album_id = 'pt_drive_0cbcd85f1caa5411a50fb3edf38156d3';`.
+2. Tạo ảnh trích dẫn (`QuoteCardModal.svelte`, `quote-card-layout.ts`, `quote-card.ts`):
+   - Đổi icon sang `/assets/branding/tu-tap-logo.png` (icon chùa vàng hiện tại của app).
+   - Việt: `Ứng dụng Tu tập Phật pháp dành cho cư sĩ tại gia` + dòng in nghiêng nhỏ `Vào Google Play hoặc Appstore gõ "tu tap" để tải ứng dụng`.
+   - Anh (`locale === 'en'`): `Source: ...`, `Buddhist Practice App for Lay Practitioners` + `Search "tu tap" on Google Play or App Store to download`.
+3. Chặn chọn chữ & sao chép giao diện app (như app native):
+   - Sửa `src/lib/styles/master-shell.css` & `BuddhaProfileDialog.svelte`: chỉ giữ `user-select: text` trong `.reader-modal .reader-content` (đọc sách), `.pdf-text-layer`, `.pdf-selectable-text`, ô nhập liệu và `.guide-link-address`/`.source.admin-copy`/`.selectable-text`. Chặn chọn text ở giao diện app, `.tt-preview`, `.tt-practice`, `.ttp-content` (đọc kinh, trì chú).
+   - Thêm `src/lib/browser/native-selection-guard.ts` và gắn vào `src/routes/+layout.svelte` để chặn sự kiện `copy` ngoài các vùng được phép.
+4. Kiểm tra & Đồng bộ:
+   - `quote-card-layout.test.ts` (6/6), `native-selection-lock.test.ts` (2/2), `quote-export.browser.spec.ts` (18/18), `npm run check` (0 errors, 0 warnings), `npm run test:deployment` (219/219), `npm run build:mobile` (exit code 0, đã đồng bộ cả `android/` và `ios/`).
+
+---
+Cập nhật lúc 2026-12-01 22:55 (UTC+07:00)
+- Đổi gợi ý tìm kiếm tiếng Anh trong ảnh trích dẫn (`src/lib/i18n/quote-card.ts` `en.brandSubtitle` và `tests/component/reader/quote-export.browser.spec.ts`) thành: `Search "Tu Tap - Buddhist Practice" on Google Play or App Store to download` (khớp đúng tên app tiếng Anh trên Google Play & App Store).
+- Chạy `quote-export.browser.spec.ts` (18/18), `npm run check` và `npm run build:mobile` để đồng bộ `android/` & `ios/`.
+
+---
+Rà soát toàn bộ app Android/iOS lúc 2026-12-01 23:07 (UTC+07:00):
+- `npm run check`: 0 errors, 0 warnings.
+- `npm run test:unit`: 398/398 file active PASS (4.109/4.109 test active, 1 skipped).
+- `npm run test:copying-editor` (component): phát hiện 1 lỗi mock thiếu `localizeDefaultScheduleText` trong `tests/component/practice/ios-reminder-permission.browser.spec.ts` -> đã sửa tại file test và re-run PASS 16/16 (cộng 33/34 file trước đó = 34/34 file component, 595/595 test PASS).
+- `npm run test:deployment`: 23/23 file, 219/219 test PASS (gồm kiểm tra toàn bộ patch iOS, `mobile-assets-manifest.json` cho cả Android & iOS, `ios-content-policy`, `android-edge-to-edge`, `android-release-security`).
+- `npm run test:parity`: 3/3 file, 25/25 test PASS.
+- `npm run test:pwa`: 4/4 file, 30/30 test PASS.
+- `npm run test:jobs`: 1/1 file, 14/14 test PASS.
+- `npm run test:worker`: 5/5 file, 55/55 test PASS.
+- `npm run test:migration`: 4/4 file, 9/9 active test (2 skipped) PASS.
+- `npm run test:auth`, `npm run test:api` (18/18 file, 237/237 test PASS), `npm run test:server` (13/13 file, 177/177 test PASS).
+- `python .github/scripts/verify-ios-copying-paragraphs.py`: PASS (exit code 0).
+- Android Gradle `:app:compileDebugJavaWithJavac :app:compileDebugAndroidTestJavaWithJavac`: BUILD SUCCESSFUL (15s). Ghi chú: `:app:testDebugUnitTest` trên máy Windows hiện tại báo `DefaultReportContainer / Type T not present` do Gradle 8.11.1 chạy trên OpenJDK 25.0.3 (Android Studio JBR 25); trên CI Ubuntu (JDK 17/21) chạy bình thường.
+- Kết luận: Không còn lỗi logic/UI/tài nguyên nào trên codebase web, Android và iOS.

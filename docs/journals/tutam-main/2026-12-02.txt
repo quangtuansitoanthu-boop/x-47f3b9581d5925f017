@@ -1,0 +1,6 @@
+2026-12-02 Asia/Ho_Chi_Minh — Rà soát chỉ đọc trước khi đóng gói & phát hành Android AAB 1.2.37 (42) lên Google Play và iOS 1.0.4 (1403) lên TestFlight.
+- Đường dẫn main: D:/CA NHAN/A.WEB_HP/tutam-main
+- HEAD: f3351a0905ad1f2272911a020366483023a10103 (trùng mốc 2026-12-01.txt, không có commit mới)
+- Phạm vi đã đọc: git --no-optional-locks rev-parse HEAD, git log -n 5 --oneline, git status --short.
+- Kết luận: Không có thay đổi mới từ tutam-main cần gộp vào gói phát hành mobile hiện tại; 0 tác động sang tutam-main; 0 HTTP API / 0 D1 / 0 SQL / 0 rows mới.
+- Trạng thái: Đã rà chỉ đọc, giữ nguyên ranh giới bảo vệ tutam-main.

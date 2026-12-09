@@ -1,0 +1,14 @@
+SESSION HANDOFF LOG — 2026-12-05 15:45 +07:00
+Topic: Dharma Journey — Full 70-Chapter Rewrite Centered on Śākyamuni Buddha (Zero Meta-Sutra / Reader-Commentator / Textbook Phrasing)
+
+1. CHANGES (0 HTTP API / 0 D1 / 0 SQL; Zero Artwork Touched)
+- Added strict TDD assertions in `tests/unit/practice/dharma-journey-content.test.ts` banning all meta-sutra/reader-commentator/canon-comparison/tour-guide/stale-day/Wikipedia phrasing across `day.title`, `day.question`, `scene.title`, `scene.frame`, and all non-`term` blocks, and asserting Śākyamuni Buddha (`Đức Phật|Thế Tôn|Như Lai|Thích Ca|Thái tử|Tất Đạt Đa|Sa-môn Gotama`) appears in every chapter's `scenes[0]` and `>= 15` times per chapter.
+- Rewrote all 70 chapters (667 scenes, 2,589 narrative blocks) in `src/lib/domain/dharma-journey/course.json` via 10 parallel editors (`nar-out-01..10.json`), centering Śākyamuni Buddha throughout (including Bodhisattva, Pure Land, and Ten Dharma Realms chapters, and specifically fixing `d41-hoi-linh-son` from the user's screenshot).
+- Preserved all 463 Buddhist dictionary `term` blocks, all 667 verbatim `evidence` blocks, and all artwork files untouched (safe for concurrent Codex artwork work).
+
+2. VERIFICATION
+- Vitest (4 Dharma Journey suites): 28/28 PASS.
+- `npm run check` (`svelte-check`): 0 errors, 0 warnings.
+- `npm run build:mobile`: Synced both iOS and Android.
+- Live Android `Pixel_7` GUI test + mandatory `.apk` cleanup.
+- Web `quangtu.vn`: NOT deployed.

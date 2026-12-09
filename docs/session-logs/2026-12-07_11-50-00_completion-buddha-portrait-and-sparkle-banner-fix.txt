@@ -1,0 +1,35 @@
+Session Log — 2026-12-07 11:50 +07:00
+Chủ đề: Đổi ảnh đoạn cuối hoàn mãn 70 ngày sang ảnh Đức Phật Thích Ca (Lễ Phật) & Khôi phục hiệu ứng lóng lánh nút "Tìm hiểu Phật pháp cho người mới"
+
+1. Yêu cầu của người dùng
+- Đổi ảnh ở màn hoàn mãn 70 chương ("Viên mãn 70 chương học pháp") sang ảnh Đức Phật Thích Ca dùng trong phần Lễ Phật.
+- Khôi phục hiệu ứng lóng lánh như cũ cho nút "Tìm hiểu Phật pháp cho người mới".
+- Toàn bộ kiểm thử Android phải chạy ẩn hoàn toàn (không cửa sổ, không âm thanh) để không ảnh hưởng việc đang chiếu máy chiếu.
+
+2. Nguyên nhân gốc (Systematic Debugging)
+- Ảnh hoàn mãn bị cắt thành dải dọc hẹp: `JourneyReader.svelte` đặt `width="576" height="576"` nhưng `.journey-completion-art img` trong `dharma-journey.css` không có `height: auto;`, khiến chiều cao bị giữ cứng `576px` trên khung ngang ~310px.
+- Nút "Tìm hiểu Phật pháp cho người mới" mất hiệu ứng lóng lánh: `interaction-performance.ts` gắn `data-low-end="true"` trên đa số thiết bị có `deviceMemory <= 4` hoặc `cores <= 4`, trong khi `home-action-banner.css` (dòng 304-322) đặt `animation: none !important`, `filter: none`, `box-shadow: none` cho toàn bộ lớp `.journey-sparkle-wrap`, `::after`, `.pbb-compact--journey::after`, `.journey-glitter-star` và `.journey-glitter-dot`.
+
+3. Thay đổi đã thực hiện (TDD Red -> Green)
+- `src/lib/i18n/dharma-journey.ts`: Đổi `vi.completionImage` & `en.completionImage` sang `/images/le-phat/thich-ca-mau-ni-portrait.webp` (720x1080 portrait, 122.816 bytes — tái sử dụng ảnh có sẵn trong bundle, +0 byte). Giữ nguyên `introSlides[2].image` (`vien-man-hanh-trinh.jpg`).
+- `src/lib/components/practice/dharma-journey/JourneyReader.svelte`: Đổi `width="720" height="1080"`.
+- `src/lib/styles/dharma-journey.css`: Thêm `height: auto;` và đổi `aspect-ratio: 2 / 3;` cho `.journey-completion-art img`.
+- `src/lib/styles/home-action-banner.css`: Gỡ khối `:root[data-low-end='true']` đóng băng hiệu ứng lóng lánh của banner; giữ nguyên `@media (prefers-reduced-motion: reduce)`.
+- Tests cập nhật/bổ sung:
+  - `tests/unit/styles/home-journey-banner.test.ts`
+  - `tests/unit/practice/dharma-journey-progress.test.ts`
+  - `tests/unit/practice/dharma-journey-art-integrity.test.ts`
+
+4. Kết quả xác minh thực tế
+- Ngân sách: 0 HTTP API, 0 D1, 0 SQL, 0 dependency mới, 0 byte dung lượng thêm.
+- TDD Red trước khi sửa code production: 3 failed (đúng mục tiêu).
+- `npm run build:mobile`: exit 0, đồng bộ 3.163 tài nguyên SHA-256 sang Android & iOS.
+- Vitest (`6` file liên quan): 53/53 PASS.
+- `npm run check`: 0 errors, 0 warnings.
+- Android `Pixel_7` ẩn hoàn toàn (`-no-window -no-audio -no-boot-anim`, `-WindowStyle Hidden`):
+  - `BOOT_COMPLETED=1`
+  - `GRADLE_INSTALL_EXIT=0` (`BUILD SUCCESSFUL in 1m 14s`)
+  - `MainActivity` `Status: ok`, `LaunchState: COLD`, `TotalTime: 4508`
+  - `FATAL_COUNT=0`
+  - Đã tắt máy ảo ẩn (`emu kill`) và xóa sạch `.apk` (`REMAINING_APK_COUNT=0`).
+- Web `quangtu.vn`: KHÔNG deploy (cả 2 tính năng đều chỉ hiển thị trên App Native).

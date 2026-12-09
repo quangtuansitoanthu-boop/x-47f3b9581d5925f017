@@ -1,0 +1,338 @@
+Phiên làm việc: 2026-12-02 18:35:00 (+07:00 Asia/Ho_Chi_Minh)
+Phạm vi: Triển khai toàn bộ 6 nhóm sửa lỗi & tối ưu trên tutam-mobile theo kế hoạch đã duyệt (ke-hoach-sua-loi-ios-va-chep-kinh.md).
+
+1. Quyết định đã chốt & triển khai:
+- Nhóm 1 (Thông báo Sự kiện cá nhân iOS):
+  + scripts/lib/ios-local-notifications-patch.mjs & tests/deployment/ios-local-notifications-patch.test.ts: Sửa ép kiểu JSArray/NSNumber cho replaceReminderIds, sửa ép kiểu NSDictionary [String: Any] qua XPC cho cap_extra & cap_schedule, thêm verifyRemoved(attempt:) thử lại tối đa 5x25ms cho removePendingNotificationRequests bất đồng bộ, giữ đường nâng cấp từ bản patch trước; đã chạy node scripts/patch-google-auth.mjs.
+  + src/lib/browser/practice-reminder-service.ts, src/lib/i18n/personal-events-ui.ts, src/lib/components/practice/reminder/PersonalEventsModal.svelte: Thêm buffer +5_000ms (minFutureMs) cho lịch một lần at, gộp explicitSyncSequence trong startReminderSystemSync, bổ sung thông báo lỗi savedReminderScheduleError/reminderScheduleError cho lỗi ngoài quyền thông báo, và xóa formError khi invalidField === ''.
+- Nhóm 2 (Tối ưu nhiệt & pin iOS khi tắt hiệu ứng động / gợn nước):
+  + src/lib/browser/rosary-water.ts: Gọi WEBGL_lose_context?.loseContext() trong destroy().
+  + src/lib/components/practice/rosary/RosaryScreen.svelte & src/lib/components/practice/meditation/MeditationScreen.svelte: Chỉ mount <canvas> và khởi tạo WebGL khi $uiMotion.effective === true; tắt will-change và drop-shadow khi [data-ui-motion='off'].
+  + src/lib/styles/interaction-performance.css: Tắt backdrop-filter cho [data-dialog-glass], .meditation-sound-sheet, .meditation-sound-sheet-backdrop, dialog::backdrop dưới :root[data-ui-motion='off'].
+  + src/lib/browser/practice-audio.ts: Đặt element.preload = source ? 'auto' : 'none'.
+  + ios/App/App/TuTapBridgeViewController.swift: Bọc self.selection.prepare() với if !ProcessInfo.processInfo.isLowPowerModeEnabled.
+  + src/routes/tu-tap/+page.svelte: Dừng meditationTicker (250ms) khi tạm dừng hoặc document.visibilityState === 'hidden'.
+- Nhóm 3 (Chép kinh iOS WKWebView & lỗi TDZ svelte-check):
+  + src/routes/tu-tap/chep-kinh/+page.svelte: Khởi tạo store & workspace trước $derived; bỏ referenceNavigating khỏi prop readonly của RichCopyEditor (chặn ở beforeInput/input để không đóng bàn phím ảo iOS khi nhảy đoạn/mục lục); bỏ ép sourceElement.scrollTop = 0; tăng max-height cho .copy-writing.normal-keyboard .source-panel lên 112px và .source lên 64px.
+  + src/lib/components/RichCopyEditor.svelte: Gom cập nhật paperScrollTop qua requestAnimationFrame có cleanup nhưng giữ đồng bộ ghostElement.scrollTop.
+- Nhóm 4 (Sửa lỗi toàn app):
+  + src/lib/components/practice/reader/PracticeSession.svelte & tests/component/practice/practice-toc.browser.spec.ts: Cập nhật regex mantraOpening và tiêu đề tiếng Anh (FIRST ASSEMBLY, NĪLAKAṆṬHA DHĀRAṆĪ (MAHĀ KARUṆĀ DHĀRAṆĪ)).
+  + src/lib/browser/scroll-lock.ts: Bọc window.scrollTo trong try/catch và vòng lặp restoreOverflow trong try/finally.
+  + src/lib/components/practice/name-copying/NameCopying.svelte: Thay bind:this={inputs[index]} bằng use:registerInput={index} để hết cảnh báo binding_property_non_reactive.
+- Nhóm 5 (Khôi phục thần chú tiếng Anh bị dịch máy sai):
+  + tests/unit/english-packs-clean.test.ts: Mở rộng BAD_ARTIFACTS_RE chặn các cụm thần chú dịch máy lỗi.
+  + Sửa 15 file trong static/offline-data/chapters-en/*.json (bao gồm dựng lại Phần 2 của tt_1781275267452.json từ Phần 1 + 554 dòng phiên âm đánh số từ bản Việt Phần 2, làm sạch book_5a8fc5fa07f9f2bc5f6d274442c787a1.json kể cả tom_tat, tt_kinh_bao_khiep_an.json, tt_kinh_phat_danh_ton_thang.json, kinh-niem-phat-ba-la-mat.json, luong-hoang-sam.json, tu-bi-thuy-sam-phap.json, tuyen-tap-phap-facebook-quang-tu.json, v.v.).
+  + Chạy lại node scripts/i18n/build-english-pack-manifest.mjs (English manifest: 100 books).
+- Nhóm 6 (Dự phòng tự động sang workers.dev khi quangtu.vn / media.quangtu.vn hết hạn, giữ quangtu.vn mặc định và bỏ qua mục 4 Web OAuth):
+  + src/lib/browser/native-api.ts: Ghim /api/app-version & /api/public-media/* về NATIVE_BACKEND_ORIGINS[0] khi cần dự phòng.
+  + src/hooks.client.ts: Thêm tryWorkersFailover khi GET public bị lỗi mạng hoặc trả về trang parked HTML -> thử lại 1 lần sang https://quangtu-web.quangtu-ansitoanthu.workers.dev với credentials: 'omit' và dynamic import refreshRemoteOrigin.
+  + src/lib/browser/quang-tu-facebook-videos.ts: Xuất cặp thẻ <source> qua publicMediaUrls(cdnUrl).
+  + src/lib/components/practice/thanh-tinh/ThanhTinhScreen.svelte: Bổ sung ${NATIVE_BACKEND_ORIGINS[0]}/assets/audio/chu-lang-nghiem-dieu-am-tinh-tuan-20261023.mp3 vào AUDIO_SOURCES.
+  + src/worker/api/media.js: Giới hạn fallback proxy media.quangtu.vn chỉ chạy ở local dev (env?.ENVIRONMENT === 'local' || !env?.ENVIRONMENT) và loại trừ text/html.
+  + Cập nhật tests/deployment/ios-library-search-diagnostics.test.ts theo kích thước/SHA-256 mới của bản Release (22041 bytes / 7c581219f4dd9aa5c874089ea6e1cf9030b9ffbfe294620168896ebd32fcbb7c).
+
+2. Kết quả kiểm tra thực tế:
+- npm run check: PASS (0 errors, 0 warnings).
+- Các test đơn vị & component chuyên biệt đã PASS:
+  + ios-local-notifications-patch.test.ts: 14/14 passed
+  + ios-daily-reminders.test.ts: 28/28 passed
+  + personal-events-storage.browser.spec.ts: 49/49 passed
+  + rosary-water.test.ts: 3/3 passed
+  + copying-editor-fixed-ghost.browser.spec.ts: 60/60 passed
+  + practice-toc.browser.spec.ts: 11/11 passed
+  + name-copying-ime.browser.spec.ts: 5/5 passed
+  + english-pack.test.ts: 12/12 passed; english-packs-clean.test.ts: 3/3 passed
+  + native-api.test.ts: 13/13 passed; native-fetch-hooks.test.ts: 5/5 passed
+- Core & suite liên quan đã PASS:
+  + npm test (test:core): PASS check, build, test:migration (9 passed | 2 skipped), test:parity (25/25), test:unit, test:copying-editor (34/34 files, 598/598), test:auth, test:api, test:server, test:pwa, test:jobs.
+  + npm run test:deployment: 23/23 files, 219/219 passed.
+  + npm run test:worker: 5/5 files, 55/55 passed.
+- npm run build:mobile: PASS (exit code 0, đã đồng bộ tài nguyên web sang cả android/app/src/main/assets/public/ và ios/App/App/public/).
+- Đã kiểm tra bảo vệ tutam-main: không có thao tác ghi nào sang thư mục tutam-main.
+
+3. Hạng mục cần kiểm tra trên thiết bị thật / bước tiếp theo:
+- Mở Xcode (ios/App/App.xcworkspace) build & kiểm tra trực tiếp trên iPhone thật:
+  1) Thông báo Sự kiện cá nhân (thêm sự kiện +1 phút, khóa màn hình chờ rung/chuông, sửa/xóa sự kiện).
+  2) Tắt hiệu ứng động / gợn nước trong Tu tập (tràng hạt, thiền định) và theo dõi nhiệt độ máy / tiêu thụ pin.
+  3) Chép kinh trên bàn phím iOS thật (nhảy đoạn/mục lục mà bàn phím không tụt, cuộn đồng bộ mượt).
+- Lưu ý: Khi build AAB hoặc đẩy mã để build IPA lên Store mới, nhớ cập nhật NATIVE_APP_UPDATES trên Cloudflare riêng cho Android/iOS sau khi bản mới đã live trên Store.
+
+---
+Cập nhật lúc 2026-12-02 19:49 (UTC+07:00):
+4. Kết quả kiểm thử GitHub Actions Android & iOS (nhánh codex/qa-ios-opt-20261202, commit 57393ff6635361cf1094d27d023fc63c29932f78):
+- Verify Android native app on emulator (#46877090235): completed | success (8m 36s)
+  https://github.com/quangtuansitoanthu-boop/tutam-ios-test/actions/runs/46877090235
+- Verify iOS native app (#46877090247): completed | success (40m 32s)
+  https://github.com/quangtuansitoanthu-boop/tutam-ios-test/actions/runs/46877090247
+
+5. Build APK release ra Desktop:
+- File: C:\Users\Admin\Desktop\tu-tap-1.2.37-b42-release.apk (123.66 MB, SHA-256: 70EE3139B97635EE0A1F2A095570A0AAD1CBA606E4348BDC406E205211F0F4F6) — build trước khi sửa nút Đọc tiếp.
+
+6. Sửa tương phản nút "Đọc tiếp" (.reader-resume-btn) trên nền Trắng / Xám / Tím trong Đọc sách:
+- Nguyên nhân gốc: src/lib/components/library/ReaderBoundary.svelte gán --gold: var(--text) (#1c1a15 ở .bg-white, #222 ở .bg-gray) trong khi .reader-modal .reader-resume-btn dùng background: linear-gradient(..., var(--gold), ...) với chữ color: #24180c, khiến nền nút chuyển đen cùng chữ tối, mất tương phản.
+- Đã sửa: tách màu nền vàng sa-frăng cố định cho .reader-modal .reader-resume-btn (kèm :hover) và phối màu riêng cho .reader-modal.bg-purple .reader-resume-btn (nền --reading-paper-purple-ink, chữ --reading-paper-white).
+- Kiểm tra TDD: tests/unit/reader/reader-resume-button-contrast.test.ts (Red 2/2 fail -> Green 2/2 pass).
+- npm run check: PASS (0 errors, 0 warnings).
+- npm run build:mobile: PASS (exit code 0, đã đồng bộ sang android/ và ios/).
+
+---
+Cập nhật lúc 2026-12-02 20:19 (UTC+07:00):
+7. Sửa Chép kinh chữ thường xuống dòng & Khóa cứng chữ sai ở Chép kinh chữ mờ (kèm IME tiếng Việt):
+- Nguyên nhân gốc:
+  1) Chữ thường xuống dòng bị dính vào hàng trước (cả khi bật/tắt căn lề):
+     - src/lib/browser/copying-rich-text.ts: richCopyText() trả về '' cho mọi <br> có parentNode.childNodes.length === 1, làm rớt xuống dòng khi WebView/Android chèn <span><br></span>; setRichCopySelection() chưa trỏ vào text node đầu của nextParagraph khi đoạn dưới đã có chữ.
+     - src/lib/components/RichCopyEditor.svelte: before() chưa bắt insertText có data === '\n', và changed() chưa bù '\n' khi sự kiện insertParagraph/insertLineBreak non-cancelable giữ nguyên DOM trước đó.
+  2) Chữ mờ chưa khóa cứng chữ sai trong lúc gõ tiếng Việt (composition):
+     - src/lib/components/RichCopyEditor.svelte: trong changed(), nhánh mismatch chỉ rollback khi tracing.advanced === true, còn lúc đang gõ trong từ (tracing.advanced === false) lại rơi xuống nhánh else giữ nguyên ký tự sai (ví dụ K, X trên chữ Chơn).
+- Đã sửa:
+  + src/lib/browser/copying-rich-text.ts: chỉ bỏ qua <br> giữ chỗ (data-copy-placeholder hoặc thẻ <br> duy nhất trong DIV/P rỗng), còn <span><br></span> trả về '\n'; cập nhật setRichCopySelection() đặt caret đúng đầu đoạn tiếp theo kể cả khi đã có chữ.
+  + src/lib/components/RichCopyEditor.svelte: thêm lastValid vào compositionTrace, hỗ trợ phím Telex/VNI trung gian (C-h-o-w -> Chơn) trong composition, nhưng khóa & rollback ngay lập tức mọi ký tự sai (như K, X) kể cả khi tracing.advanced === false; đồng thời xử lý insertText '\n' và fallback insertParagraph/insertLineBreak non-cancelable ở chế độ chữ thường.
+- Kiểm tra thực tế:
+  + tests/component/practice/copying-editor-fixed-ghost.browser.spec.ts (62/62 pass) & tests/component/practice/copying-editor.browser.spec.ts (81/81 pass).
+  + npm run test:copying-editor: PASS.
+  + npm run check: PASS (0 errors, 0 warnings).
+  + Đồng bộ mobile: iOS (1d01wgs) và Android (qiito9) đều đã sync thành công.
+
+---
+Cập nhật lúc 2026-12-02 20:23 (UTC+07:00):
+8. Build lại APK release Desktop (đã gộp nút Đọc tiếp + sửa Chép kinh chữ thường/chữ mờ):
+- File: C:\Users\Admin\Desktop\tu-tap-1.2.37-b42-release.apk
+- Dung lượng: 123.66 MB
+- SHA-256: 20D14AA227E4A66A2BF7CE72514410A49BDC451C69E3CABC38C73E27BD1DFFB4
+
+---
+Cập nhật lúc 2026-12-02 21:26 (UTC+07:00):
+9. Sửa lỗi Chép kinh chữ mờ tự cuộn về đầu trang & Chữ thường gõ Enter khi đang IME composition bị dính chữ + Build lại APK Desktop:
+- Nguyên nhân gốc:
+  1) Chữ mờ tự cuộn về đầu trang khi lướt xem phẩm kinh: trong RichCopyEditor.svelte, pointerUp/pointerCancel/clicked vẫn gọi normalizeTracingCaret() & oncaret() ngay cả sau khi người dùng vuốt cuộn dọc; kết hợp với chep-kinh/+page.svelte (followEditorCaret và listener scroll trên visualViewport) tự kéo scrollTop về lại vị trí con trỏ ở đầu trang.
+  2) Chữ thường gõ Enter xong gõ từ kế tiếp bị dính vào cuối câu trước (kể cả bật/tắt căn lề): khi từ cuối câu trên vẫn đang gạch chân IME composition (composing === true), before() thoát sớm ở `if (composing || event.isComposing) return;`, để WebView giữ nguyên composition_range_ gắn vào câu trên nên từ mới gõ sau Enter bị nối thẳng vào câu trên.
+- Đã sửa:
+  + src/lib/components/RichCopyEditor.svelte:
+    - Lưu pointerStartScrollTop, pointerCancelled, pointerScrolled; tách riêng pointerCancel khỏi pointerUp; bỏ qua normalizeTracingCaret() & oncaret() khi cử chỉ là cuộn trang (> 4px hoặc pointercancel).
+    - Trong before() (!showGhost): xử lý insertParagraph / insertLineBreak / insertText '\n' trước dòng `if (composing || event.isComposing) return;` — chốt dứt điểm composition của từ trên, chèn đúng 1 '\n' và gọi flushSync() để renderCopyRuns thay mới DOM (tách hoàn toàn composition_range_ cũ của WebView sang hàng mới); hỗ trợ cả nhánh non-cancelable qua pendingNormalEnter.
+  + src/lib/browser/copying-rich-text.ts: chuẩn hóa điều kiện <br> giữ chỗ trong block DIV/P rỗng (kể cả khi bọc trong <span><br></span>).
+  + src/routes/tu-tap/chep-kinh/+page.svelte: đổi followEditorCaret(scrollToCaret = false) — oncaret/oncomposing/scroll không tự giật cuộn về con trỏ; chỉ scroll khi input() hoặc khi chiều cao bàn phím ảo thực sự thay đổi.
+- Kiểm tra thực tế:
+  + tests/component/practice/copying-editor-fixed-ghost.browser.spec.ts: 63/63 pass
+  + tests/component/practice/copying-editor.browser.spec.ts: 83/83 pass
+  + npm run test:copying-editor: PASS
+  + npm run check: PASS (0 errors, 0 warnings)
+  + Đồng bộ mobile: iOS (fw7tyz) và Android (1qnp9f5) đều sync thành công.
+  + Kiểm chứng trực tiếp Chromium CDP (Input.imeSetComposition 'Phật' -> Enter -> 'Từ'): autoAlignOn và autoAlignOff đều tách sang hàng dưới sạch sẽ.
+- Build lại APK release Desktop:
+  + File: C:\Users\Admin\Desktop\tu-tap-1.2.37-b42-release.apk (123.66 MB, SHA-256: B0EF2C57BDC022B1CAF9390013F750362643CFA31633F995161DE8868ED415CD).
+
+---
+Cập nhật lúc 2026-12-02 22:31 (UTC+07:00):
+10. Sửa tràn Mục lục 2 dòng, căn chuẩn gạch nền giấy chữ mờ, và bỏ Căn lề giống kinh mẫu để Chữ thường soạn thảo tự do (vẫn giữ tự nhảy kinh mẫu):
+- Đã sửa:
+  + src/routes/tu-tap/chep-kinh/+page.svelte:
+    - Chuyển .copy-reference-toc-dialog nav sang display:flex;flex-direction:column và button sang flex:0 0 auto;height:auto;min-height:46px;white-space:normal để tiêu đề phẩm 2 dòng giãn vừa khít, không tràn/cắt.
+    - Bỏ hoàn toàn tính năng "Căn lề giống kinh mẫu" (editorAutoAlign, toggleEditorAutoAlign, nút .editor-align-btn, nhãn .divider-hint, tt_copy_auto_align_v1); chế độ Chữ thường luôn chạy bố trí tự do (autoAlign={false}) như soạn thảo văn bản bình thường và vẫn giữ nguyên tính năng tự nhảy/tô sáng kinh mẫu (followText + copyingCursorPosition).
+  + src/lib/components/RichCopyEditor.svelte:
+    - Đo trực tiếp lineHeight thực tế (ruleStepPx -> --copy-rule-step) và cập nhật --copy-scroll-top đồng bộ tức thời trên container khi cuộn; dùng background-size:100% var(--copy-rule-step,calc(1em * var(--copy-line-height,1.8))) + background-repeat:repeat-y trên ::before để dòng kẻ không bị trôi lệch đè lên chữ mờ sau nhiều dòng hoặc khi cuộn.
+    - Ở chế độ tự do (!tracing && !autoAlign), bỏ qua rebuild DOM nếu văn bản thuần khớp và không có định dạng đậm/nghiêng để giữ nguyên node gõ tự nhiên như soạn thảo văn bản bình thường.
+- Kiểm tra thực tế:
+  + tests/unit/practice/copying-ui-regression.test.ts: 2/2 pass
+  + npm run test:copying-editor: PASS (copying-editor.browser.spec.ts: 85/85 pass, copying-editor-fixed-ghost.browser.spec.ts: 63/63 pass)
+  + npm run check: PASS (0 errors, 0 warnings)
+  + Kiểm chứng trực tiếp Playwright trên build/ (390x844, DPR 2.75):
+    - Mục lục 2 dòng (2. PHẨM 1: THẦN THÔNG TRÊN CUNG TRỜI ĐAO LỢI): btnH 62.6px, scrollH 61 === clientH 61, overflowY false.
+    - Đường kẻ nền giấy: backgroundSize 100% 28.8px, repeat-y, --copy-scroll-top 250px khớp --copy-rule-step 28.8px.
+    - Chữ thường: alignBtnCount 0, autoAlign false, gõ "Tịnh" -> kinh mẫu tự nhảy highlights chữ "TỊNH".
+  + Đồng bộ mobile: iOS (fedni3) và Android (mrqs8l) đều đã sync thành công.
+
+[2026-12-02 22:35 +07:00] Rebuild signed Android release APK (sau các bản sửa Chép Kinh & sync mrqs8l):
+- Lệnh: .\android\gradlew.bat -p android :app:assembleRelease --no-daemon (BUILD SUCCESSFUL in 44s)
+- Phiên bản: 1.2.37 (versionCode 42)
+- File Desktop: C:\Users\Admin\Desktop\tu-tap-1.2.37-b42-release.apk
+- Dung lượng: 123.66 MB
+- SHA-256: 16C71761F83BA00DF908774F116D2846BD54309877A3145A510FEEAD7C8CB319
+
+[2026-12-02 23:23 +07:00] Fix Chép kinh (tự động mở bàn phím mobile, Enter+Space không dính chữ, mặc định căn đều 2 bên chữ thường) & Rebuild APK Desktop:
+- Thay đổi chính:
+  1. Model ngắt dòng data-copy-break trong src/lib/browser/copying-rich-text.ts & src/lib/browser/copying-layout.ts: mỗi dòng là 1 <div data-copy-line="..." [data-copy-break]>, bỏ ký tự \n trần bên trong <span> để tránh Chromium innerText nhân đôi \n và WebKit nuốt Space sau Enter.
+  2. Chuẩn hóa xuống dòng IME + fast-path trong src/lib/components/RichCopyEditor.svelte (domMatchesFreeformLines, tách chuỗi IME chứa \n, đồng bộ flushSync).
+  3. Mặc định căn đều 2 bên (align: 'justify') cho Chép chữ thường và tự động focus #copy-text + bật bàn phím mobile khi vào Chép kinh (Chữ thường & Chữ mờ) trong src/routes/tu-tap/chep-kinh/+page.svelte (flushSync + focusEditorForTyping + primeMobileKeyboardGesture), src/lib/browser/native-system-bars.ts (requestNativeSoftKeyboard), và android/app/src/main/java/vn/quangtu/tutam/AppSystemBarsPlugin.java (showSoftKeyboard).
+- Kiểm tra thực tế:
+  - Unit tests (copying-rich-text, copying-ui-regression, copying-typed-format, copying-mobile-fixes): 52/52 passed.
+  - Component tests (npm run test:copying-editor): 34 files, 611/611 passed (Chromium + WebKit).
+  - Typecheck (npm run check): 0 errors, 0 warnings.
+  - Android Java compile (:app:compileDebugJavaWithJavac): BUILD SUCCESSFUL in 16s.
+  - Mobile sync: iOS (1u1pp08) & Android (1bm2zj) synced cleanly.
+  - Live Playwright check trên build/ (Chromium & WebKit, 390x844 hasTouch): normalFocused=true, ghostFocused=true, textAlign=justify (textAlignLast=left), Enter + Space + "Từ bi" -> "Nam mô Phật\n Từ bi".
+- APK Desktop:
+  - Lệnh: .\android\gradlew.bat -p android :app:assembleRelease --no-daemon (BUILD SUCCESSFUL in 52s)
+  - Phiên bản: 1.2.37 (versionCode 42)
+  - File Desktop: C:\Users\Admin\Desktop\tu-tap-1.2.37-b42-release.apk
+  - Dung lượng: 123.66 MB
+  - SHA-256: 96A9C7A72915EE134FDCB5FE9E36C2EFCB46D17DBE9317DC3A6F4095098D46A6
+
+[2026-12-03 06:43 +07:00] Đổi nút "Phẩm tiếp →" (cả Chữ thường & Chữ mờ) + Fix chuyển Kinh mẫu sang phẩm kế tiếp ở Chữ thường + Trạng thái CI 189daae:
+- Thay đổi:
+  + src/lib/i18n/copying-interface-en.json: thêm "Phẩm tiếp": "Next chapter".
+  + src/routes/tu-tap/chep-kinh/+page.svelte:
+    - Đổi nhãn nút .bottom-action-bar .primary-gold sang {localizeUi('Phẩm tiếp')} → cho cả Chữ thường và Chữ mờ.
+    - Thêm preferredReferenceSection ($derived) để giữ caretAtBlock và input() không kéo block ngược về Phẩm 1/15 sau khi bấm chọn Phẩm tiếp (kể cả khi con trỏ ở giữa văn bản hay gõ tiếp); reset caretPosition = null và đưa sourceElement.scrollTop = 0 khi chuyển phẩm cùng chương ở chế độ Chữ thường.
+  + tests/unit/practice/copying-ui-regression.test.ts: bổ sung 2 test hồi quy TDD.
+- Kiểm tra thực tế:
+  + Unit tests (copying-ui-regression, copying-reference, copying-mobile-fixes): 62/62 passed.
+  + npm run check: 0 errors, 0 warnings.
+  + Đồng bộ mobile: iOS (qg8ue0) và Android (2dahvh) synced thành công.
+  + Live Playwright trên build/ (390x844 hasTouch): nút hiển thị "Phẩm tiếp →" ở cả 2 chế độ; ở Chữ thường (con trỏ giữa chữ) bấm -> sang Phẩm 2/15, gõ tiếp vẫn giữ Phẩm 2/15, bấm tiếp -> sang Phẩm 3/15.
+- Trạng thái GitHub Actions (nhánh codex/qa-ios-opt-20261202, commit 189daaee6d969b407ee9780b0ed201e77857b4ce):
+  + Verify Android native app on emulator (#46995259114): completed | success (https://github.com/quangtuansitoanthu-boop/tutam-ios-test/actions/runs/46995259114)
+  + Verify iOS native app (#46995259207): in_progress (https://github.com/quangtuansitoanthu-boop/tutam-ios-test/actions/runs/46995259207)
+
+[2026-12-03 07:00 +07:00] Fix nút đen trên nền trắng (Tụng đọc kinh / Trì chú / Nghi thức khác) & icon bàn tay bị đè ở banner tải app trong Album Pháp thoại:
+- Thay đổi:
+  + src/lib/components/practice/reader/PracticePreview.svelte: Bỏ [data-read-bg='white'] và .bg-white khỏi nhóm ép `--gold: var(--text)` (giữ lại cho nền xám/tím); ghim `--gold-muted:#e6dac3` và `--brown:#2e241c` trên `[data-read-bg='white']` để không bị nền tối app rò vào nền trắng.
+  + src/lib/components/practice/reader/PracticeSession.svelte: Bỏ `[data-bg='white']` khỏi nhóm ép `--gold: var(--practice-paper-ink)` và `.ttp-bold-btn.active`.
+  + src/lib/components/audio/AudioCatalog.svelte: Đưa `.album-offline-hand` (`👆`) từ `position:absolute;bottom:100%` vào luồng bình thường bên trong `.album-offline-notice` (`display:flex;flex-direction:column;align-items:center;gap:4px`) để không bị `.pt-as-header` đè hoặc `.album-body-scroll` cắt mất.
+  + tests/unit/styles/practice-card-palette.test.ts: Thêm test hồi quy TDD cho 2 lỗi trên.
+- Kiểm tra thực tế:
+  + npx vitest run --config tests/unit/vitest.config.ts tests/unit/styles/practice-card-palette.test.ts: 24/24 passed (Red fail 1 -> Green pass 24/24).
+  + npm run check: 0 errors, 0 warnings.
+  + npm run build:mobile: PASS (đã đồng bộ iOS và Android — Android bootstrap hs6p4r).
+
+[2026-12-03 07:38 +07:00] Tổng rà soát Android & iOS (kết hợp GitHub Actions + bộ kiểm thử toàn diện local):
+- Kết quả GitHub Actions (quangtuansitoanthu-boop/tutam-ios-test, nhánh codex/qa-ios-opt-20261202, commit 189daaee6d969b407ee9780b0ed201e77857b4ce):
+  1) Verify Android native app on emulator (#12 / run 46995259114): SUCCESS (8m 44s) — toàn bộ check TS, sync Capacitor, JVM unit tests, build QA APK và instrumentation tests trên Pixel 7 API 36 emulator offline đều PASS 0 lỗi. (2 warning hạ tầng GitHub Actions: actions/checkout@v4, setup-java@v4, setup-node@v4, upload-artifact@v4 cảnh báo Node 20 deprecation / setup-java@v5).
+  2) Verify iOS native app (#168 / run 46995259207): FAILURE (29m 19s) ở job ios (smoke):
+     - Build Xcode 26.2 / iOS Simulator 26.2, privacy manifests, và 261/261 Vitest bridge/audio/auth tests: PASS 100%.
+     - Native Simulator UI tests: 3/4 PASS (testExistingNotificationButtonDeliversToSystemNotificationCenter, testMotionSettingPersistsAcrossNativeDeepLinks, testRosaryBackPreservesCountInPortraitAndLandscape); 1/4 FAIL tại testQuoteImageUsesNativeSavePickerAndCancelKeepsDialogUsable (ios/App/AppUITests/NativeGuestSmokeTests.swift:1194 -> helper waitUntil dòng 217: "The native Files destination must dismiss when canceled").
+     - Nguyên nhân gốc của test fail trên iOS 26.2 Simulator: Khi waitForNativePickerSave trả về .recognizedText(...) (OCR Vision trên thanh Liquid Glass của iOS 26), dòng 1185 bỏ qua cancel.tap() và chỉ thử kéo 1 lần duy nhất trên Browse View (Picker) từ dy: 0.01 -> dy: 0.94 (press 0.1s), khiến cử chỉ kéo không đủ đóng sheet UIDocumentPickerViewController trên Simulator (UIKit snap ngược lại) và không có bước thử lại/fallback bấm nút Hủy/Đóng. Bản thân plugin ImageExportPlugin (TuTapBridgeViewController.swift:873-919) không có lỗi logic.
+- Kết quả kiểm tra local trên mã nguồn mới nhất (đã gồm 3 bản sửa mới sau commit 189daae):
+  + npm run check: PASS (0 errors, 0 warnings).
+  + npm run test:deployment: 23/23 files, 219/219 passed.
+  + npm run test:parity: 3/3 files, 25/25 passed.
+  + npm run test:auth & npm run test:pwa: PASS.
+  + npm run test:unit: 401/401 files, 4,141/4,141 passed (1 skipped).
+  + npm run test:copying-editor (Chromium + WebKit browser component tests): 34/34 files, 611/611 passed.
+  + Android Gradle JVM unit tests (.\android\gradlew.bat -p android testDebugUnitTest --no-daemon với JDK 21): BUILD SUCCESSFUL in 34s.
+
+[2026-12-03 07:48 +07:00] Bổ sung quy tắc hệ thống bắt buộc luôn dùng Xcode mới nhất khi GitHub Actions build đẩy lên Apple:
+- Đã cập nhật đồng bộ trong:
+  + GEMINI.md (mục 0.12 và mục 5.6)
+  + AGENTS.md (mục 5 — QUY TẮC BUILD & SYNC)
+- Kiểm tra diff và định dạng tài liệu: sạch, không ảnh hưởng mã nguồn ứng dụng (theo ma trận kiểm tra tài liệu mục 8).
+
+[2026-12-03 08:05 +07:00] Bổ sung fallback offline khi gặp HTTP 429 (rate_limited / quá giới hạn request) trên app native:
+- Thay đổi:
+  + src/hooks.client.ts: trong withOfflineFallback(), khi response.status === 429 cho các GET công khai (trừ /api/session và /api/health), không gửi thêm failover sang workers.dev mà lùi thẳng về readOfflineApiResponse(apiUrl) (cache/gói offline đóng gói sẵn); nếu không có bản offline thì trả lại response 429 gốc.
+  + tests/unit/native-fetch-hooks.test.ts: thêm test hồi quy TDD cho HTTP 429 (Red 5/6 -> Green 6/6).
+- Kiểm tra thực tế:
+  + npx vitest run --config tests/unit/vitest.config.ts tests/unit/native-fetch-hooks.test.ts: 6/6 passed.
+  + npm run check: 0 errors, 0 warnings.
+  + Đồng bộ mobile: iOS (1sfl76b) và Android (xe5ee0) synced thành công (1121 tài nguyên SHA-256).
+
+[2026-12-03 08:41 +07:00] Thay 3 font viết tay mới cho Chép kinh, bổ sung Hồi hướng cho Bảo Khiếp Ấn (VI/EN), và chuẩn hóa + đánh số 282 câu chú Đại Tùy Cầu (VI/EN):
+- 1) Font Chép kinh:
+  + Tải 3 font SIL OFL chính thức từ Google Fonts vào static/fonts/copying/: PlaypenSans-Variable.ttf, PatrickHand-Regular.ttf, PlaywriteVN-Variable.ttf (+ các file OFL.txt).
+  + Xóa NVN-GrandHotel-VH.ttf, AlexBrush-Regular.ttf, alex-brush-OFL.txt.
+  + Cập nhật src/lib/styles/copying-fonts.css, src/routes/tu-tap/chep-kinh/+page.svelte (fontOptions), tests/component/practice/copying-editor.browser.spec.ts, tests/e2e/copying-auto-format.spec.ts, tests/e2e/copying-layout.spec.ts, và tests/unit/practice/copying-ui-regression.test.ts (7/7 pass, browser geometry 88/88 pass).
+- 2) Nghi thức Trì chú Bảo Khiếp Ấn Đà Ra Ni (tt_nghi_thuc_tri_chu_bao_khiep_an):
+  + Bổ sung Bước 4 · Hồi hướng và Tam tự quy y (chương hướng dẫn) và phần Hồi hướng • Hoàn mãn (Hồi hướng công đức, Kệ hồi hướng, Tam tự quy y, niệm Nam mô A Di Đà Phật 3 lần) vào cả bản tiếng Việt (bundled-mantra-content.json, chapters, offline-bundled-articles.json) và tiếng Anh (chapters-en).
+- 3) Nghi thức Thọ trì Đại Tùy Cầu Tức Đắc Đà La Ni (tt_nghi_thuc_tho_tri_dai_tuy_cau):
+  + Gộp 10 đoạn văn xuôi bị ngắt dòng PDF trong bản Việt, chuẩn hóa dấu câu Ngũ giới, chuyển Tán Thán Tam Bảo Thần Lực Diệt Tội Đà La Ni Chú & Phổ Thế Minh Phi Chân Ngôn thành <h3>, xóa tiền tố *) ở bản Anh.
+  + Đánh số thứ tự rõ ràng 1. -> 282. cho toàn bộ 282 câu Đại Tùy Cầu Đà La Ni ở cả tiếng Việt và tiếng Anh.
+  + Căn giữa và in đậm h1/h2/h3 trong PracticePreview.svelte (.reader-content :global(h1/h2/h3)).
+- Kiểm tra thực tế:
+  + Unit tests (practice-card-palette, bundled-practice-mantras, mobile-architecture-integrity, english-packs-clean): 4/4 files, 36/36 passed.
+  + npm run check: 0 errors, 0 warnings.
+  + npm run build:mobile: PASS (đồng bộ iOS và Android — 1124 tài nguyên SHA-256, Android bootstrap 1y0wv7c).
+
+[2026-12-03 08:59 +07:00] Cập nhật mặc định Chép kinh (Playwrite VN chữ thường / Playpen Sans chữ mờ, dãn dòng 2x + 2.2/2.5/3x) & làm gọn hộp thoại Cài đặt chép kinh:
+- Thay đổi trong src/routes/tu-tap/chep-kinh/+page.svelte:
+  + Đưa Playwrite VN lên đầu danh sách fontOptions và đặt Playpen Sans ngay thứ hai.
+  + Dùng selectedFontOverride + $derived(selectedFontOverride ?? (bookSnapshot?.mode === 'ghost' ? 'playpen-sans' : 'playwrite-vn')) để Chép chữ thường mặc định là Playwrite VN, Chép chữ mờ mặc định là Playpen Sans (nếu người dùng tự chọn font khác thì giữ theo lựa chọn đó).
+  + Đổi lineSpacing mặc định từ 1.8 thành 2 (2×) và bổ sung các mốc 2.2×, 2.5×, 3× vào #copy-line-spacing.
+  + Làm gọn hộp thoại .options-panel (thu hẹp bề ngang tối đa 372px, giảm padding các khối .storage-details / .cloud-panel, căn trái tiêu đề mục gọn gàng, thu nhỏ ô chọn nền giao diện thành chấm tròn 18px nằm ngang cùng tên nền, giữ nguyên vùng chạm tối thiểu 44px).
+- Kiểm tra thực tế:
+  + npx vitest run --config tests/unit/vitest.config.ts tests/unit/practice/copying-ui-regression.test.ts: 8/8 passed.
+  + npm run check: 0 errors, 0 warnings.
+  + npm run build:mobile: PASS (đồng bộ iOS và Android — 1124 tài nguyên SHA-256, Android bootstrap fjlauy).
+
+[2026-12-03 09:18 +07:00] Đặt dãn dòng mặc định 2.2x, giới hạn lưu tối đa 1 lượt chép gần nhất trên máy, và sửa nền đục rõ cho hộp thoại Cài đặt chép kinh:
+- Thay đổi:
+  + src/routes/tu-tap/chep-kinh/+page.svelte:
+    - Đổi lineSpacing mặc định từ 2 thành 2.2 (2.2×).
+    - Khối "Lượt chép trước trên máy" chỉ hiển thị đúng 1 nút "Xem lượt chép gần nhất" (draft.previousRuns.slice(-1)) thay vì liệt kê hàng loạt nút 1..13.
+    - Bỏ data-dialog-glass khỏi #copy-options và đặt background: var(--card) hoàn toàn đặc cho cả .options-panel và thanh tiêu đề ghim .options-panel>.panel-heading (top:0; z-index:2) để nội dung cuộn bên dưới không xuyên qua.
+  + src/lib/browser/scripture-copying-workspace.ts & src/lib/browser/scripture-copying-book-runs.ts: chỉ lưu giữ 1 runId gần nhất trong draft.previousRuns (vẫn giữ nguyên manifest.previousRuns để không ảnh hưởng đếm hoàn thành bộ kinh & chống trùng lặp).
+  + src/lib/i18n/copying-interface-en.json: thêm "Xem lượt chép gần nhất": "View latest copy".
+- Kiểm tra thực tế:
+  + Unit tests (copying-ui-regression, scripture-copying-book-runs, copying-completion): 3/3 files, 34/34 passed; bản kiểm tra cuối copying-ui-regression.test.ts: 8/8 passed.
+  + npm run check: 0 errors, 0 warnings.
+  + npm run build:mobile: PASS (đồng bộ iOS và Android — 1124 tài nguyên SHA-256, Android bootstrap 1csdfsg).
+
+
+[2026-12-03 09:34 +07:00] Bỏ mục "Đoạn" trong Cài đặt chép kinh, sửa cuộn kinh mẫu về đầu phẩm + tự bắt chữ theo phẩm đã chọn ở Chép chữ thường, và sửa lỗi nháy sang Chữ thường khi chọn mục lục ở Chép chữ mờ:
+- Thay đổi:
+  + src/routes/tu-tap/chep-kinh/+page.svelte:
+    - Bỏ `<label for="mobile-copy-block">` / `<select id="mobile-copy-block">` ("Đoạn") khỏi khối Hiển thị trong `#copy-options`, chỉnh lại lưới `.mobile-writing-options` khi chỉ còn 2 cột trên màn hình rộng.
+    - Thêm `pinSourceToTop` và `sectionFollowStartOffset`: khi chọn mục lục ở Chép chữ thường (`chooseReference`), ghim `sourceElement.scrollTop = 0` qua cả chuyển chương lẫn hiệu ứng `$effect` cuộn theo con trỏ, và tự động nhả ghim để cuộn/bắt chữ bình thường ngay khi người dùng bắt đầu gõ (`input()`).
+    - Sửa `caretAtBlock`: khi đang ở một phẩm/mục lục được chọn (`preferredReferenceSection`) trong chương đã có sẵn chữ ở đoạn trước đó, phần chữ mới gõ kể từ `sectionFollowStartOffset` được đối chiếu trực tiếp với các đoạn thuộc `preferredReferenceSection.ranges` qua `copyingBlockOffsetAtCaret` thay vì trả về chuỗi rỗng `typed: ''`, giúp kinh mẫu tự bắt chữ, tô sáng và cuộn theo bình thường.
+    - Sửa `loadLocal`: tính `keepSameBookSnapshot` khi chuyển phẩm/quyển trong cùng tài khoản, cùng bộ kinh và cùng ngôn ngữ để giữ nguyên `bookSnapshot` thay vì reset `bookSnapshot = null` trong lúc đang tải, tránh `ghostEnabled` nháy sang Chép chữ thường rồi mới quay lại Chép chữ mờ (chỉ xóa `bookSnapshot = null` khi đổi scope/bộ kinh/ngôn ngữ hoặc khi `catch` lỗi).
+  + tests/unit/practice/copying-ui-regression.test.ts: bổ sung 3 test hồi quy TDD (#9 ghim kinh mẫu về đầu phẩm, #10 bắt chữ sau khi chọn mục lục ở Chép chữ thường, #11 giữ `bookSnapshot` tránh nháy Chữ mờ -> Chữ thường).
+- Kiểm tra thực tế:
+  + npx vitest run --config tests/unit/vitest.config.ts tests/unit/practice/copying-ui-regression.test.ts tests/unit/practice/copying-reference.test.ts: 2/2 files, 52/52 passed (11/11 + 41/41).
+  + npm run check: 0 errors, 0 warnings.
+  + npm run build:mobile: PASS (đồng bộ iOS và Android — 1124 tài nguyên SHA-256, Android bootstrap 1nqnnnj).
+
+[2026-12-03 09:48 +07:00] Sửa lỗi nhảy xuống "Đều" ở đoạn giao thoa (block 19) khi mới bắt đầu gõ ở Kinh Địa Tạng Phẩm 1/15 (Chép chữ thường) và căn lại điểm bắt chữ trên các block giao thoa:
+- Nguyên nhân gốc:
+  + Trong Kinh Địa Tạng Chương 1, `dia-tang:opening` (Phẩm 1/15) gồm block 0..18 + nửa đầu block 19 (`[0..464]`), còn `dia-tang:1` (Phẩm 2/15) bắt đầu từ nửa sau block 19 (`[464..721]`).
+  + `copyReferenceDraftBlock()` trước đây trả về `currentBlock` miễn là `candidates.includes(currentBlock) && incomplete(currentBlock)`, nên khi quay lại Phẩm 1/15 từ Phẩm 2/15 (hoặc mở lại chương rỗng có `saved.block = 19` trong IndexedDB), `block` vẫn bị giữ ở `19` thay vì `0`. Lúc chưa gõ thì `pinSourceToTop` ghim ở đầu (`TỊNH KHẨU NGHIỆP CHƠN NGÔN`), vừa gõ chữ `"tinh"` thì nhả ghim nên kinh mẫu lập tức nhảy xuống đầu block 19 (`"Đều phát Bồ đề tâm..."`).
+  + Ngoài ra, khi bắt đầu gõ ở các mục bắt đầu từ giữa block giao thoa (`range.start > 0` như Phẩm 2/15 hoặc Phẩm 15/15), `currentPosition` và `caretAtBlock` chưa cắt bỏ phần đầu thuộc mục trước.
+- Thay đổi:
+  + src/lib/domain/practice/copying-reference.ts (`copyReferenceDraftBlock`): chỉ giữ `currentBlock` khi đoạn đó thực sự đã có chữ của mục hiện tại (`hasTypedInCurrent`) và không phải block giao thoa cuối mục khi các đoạn đầu (`firstIncomplete < currentBlock`) còn trống; ngược lại đưa về `firstIncomplete` (block 0).
+  + src/routes/tu-tap/chep-kinh/+page.svelte:
+    - Trong `loadLocal()`: tự động đưa `saved.block` về block đầu mục nếu chương đang trống (`saved.block > 0 && saved.texts.every(t => !t)`).
+    - Trong `caretAtBlock`: cắt `sectionSources` theo `r.start..r.end` thay vì lấy cả block thô.
+    - Trong `currentPosition`: nếu `range.start > 0`, dò từ câu đầu tiên có `offset >= range.start` của `preferredReferenceSection`.
+  + tests/unit/practice/copying-reference.test.ts & tests/unit/practice/copying-ui-regression.test.ts: thêm 2 test hồi quy TDD.
+- Kiểm tra thực tế:
+  + npx vitest run --config tests/unit/vitest.config.ts tests/unit/practice/copying-reference.test.ts tests/unit/practice/copying-ui-regression.test.ts tests/unit/practice/copying-follow.test.ts: 3/3 files, 61/61 passed.
+  + npm run check: 0 errors, 0 warnings.
+  + npm run build:mobile: PASS (đồng bộ iOS và Android — 1124 tài nguyên SHA-256, Android bootstrap 1lmt9b3).
+
+[2026-12-03 10:54 +07:00] Kiểm thử thực tế trên máy ảo Android (`emulator-5554`), sửa lỗi `|Nam` ở Chữ mờ và bỏ viền focus tiêu đề `tabindex="-1"`, xuất báo cáo Markdown:
+- Sửa thêm:
+  + src/routes/tu-tap/chep-kinh/+page.svelte: cố định `editingContext` cho `isContinuousGhost` theo `referenceSection?.id` (không gắn `block`) để chuyển block 0->2 trong cùng phẩm không reset `pendingSelection` làm chữ `"Nam"` bị đẩy ra sau con trỏ (`|Nam`); `editorTextRuns` dùng `ghostSectionSentences` khi `isContinuousGhost`.
+  + src/lib/styles/master-shell.css: thêm `:is(h1, h2, h3, h4, h5, h6, dialog)[tabindex='-1']:focus, ...:focus-visible { outline: none !important; }` để bỏ viền vàng quanh tiêu đề hộp thoại (`Rà soát đoạn này`, v.v.).
+  + tests/unit/practice/copying-ui-regression.test.ts: bổ sung test #13 cho `editingContext` và `editorTextRuns`.
+- Kiểm thử:
+  + Browser component tests (`copying-editor.browser.spec.ts`): 88/88 passed.
+  + Unit tests (`copying-ui-regression`, `copying-reference`, `copying-follow`): 62/62 passed.
+  + `npm run check`: 0 errors, 0 warnings.
+  + `npm run build:mobile`: PASS (sync iOS & Android) + `installDebug` lên `Pixel_7(AVD) - 17` (`emulator-5554`).
+  + Emulator E2E (`emulator-5554` qua CDP):
+    - Chữ thường: chuyển Mục lục Phẩm 2/15 <-> 1/15 giữ `scrollTop: 0`, `"Tịnh"` bắt `"TỊNH"`, kinh mẫu cuộn & bắt chữ theo suốt Phẩm 1/15 & Phẩm 12/15, định dạng thủ công (`Chữ đậm`, `Chữ nghiêng`, `Enter`) sạch, `#copy-review-title` có `outlineStyle: 'none'`.
+    - Chữ mờ: Block 0->2 giữ nguyên `"Đà La Ni\nNam mô hắc ra"`, từ sai `"xyz"` bị khóa cứng, chuyển Mục lục `sawNormalFlicker: false`, gõ hết Phẩm 12/15 (774 từ) đạt `progress: 100%`, hiện banner `"Đã chép xong phẩm/quyển này"`, `overlayOffset: { dx: 0, dy: 0 }`, `0` page errors.
+- Báo cáo chi tiết: C:/Users/Admin/.gemini/antigravity/brain/c88ca206-baaf-4f79-bf01-8c93c1dd48c2/bao-cao-kiem-thu-chep-kinh-may-ao.md
+
+[2026-12-03 11:06 +07:00] Đóng gói & đẩy toàn bộ bản cập nhật app (Android + iOS) lên GitHub `tutam-ios-test` qua trình duyệt tích hợp:
+- Gói overlay `qa-audit-overlay.tar.gz` (714 file, 15.92 MB) đã upload & commit trực tiếp lên nhánh `codex/qa-ios-opt-20261202`:
+  + Commit SHA: `df49b22ba5eafb5111615ce84766767885691c59` (`df49b22`)
+  + URL: https://github.com/quangtuansitoanthu-boop/tutam-ios-test/commit/df49b22ba5eafb5111615ce84766767885691c59
+- GitHub Actions đã tự động kích hoạt trên commit `df49b22`:
+  + Android (`Verify Android native app on emulator`): `in_progress` — https://github.com/quangtuansitoanthu-boop/tutam-ios-test/actions/runs/47032604466
+  + iOS (`Verify iOS native app`): `queued` — https://github.com/quangtuansitoanthu-boop/tutam-ios-test/actions/runs/47032604374
+
+[2026-12-03 13:00 +07:00] Phát hành Android 1.2.38 (43) & chuẩn bị iOS 1.1.0 (1404):
+- Nâng phiên bản:
+  + Android: `android/app/build.gradle` -> `versionName "1.2.38"`, `versionCode 43`; `package.json` & `package-lock.json` -> `1.2.38`.
+  + iOS: `ios/App/App.xcodeproj/project.pbxproj` -> `MARKETING_VERSION = 1.1.0`, `CURRENT_PROJECT_VERSION = 1404`.
+  + Deployment safety tests (`release-safety.test.ts`, `mobile-assets.test.ts`): 2/2 files, 54/54 passed.
+- Android Release AAB:
+  + `.\android\gradlew.bat -p android :app:testDebugUnitTest :app:bundleRelease --no-daemon` (JDK 21): BUILD SUCCESSFUL.
+  + `jarsigner.exe -verify android\app\build\outputs\bundle\release\app-release.aab`: `jar verified`.
+  + File: `android/app/build/outputs/bundle/release/app-release.aab` (131,505,748 bytes / 125.41 MB, SHA-256: `e45f38545bd1e36b67439654d8954d01ec79966a2b866ffb1e4343143f5707ec`); backup `.artifacts/android-store-release-43-20261203/tutam-1.2.38-43.aab`.
+  + Google Play Console: bản nháp Production `43 (1.2.38)` (`releases/12/prepare`) đã lưu ghi chú phát hành song ngữ mới (`<vi>` + `<en-US>`) và đã có gói `43 (1.2.38)`.
+- App Store Connect (`1.1.0`):
+  + Đã đổi version inflight từ `1.0.4` sang `1.1.0` và lưu `What's New in This Version` song ngữ mới (`vi` + `en-US`).
+- GitHub Actions iOS (`quangtuansitoanthu-boop/x-47f3b9581d5925f017`, nhánh `codex/ios-1-1-0-1404-store-20261203`):
+  + Run `#47045002062` thất bại ở bước kiểm tra secret vì repo chỉ có 4 secret ký số (`IOS_CERTIFICATE_*`, `IOS_PROVISION_PROFILE_*`), thiếu 3 secret `ASC_API_PRIVATE_KEY`, `ASC_API_KEY_ID`, `ASC_API_ISSUER_ID`.
+  + Đã cập nhật `.github/workflows/ios-testflight.yml` (commit `d37d08a`) dùng Xcode `27.2.0` mới nhất, build & ký `TuTap-1.1.0-1404.ipa` xuất artifact `tutap-1.1.0-1404-ipa` (và tự chạy `altool` khi có đủ 3 secret `ASC_API_*`).
+  + Run mới (`Upload iOS to TestFlight #2`): https://github.com/quangtuansitoanthu-boop/x-47f3b9581d5925f017/actions/runs/47046638092 (`in_progress`).
